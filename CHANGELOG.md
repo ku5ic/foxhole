@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.7
+
+### Patch Changes
+
+- ca82c37: Security: resolve 13 open Dependabot alerts against transitive dependencies of `@modelcontextprotocol/sdk` (hono, `@hono/node-server`, fast-uri, ip-address) and of the eslint/lighthouse/serve-handler toolchain (brace-expansion), via lockfile-only updates within existing `package.json` semver ranges. No manifest changes; no overrides needed.
+
 ## 1.0.6
 
 ### Patch Changes
