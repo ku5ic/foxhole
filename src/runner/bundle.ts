@@ -4,6 +4,7 @@ import { RunnerError } from "../errors.js";
 import { catalogLookup } from "./catalog-lookup.js";
 import { buildTextFingerprint } from "./finding-id.js";
 import { makeFinding } from "./make-finding.js";
+import type { MakeFindingArgs } from "./make-finding.js";
 import type { Finding } from "../types/index.js";
 
 interface BundleRunnerResult {
@@ -172,128 +173,161 @@ async function measureJsWithClassification(
   return { url, size, kind };
 }
 
+interface BundleRuleDefaults {
+  severity: Finding["severity"];
+  effort: Finding["effort"];
+  title: string;
+  recommendation: string;
+}
+
+type BundleFindingFields = Omit<
+  MakeFindingArgs,
+  "category" | "ruleId" | "severity" | "effort" | "title" | "recommendation"
+> & { recommendation?: string };
+
+// Catalog values win; the defaults cover a rule the catalog lacks.
+function makeBundleFinding(
+  ruleId: string,
+  defaults: BundleRuleDefaults,
+  fields: BundleFindingFields,
+): Finding {
+  const entry = catalogLookup(ruleId);
+  return makeFinding({
+    category: "bundle",
+    ruleId,
+    severity: entry?.default_severity ?? defaults.severity,
+    effort: entry?.default_effort ?? defaults.effort,
+    title: entry?.title_template ?? defaults.title,
+    ...fields,
+    recommendation: fields.recommendation ?? entry?.recommendation ?? defaults.recommendation,
+  });
+}
+
+function describeTotalJs(jsResources: ResourceInfo[], totalJs: number): string {
+  const detail = formatKb(totalJs);
+  const frameworkBytes = jsResources
+    .filter((r) => (r.kind ?? classifyResource(r.url)) === "framework")
+    .reduce((sum, r) => sum + r.size, 0);
+  const detectedFramework = detectFramework(jsResources.map((r) => r.url));
+  if (frameworkBytes > 0) {
+    const frameworkLabel =
+      detectedFramework === null ? "framework" : `${detectedFramework} framework`;
+    return `Total JavaScript transferred is ${detail} (${formatKb(frameworkBytes)} ${frameworkLabel}, ${formatKb(totalJs - frameworkBytes)} application), which exceeds the 500 KB threshold.`;
+  }
+  return detectedFramework === null
+    ? `Total JavaScript transferred is ${detail}, which exceeds the 500 KB threshold.`
+    : `Total JavaScript transferred is ${detail}, which exceeds the 500 KB threshold. Detected a ${detectedFramework} app; a framework and application breakdown is not available for this build's chunk naming.`;
+}
+
+function totalJsFindings(jsResources: ResourceInfo[], pageUrl: string): Finding[] {
+  const totalJs = jsResources.reduce((sum, r) => sum + r.size, 0);
+  if (totalJs <= MAX_TOTAL_JS_BYTES) return [];
+  const ruleId = "bundle/total-js-size";
+  return [
+    makeBundleFinding(
+      ruleId,
+      {
+        severity: "major",
+        effort: "high",
+        title: "Total JavaScript transfer size exceeds 500 KB",
+        recommendation: "Split bundles, remove unused code, and lazy-load non-critical JavaScript.",
+      },
+      {
+        pageUrl,
+        description: describeTotalJs(jsResources, totalJs),
+        // Empty detail: ruleId + pageUrl already uniquely identify this single-instance finding.
+        // Passing the measured KB would make the ID change across runs.
+        textFingerprint: buildTextFingerprint({ ruleId, detail: "" }),
+      },
+    ),
+  ];
+}
+
+function largeChunkFindings(jsResources: ResourceInfo[], pageUrl: string): Finding[] {
+  const ruleId = "bundle/large-javascript-chunk";
+  return jsResources
+    .filter((resource) => resource.size > MAX_SINGLE_JS_BYTES)
+    .map((resource) => {
+      const sanitized = sanitizeResourceUrl(resource.url);
+      const kind = resource.kind ?? classifyResource(resource.url);
+      return makeBundleFinding(
+        ruleId,
+        {
+          severity: "minor",
+          effort: "medium",
+          title: "Single JavaScript resource exceeds 200 KB",
+          recommendation: "Split this bundle into smaller chunks or lazy-load non-critical parts.",
+        },
+        {
+          pageUrl,
+          description: `${sanitized} is ${formatKb(resource.size)}.`,
+          ...(kind === "framework" && { recommendation: FRAMEWORK_CHUNK_RECOMMENDATION }),
+          semanticPath: sanitized,
+          textFingerprint: buildTextFingerprint({ ruleId, detail: resource.url }),
+          kind,
+        },
+      );
+    });
+}
+
+function totalCssFindings(cssResources: ResourceInfo[], pageUrl: string): Finding[] {
+  const totalCss = cssResources.reduce((sum, r) => sum + r.size, 0);
+  if (totalCss <= MAX_TOTAL_CSS_BYTES) return [];
+  const ruleId = "bundle/total-css-size";
+  return [
+    makeBundleFinding(
+      ruleId,
+      {
+        severity: "minor",
+        effort: "medium",
+        title: "Total CSS transfer size exceeds 100 KB",
+        recommendation:
+          "Remove unused CSS, split critical from non-critical styles, and load non-critical CSS asynchronously.",
+      },
+      {
+        pageUrl,
+        description: `Total CSS transferred is ${formatKb(totalCss)}, which exceeds the 100 KB threshold.`,
+        // Empty detail: ruleId + pageUrl already uniquely identify this single-instance finding.
+        textFingerprint: buildTextFingerprint({ ruleId, detail: "" }),
+      },
+    ),
+  ];
+}
+
+function insecureResourceFindings(httpResources: string[], pageUrl: string): Finding[] {
+  const ruleId = "bundle/insecure-resource";
+  return httpResources.map((resourceUrl) => {
+    const sanitized = sanitizeResourceUrl(resourceUrl);
+    return makeBundleFinding(
+      ruleId,
+      {
+        severity: "critical",
+        effort: "low",
+        title: "Resource loaded over insecure HTTP",
+        recommendation: "Update the resource URL to use HTTPS.",
+      },
+      {
+        pageUrl,
+        description: `${sanitized} is loaded over HTTP instead of HTTPS.`,
+        semanticPath: sanitized,
+        textFingerprint: buildTextFingerprint({ ruleId, detail: resourceUrl }),
+      },
+    );
+  });
+}
+
 function buildBundleFindings(
   jsResources: ResourceInfo[],
   cssResources: ResourceInfo[],
   httpResources: string[],
   pageUrl: string,
 ): Finding[] {
-  const findings: Finding[] = [];
-  const totalJs = jsResources.reduce((sum, r) => sum + r.size, 0);
-  const totalCss = cssResources.reduce((sum, r) => sum + r.size, 0);
-
-  if (totalJs > MAX_TOTAL_JS_BYTES) {
-    const ruleId = "bundle/total-js-size";
-    const entry = catalogLookup(ruleId);
-    const detail = formatKb(totalJs);
-    const frameworkBytes = jsResources
-      .filter((r) => (r.kind ?? classifyResource(r.url)) === "framework")
-      .reduce((sum, r) => sum + r.size, 0);
-    const detectedFramework = detectFramework(jsResources.map((r) => r.url));
-    const frameworkLabel =
-      detectedFramework === null ? "framework" : `${detectedFramework} framework`;
-    let totalJsDescription: string;
-    if (frameworkBytes > 0) {
-      totalJsDescription = `Total JavaScript transferred is ${detail} (${formatKb(frameworkBytes)} ${frameworkLabel}, ${formatKb(totalJs - frameworkBytes)} application), which exceeds the 500 KB threshold.`;
-    } else if (detectedFramework === null) {
-      totalJsDescription = `Total JavaScript transferred is ${detail}, which exceeds the 500 KB threshold.`;
-    } else {
-      totalJsDescription = `Total JavaScript transferred is ${detail}, which exceeds the 500 KB threshold. Detected a ${detectedFramework} app; a framework and application breakdown is not available for this build's chunk naming.`;
-    }
-    findings.push(
-      makeFinding({
-        category: "bundle",
-        ruleId,
-        pageUrl,
-        severity: entry?.default_severity ?? "major",
-        effort: entry?.default_effort ?? "high",
-        title: entry?.title_template ?? "Total JavaScript transfer size exceeds 500 KB",
-        description: totalJsDescription,
-        recommendation:
-          entry?.recommendation ??
-          "Split bundles, remove unused code, and lazy-load non-critical JavaScript.",
-        // Empty detail: ruleId + pageUrl already uniquely identify this single-instance finding.
-        // Passing the measured KB would make the ID change across runs.
-        textFingerprint: buildTextFingerprint({ ruleId, detail: "" }),
-      }),
-    );
-  }
-
-  for (const resource of jsResources) {
-    if (resource.size <= MAX_SINGLE_JS_BYTES) {
-      continue;
-    }
-
-    const ruleId = "bundle/large-javascript-chunk";
-    const entry = catalogLookup(ruleId);
-    const sanitized = sanitizeResourceUrl(resource.url);
-    const detail = resource.url;
-    const kind = resource.kind ?? classifyResource(resource.url);
-    const recommendation =
-      kind === "framework"
-        ? FRAMEWORK_CHUNK_RECOMMENDATION
-        : (entry?.recommendation ??
-          "Split this bundle into smaller chunks or lazy-load non-critical parts.");
-    findings.push(
-      makeFinding({
-        category: "bundle",
-        ruleId,
-        pageUrl,
-        severity: entry?.default_severity ?? "minor",
-        effort: entry?.default_effort ?? "medium",
-        title: entry?.title_template ?? "Single JavaScript resource exceeds 200 KB",
-        description: `${sanitized} is ${formatKb(resource.size)}.`,
-        recommendation,
-        semanticPath: sanitized,
-        textFingerprint: buildTextFingerprint({ ruleId, detail }),
-        kind,
-      }),
-    );
-  }
-
-  if (totalCss > MAX_TOTAL_CSS_BYTES) {
-    const ruleId = "bundle/total-css-size";
-    const entry = catalogLookup(ruleId);
-    const detail = formatKb(totalCss);
-    findings.push(
-      makeFinding({
-        category: "bundle",
-        ruleId,
-        pageUrl,
-        severity: entry?.default_severity ?? "minor",
-        effort: entry?.default_effort ?? "medium",
-        title: entry?.title_template ?? "Total CSS transfer size exceeds 100 KB",
-        description: `Total CSS transferred is ${detail}, which exceeds the 100 KB threshold.`,
-        recommendation:
-          entry?.recommendation ??
-          "Remove unused CSS, split critical from non-critical styles, and load non-critical CSS asynchronously.",
-        // Empty detail: ruleId + pageUrl already uniquely identify this single-instance finding.
-        textFingerprint: buildTextFingerprint({ ruleId, detail: "" }),
-      }),
-    );
-  }
-
-  for (const resourceUrl of httpResources) {
-    const ruleId = "bundle/insecure-resource";
-    const entry = catalogLookup(ruleId);
-    const sanitized = sanitizeResourceUrl(resourceUrl);
-    findings.push(
-      makeFinding({
-        category: "bundle",
-        ruleId,
-        pageUrl,
-        severity: entry?.default_severity ?? "critical",
-        effort: entry?.default_effort ?? "low",
-        title: entry?.title_template ?? "Resource loaded over insecure HTTP",
-        description: `${sanitized} is loaded over HTTP instead of HTTPS.`,
-        recommendation: entry?.recommendation ?? "Update the resource URL to use HTTPS.",
-        semanticPath: sanitized,
-        textFingerprint: buildTextFingerprint({ ruleId, detail: resourceUrl }),
-      }),
-    );
-  }
-
-  return findings;
+  return [
+    ...totalJsFindings(jsResources, pageUrl),
+    ...largeChunkFindings(jsResources, pageUrl),
+    ...totalCssFindings(cssResources, pageUrl),
+    ...insecureResourceFindings(httpResources, pageUrl),
+  ];
 }
 
 function deduplicateResources(resources: ResourceInfo[]): ResourceInfo[] {
@@ -326,40 +360,46 @@ async function collectNomoduleUrls(page: Page): Promise<Set<string>> {
   }
 }
 
+interface CollectedResources {
+  js: ResourceInfo[];
+  css: ResourceInfo[];
+  http: string[];
+}
+
+async function recordResponse(
+  response: PlaywrightResponse,
+  collected: CollectedResources,
+): Promise<void> {
+  const responseUrl = response.url();
+  const status = response.status();
+  if (status < 200 || status >= 300) return;
+
+  if (responseUrl.startsWith("http:") && !responseUrl.includes("localhost")) {
+    collected.http.push(responseUrl);
+  }
+
+  const isJs = isContentType(response, JS_CONTENT_TYPES) || hasPathExtension(responseUrl, ".js");
+  const isCss = isContentType(response, CSS_CONTENT_TYPES) || hasPathExtension(responseUrl, ".css");
+
+  if (isJs) {
+    const resource = await measureJsWithClassification(response, responseUrl);
+    collected.js.push(resource);
+    if (isCss) collected.css.push({ url: responseUrl, size: resource.size });
+  } else if (isCss) {
+    collected.css.push({ url: responseUrl, size: await measureResourceSize(response) });
+  }
+}
+
 async function runBundleChecks(
   page: Page,
   pageUrl: string,
   quiet: boolean,
 ): Promise<BundleRunnerResult> {
-  const jsResources: ResourceInfo[] = [];
-  const cssResources: ResourceInfo[] = [];
-  const httpResources: string[] = [];
+  const collected: CollectedResources = { js: [], css: [], http: [] };
 
   const responseHandler = async (response: PlaywrightResponse): Promise<void> => {
     try {
-      const responseUrl = response.url();
-      const status = response.status();
-      if (status < 200 || status >= 300) return;
-
-      if (responseUrl.startsWith("http:") && !responseUrl.includes("localhost")) {
-        httpResources.push(responseUrl);
-      }
-
-      const isJs =
-        isContentType(response, JS_CONTENT_TYPES) || hasPathExtension(responseUrl, ".js");
-      const isCss =
-        isContentType(response, CSS_CONTENT_TYPES) || hasPathExtension(responseUrl, ".css");
-
-      if (!isJs && !isCss) return;
-
-      if (isJs) {
-        const resource = await measureJsWithClassification(response, responseUrl);
-        jsResources.push(resource);
-        if (isCss) cssResources.push({ url: responseUrl, size: resource.size });
-      } else {
-        const size = await measureResourceSize(response);
-        cssResources.push({ url: responseUrl, size });
-      }
+      await recordResponse(response, collected);
     } catch (err) {
       // body may not be available for redirects or certain resource types; non-fatal
       if (!quiet) {
@@ -380,9 +420,9 @@ async function runBundleChecks(
   }
 
   const nomoduleUrls = await collectNomoduleUrls(page);
-  const uniqueJs = filterNomoduleResources(deduplicateResources(jsResources), nomoduleUrls);
-  const uniqueCss = deduplicateResources(cssResources);
-  const uniqueHttp = [...new Set(httpResources)];
+  const uniqueJs = filterNomoduleResources(deduplicateResources(collected.js), nomoduleUrls);
+  const uniqueCss = deduplicateResources(collected.css);
+  const uniqueHttp = [...new Set(collected.http)];
 
   const findings = buildBundleFindings(uniqueJs, uniqueCss, uniqueHttp, pageUrl);
   const totalJs = uniqueJs.reduce((sum, r) => sum + r.size, 0);

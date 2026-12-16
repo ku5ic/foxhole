@@ -165,58 +165,33 @@ function renderFixes(fixes: Fix[]): string {
   return lines.join("\n");
 }
 
+function renderFinding(finding: Finding): string[] {
+  const kindTag = finding.kind === "framework" ? " (framework)" : "";
+  const severityLabel = `${finding.severity.charAt(0).toUpperCase()}${finding.severity.slice(1)}`;
+  const lines = [`#### [${severityLabel}] ${sanitizeMarkdownText(finding.title)}${kindTag}`, ""];
+  if (finding.description) lines.push(sanitizeMarkdownText(finding.description), "");
+  if (finding.selector) lines.push(`**Selector:** \`${finding.selector}\``);
+  if (finding.wcag) lines.push(`**WCAG:** ${finding.wcag}`);
+  if (finding.source) {
+    const { file, line, column } = finding.source;
+    lines.push(`**Source:** ${file}:${String(line)}:${String(column)}`);
+  }
+  lines.push(`**Recommendation:** ${sanitizeMarkdownText(finding.recommendation)}`, "", "---", "");
+  return lines;
+}
+
 function renderFindings(findings: Finding[]): string {
   if (findings.length === 0) return "";
 
   const lines = ["## Findings", ""];
-
-  const byCategory = new Map<CheckCategory, Finding[]>();
-  for (const finding of findings) {
-    const existing = byCategory.get(finding.category);
-    if (existing) {
-      existing.push(finding);
-    } else {
-      byCategory.set(finding.category, [finding]);
-    }
-  }
-
+  const byCategory = Map.groupBy(findings, (finding) => finding.category);
   for (const [category, catFindings] of byCategory) {
     lines.push(`### ${CATEGORY_LABELS[category]}`, "");
-
-    const sorted = [...catFindings].sort(
-      (a: Finding, b: Finding) =>
-        (SEVERITY_ORDER[a.severity] ?? 3) - (SEVERITY_ORDER[b.severity] ?? 3),
+    const sorted = catFindings.toSorted(
+      (a, b) => (SEVERITY_ORDER[a.severity] ?? 3) - (SEVERITY_ORDER[b.severity] ?? 3),
     );
-
-    for (const finding of sorted) {
-      const kindTag = finding.kind === "framework" ? " (framework)" : "";
-      lines.push(
-        `#### [${finding.severity.charAt(0).toUpperCase()}${finding.severity.slice(1)}] ${sanitizeMarkdownText(finding.title)}${kindTag}`,
-        "",
-      );
-
-      if (finding.description) {
-        lines.push(sanitizeMarkdownText(finding.description), "");
-      }
-      if (finding.selector) {
-        lines.push(`**Selector:** \`${finding.selector}\``);
-      }
-      if (finding.wcag) {
-        lines.push(`**WCAG:** ${finding.wcag}`);
-      }
-      if (finding.source) {
-        const loc = `${finding.source.file}:${String(finding.source.line)}:${String(finding.source.column)}`;
-        lines.push(`**Source:** ${loc}`);
-      }
-      lines.push(
-        `**Recommendation:** ${sanitizeMarkdownText(finding.recommendation)}`,
-        "",
-        "---",
-        "",
-      );
-    }
+    lines.push(...sorted.flatMap((finding) => renderFinding(finding)));
   }
-
   return lines.join("\n");
 }
 

@@ -1,3 +1,5 @@
+import type { Browser, Page } from "playwright";
+
 import { RunnerError, formatErrorChain } from "../errors.js";
 import { createBrowser, createPage, waitForPageReady } from "./browser.js";
 import { runAxe } from "./axe.js";
@@ -22,9 +24,9 @@ interface RunnerOptions {
   concurrency: number;
 }
 
-interface CheckDescriptor {
-  category: CheckCategory;
-  run: () => Promise<{ findings: Finding[]; metricsPatch?: Partial<PerformanceMetrics> }>;
+interface CheckOutcome {
+  findings: Finding[];
+  metricsPatch?: Partial<PerformanceMetrics>;
 }
 
 function log(message: string, quiet: boolean): void {
@@ -115,111 +117,117 @@ function runLighthouseQueued(
   return enqueueLighthouse(() => runLighthouse(url, cdpPort, throttling));
 }
 
+interface PageContext {
+  url: string;
+  browser: Browser;
+  page: Page;
+  cdpPort: number;
+  options: RunnerOptions;
+}
+
+const CHECK_RUNNERS: Record<CheckCategory, (context: PageContext) => Promise<CheckOutcome>> = {
+  a11y: async ({ page, url }) => {
+    const { findings } = await runAxe(page, url);
+    return { findings };
+  },
+  perf: async ({ url, cdpPort, options }) => {
+    const result = await runLighthouseQueued(url, cdpPort, options.throttling);
+    return { findings: result.findings, metricsPatch: result.metrics };
+  },
+  semantic: async ({ page, url }) => {
+    const { findings } = await runSemanticChecks(page, url);
+    return { findings };
+  },
+  bundle: async ({ browser, url, options }) => {
+    const bundlePage = await createPage(browser);
+    try {
+      const result = await runBundleChecks(bundlePage, url, options.quiet);
+      return {
+        findings: result.findings,
+        metricsPatch: {
+          bundle_size: result.bundle_size,
+          framework_bundle_size: result.framework_bundle_size,
+        },
+      };
+    } finally {
+      await bundlePage.close();
+    }
+  },
+};
+
+// Checks run in this order whatever order they were requested in.
+const CHECK_ORDER: CheckCategory[] = ["a11y", "perf", "semantic", "bundle"];
+
+async function navigate(page: Page, url: string): Promise<void> {
+  try {
+    await page.goto(url, { waitUntil: "domcontentloaded" });
+    await waitForPageReady(page);
+  } catch (cause) {
+    throw new RunnerError("Failed to navigate to page", cause);
+  }
+}
+
+async function runChecks(
+  context: PageContext,
+): Promise<{ findings: Finding[]; metrics: PerformanceMetrics; errored: CategorySummary[] }> {
+  const { options } = context;
+  const findings: Finding[] = [];
+  const errored: CategorySummary[] = [];
+  let metrics = emptyMetrics();
+
+  for (const category of CHECK_ORDER) {
+    if (!options.checks.includes(category)) continue;
+    log(`Running ${category} checks`, options.quiet);
+    try {
+      const result = await CHECK_RUNNERS[category](context);
+      findings.push(...result.findings);
+      metrics = { ...metrics, ...result.metricsPatch };
+    } catch (error) {
+      const msg = formatErrorChain(error);
+      log(`${category} runner failed: ${msg}`, options.quiet);
+      errored.push(buildErroredCategorySummary(category, msg));
+    }
+  }
+  return { findings, metrics, errored };
+}
+
+async function auditInBrowser(url: string, options: RunnerOptions): Promise<PageResult> {
+  const startTime = Date.now();
+  const { browser, server, cdpPort } = await createBrowser();
+  try {
+    const page = await createPage(browser);
+    if (options.checks.some((c) => c !== "bundle")) {
+      await navigate(page, url);
+    }
+    const { findings, metrics, errored } = await runChecks({
+      url,
+      browser,
+      page,
+      cdpPort,
+      options,
+    });
+    return {
+      url,
+      status: "ok",
+      error: null,
+      score: 0,
+      categories: errored,
+      findings,
+      metrics,
+      audited_at: new Date().toISOString(),
+      duration_ms: Date.now() - startTime,
+    };
+  } finally {
+    await browser.close();
+    await server.close();
+  }
+}
+
 async function auditSinglePage(url: string, options: RunnerOptions): Promise<PageResult> {
   const pageStartTime = Date.now();
   log(`Auditing ${url}`, options.quiet);
-
   try {
-    const { browser, server, cdpPort } = await createBrowser();
-    try {
-      const page = await createPage(browser);
-      let metrics = emptyMetrics();
-      const findings: Finding[] = [];
-      const erroredCategories: CategorySummary[] = [];
-
-      const needsNavigation = options.checks.some((c) => c !== "bundle");
-      if (needsNavigation) {
-        try {
-          await page.goto(url, { waitUntil: "domcontentloaded" });
-          await waitForPageReady(page);
-        } catch (cause) {
-          throw new RunnerError("Failed to navigate to page", cause);
-        }
-      }
-
-      const descriptors: CheckDescriptor[] = [];
-
-      if (options.checks.includes("a11y")) {
-        descriptors.push({
-          category: "a11y",
-          run: async () => {
-            const result = await runAxe(page, url);
-            return { findings: result.findings };
-          },
-        });
-      }
-
-      if (options.checks.includes("perf")) {
-        descriptors.push({
-          category: "perf",
-          run: async () => {
-            const result = await runLighthouseQueued(url, cdpPort, options.throttling);
-            return { findings: result.findings, metricsPatch: result.metrics };
-          },
-        });
-      }
-
-      if (options.checks.includes("semantic")) {
-        descriptors.push({
-          category: "semantic",
-          run: async () => {
-            const result = await runSemanticChecks(page, url);
-            return { findings: result.findings };
-          },
-        });
-      }
-
-      if (options.checks.includes("bundle")) {
-        descriptors.push({
-          category: "bundle",
-          run: async () => {
-            const bundlePage = await createPage(browser);
-            try {
-              const result = await runBundleChecks(bundlePage, url, options.quiet);
-              return {
-                findings: result.findings,
-                metricsPatch: {
-                  bundle_size: result.bundle_size,
-                  framework_bundle_size: result.framework_bundle_size,
-                },
-              };
-            } finally {
-              await bundlePage.close();
-            }
-          },
-        });
-      }
-
-      for (const descriptor of descriptors) {
-        log(`Running ${descriptor.category} checks`, options.quiet);
-        try {
-          const result = await descriptor.run();
-          findings.push(...result.findings);
-          if (result.metricsPatch !== undefined) {
-            metrics = { ...metrics, ...result.metricsPatch };
-          }
-        } catch (error) {
-          const msg = formatErrorChain(error);
-          log(`${descriptor.category} runner failed: ${msg}`, options.quiet);
-          erroredCategories.push(buildErroredCategorySummary(descriptor.category, msg));
-        }
-      }
-
-      return {
-        url,
-        status: "ok",
-        error: null,
-        score: 0,
-        categories: erroredCategories,
-        findings,
-        metrics,
-        audited_at: new Date().toISOString(),
-        duration_ms: Date.now() - pageStartTime,
-      };
-    } finally {
-      await browser.close();
-      await server.close();
-    }
+    return await auditInBrowser(url, options);
   } catch (error) {
     if (!(error instanceof RunnerError)) throw error;
     const msg = formatErrorChain(error);

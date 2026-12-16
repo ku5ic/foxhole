@@ -1,7 +1,9 @@
 import { discoverConfig } from "./discover.js";
-import { validateChecks, validateThreshold } from "./validate.js";
-import { DEFAULT_CHECKS, DEFAULT_CONCURRENCY, DEFAULT_THROTTLING } from "./defaults.js";
+import type { DiscoveredConfig } from "./discover.js";
+import { resolveChecks, resolveThreshold, splitList } from "./resolve-options.js";
+import { DEFAULT_CONCURRENCY, DEFAULT_THROTTLING } from "./defaults.js";
 import { ConfigError } from "../errors.js";
+import type { FoxholeConfig } from "./schema.js";
 import type { CheckCategory, InputMode } from "../types/index.js";
 import type { ThrottlingPreset } from "../types/index.js";
 
@@ -23,6 +25,24 @@ interface ResolvedMcpAudit {
   excludeFramework: boolean;
 }
 
+function resolveMcpUrls(
+  input: McpAuditInput,
+  discovered: DiscoveredConfig | undefined,
+): { urls: string[]; inputMode: InputMode } {
+  if (input.url !== undefined) return { urls: [input.url], inputMode: "url" };
+  if (input.urls !== undefined) return { urls: splitList(input.urls), inputMode: "urls" };
+  const config = discovered?.config;
+  if (config?.url !== undefined) return { urls: [config.url], inputMode: "url" };
+  if (config?.urls !== undefined && config.urls.length > 0) {
+    return { urls: config.urls, inputMode: "urls" };
+  }
+  throw new ConfigError(
+    discovered === undefined
+      ? "No URL provided. Pass url or urls, or set one in foxhole.config.json."
+      : `${discovered.path} does not specify url or urls, and no url or urls were passed`,
+  );
+}
+
 async function resolveMcpAuditOptions(
   input: McpAuditInput,
   forcedChecks?: CheckCategory[],
@@ -33,53 +53,16 @@ async function resolveMcpAuditOptions(
 
   const discovered = await discoverConfig(input.config);
   const config = discovered?.config;
+  const fromConfig: Partial<FoxholeConfig> = config ?? {};
 
-  let urls: string[];
-  let inputMode: InputMode;
-
-  if (input.url !== undefined) {
-    urls = [input.url];
-    inputMode = "url";
-  } else if (input.urls !== undefined) {
-    urls = input.urls.split(",").map((s) => s.trim());
-    inputMode = "urls";
-  } else if (config?.url !== undefined) {
-    urls = [config.url];
-    inputMode = "url";
-  } else if (config?.urls !== undefined && config.urls.length > 0) {
-    urls = config.urls;
-    inputMode = "urls";
-  } else {
-    if (discovered === undefined) {
-      throw new ConfigError(
-        "No URL provided. Pass url or urls, or set one in foxhole.config.json.",
-      );
-    }
-    throw new ConfigError(
-      `${discovered.path} does not specify url or urls, and no url or urls were passed`,
-    );
-  }
-
-  let checks: CheckCategory[];
-  if (forcedChecks !== undefined) {
-    checks = forcedChecks;
-  } else if (input.checks === undefined) {
-    checks = config?.checks ?? DEFAULT_CHECKS;
-  } else {
-    checks = validateChecks(input.checks.split(",").map((s) => s.trim()));
-  }
-
-  const rawThreshold = input.threshold ?? config?.threshold;
-  let threshold: number | undefined;
-  if (rawThreshold !== undefined) {
-    threshold = validateThreshold(rawThreshold);
-  }
-
-  const throttling = config?.throttling ?? DEFAULT_THROTTLING;
-  const concurrency = config?.concurrency ?? DEFAULT_CONCURRENCY;
-  const excludeFramework = config?.exclude_framework ?? false;
-
-  return { urls, inputMode, checks, threshold, throttling, concurrency, excludeFramework };
+  return {
+    ...resolveMcpUrls(input, discovered),
+    checks: forcedChecks ?? resolveChecks(input.checks, config),
+    threshold: resolveThreshold(input.threshold, config),
+    throttling: fromConfig.throttling ?? DEFAULT_THROTTLING,
+    concurrency: fromConfig.concurrency ?? DEFAULT_CONCURRENCY,
+    excludeFramework: fromConfig.exclude_framework ?? false,
+  };
 }
 
 export { resolveMcpAuditOptions };

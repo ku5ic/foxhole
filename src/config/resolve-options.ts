@@ -22,6 +22,38 @@ interface ResolvedRunOptions {
 
 const VALID_THROTTLING: ReadonlySet<ThrottlingPreset> = new Set(["desktop", "mobile", "none"]);
 
+function splitList(raw: string): string[] {
+  return raw.split(",").map((s) => s.trim());
+}
+
+// Flag wins, then config, then the default.
+function pick<T>(flag: T | undefined, fromConfig: T | undefined, fallback: T): T {
+  return flag ?? fromConfig ?? fallback;
+}
+
+function resolveChecks(flag: string | undefined, config?: FoxholeConfig): CheckCategory[] {
+  return flag === undefined ? (config?.checks ?? DEFAULT_CHECKS) : validateChecks(splitList(flag));
+}
+
+function resolveThreshold(flag: number | undefined, config?: FoxholeConfig): number | undefined {
+  const raw = flag ?? config?.threshold;
+  return raw === undefined ? undefined : validateThreshold(raw);
+}
+
+function parseOutputFormat(raw: string): "json" | "markdown" {
+  if (raw !== "json" && raw !== "markdown") {
+    throw new ConfigError(`--output must be "json" or "markdown" (got "${raw}")`);
+  }
+  return raw;
+}
+
+function parseThrottling(raw: string): ThrottlingPreset {
+  if (!VALID_THROTTLING.has(raw as ThrottlingPreset)) {
+    throw new ConfigError(`--throttling must be one of: desktop, mobile, none (got "${raw}")`);
+  }
+  return raw as ThrottlingPreset;
+}
+
 function resolveRunOptions(
   rawOptions: {
     checks?: string;
@@ -34,44 +66,21 @@ function resolveRunOptions(
   },
   config?: FoxholeConfig,
 ): ResolvedRunOptions {
-  // checks: flag wins; if absent fall back to config, then default
-  const checks =
-    rawOptions.checks === undefined
-      ? (config?.checks ?? DEFAULT_CHECKS)
-      : validateChecks(rawOptions.checks.split(",").map((s) => s.trim()));
-
-  // threshold: flag wins; if absent fall back to config
-  const rawThreshold = rawOptions.threshold ?? config?.threshold;
-  const threshold = rawThreshold === undefined ? undefined : validateThreshold(rawThreshold);
-
-  // output: flag wins; if absent fall back to config, then default
-  const rawOutput = rawOptions.output ?? config?.output ?? DEFAULT_OUTPUT;
-  if (rawOutput !== "json" && rawOutput !== "markdown") {
-    throw new ConfigError(`--output must be "json" or "markdown" (got "${rawOutput}")`);
-  }
-  const outputFormat = rawOutput;
-
-  // throttling: flag wins; if absent fall back to config, then default
-  const rawThrottling = rawOptions.throttling ?? config?.throttling ?? DEFAULT_THROTTLING;
-  if (!VALID_THROTTLING.has(rawThrottling as ThrottlingPreset)) {
-    throw new ConfigError(
-      `--throttling must be one of: desktop, mobile, none (got "${rawThrottling}")`,
-    );
-  }
-  const throttling = rawThrottling as ThrottlingPreset;
-
-  // concurrency: flag wins; if absent fall back to config, then default
-  const rawConcurrency = rawOptions.concurrency ?? config?.concurrency ?? DEFAULT_CONCURRENCY;
-  const concurrency = validateConcurrency(rawConcurrency);
-
-  // out: flag wins; if absent fall back to config
-  const out = rawOptions.out ?? config?.out;
-
-  // excludeFramework: flag wins; if absent fall back to config, then default false
-  const excludeFramework = rawOptions.excludeFramework ?? config?.exclude_framework ?? false;
-
-  return { checks, threshold, outputFormat, throttling, concurrency, out, excludeFramework };
+  const fromConfig: Partial<FoxholeConfig> = config ?? {};
+  return {
+    checks: resolveChecks(rawOptions.checks, config),
+    threshold: resolveThreshold(rawOptions.threshold, config),
+    outputFormat: parseOutputFormat(pick(rawOptions.output, fromConfig.output, DEFAULT_OUTPUT)),
+    throttling: parseThrottling(
+      pick(rawOptions.throttling, fromConfig.throttling, DEFAULT_THROTTLING),
+    ),
+    concurrency: validateConcurrency(
+      pick(rawOptions.concurrency, fromConfig.concurrency, DEFAULT_CONCURRENCY),
+    ),
+    out: rawOptions.out ?? fromConfig.out,
+    excludeFramework: pick(rawOptions.excludeFramework, fromConfig.exclude_framework, false),
+  };
 }
 
-export { resolveRunOptions };
+export { resolveRunOptions, resolveChecks, resolveThreshold, splitList };
 export type { ResolvedRunOptions };

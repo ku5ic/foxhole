@@ -93,77 +93,69 @@ function firstPageMetrics(report: AuditReport): PerformanceMetrics {
   return report.pages[0]?.metrics ?? NULL_METRICS;
 }
 
-function diffReports(before: AuditReport, after: AuditReport): RunDiff {
+function snapshotMeta(report: AuditReport): RunMetaSnapshot {
+  return {
+    foxhole_version: report.meta.foxhole_version,
+    audited_at: report.meta.audited_at,
+    perf_profile: report.meta.perf_profile,
+    dependencies: report.meta.dependencies,
+  };
+}
+
+function summarizeDiff(
+  before: AuditReport,
+  after: AuditReport,
+  regressionCount: number,
+  improvementCount: number,
+): string {
   const scoreDelta = after.score - before.score;
-  const beforeFindings = collectFindings(before);
-  const afterFindings = collectFindings(after);
-
-  const regressions: Finding[] = [];
-  const improvements: Finding[] = [];
-  const unchanged: Finding[] = [];
-
-  for (const [id, finding] of afterFindings) {
-    if (beforeFindings.has(id)) {
-      unchanged.push(finding);
-    } else {
-      regressions.push(finding);
-    }
-  }
-
-  for (const [id, finding] of beforeFindings) {
-    if (!afterFindings.has(id)) {
-      improvements.push(finding);
-    }
-  }
-
-  const metricsDelta = computeMetricsDelta(firstPageMetrics(before), firstPageMetrics(after));
-
-  const beforeMeta: RunMetaSnapshot = {
-    foxhole_version: before.meta.foxhole_version,
-    audited_at: before.meta.audited_at,
-    perf_profile: before.meta.perf_profile,
-    dependencies: before.meta.dependencies,
-  };
-  const afterMeta: RunMetaSnapshot = {
-    foxhole_version: after.meta.foxhole_version,
-    audited_at: after.meta.audited_at,
-    perf_profile: after.meta.perf_profile,
-    dependencies: after.meta.dependencies,
-  };
-  const { comparable, notes: comparabilityNotes } = computeComparability(beforeMeta, afterMeta);
-
   const parts: string[] = [
     `Score changed by ${scoreDelta >= 0 ? "+" : ""}${String(scoreDelta)} points (${String(before.score)} -> ${String(after.score)}).`,
   ];
-
-  if (regressions.length > 0) {
+  if (regressionCount > 0) {
     parts.push(
-      `${String(regressions.length)} new ${regressions.length === 1 ? "issue" : "issues"} found.`,
+      `${String(regressionCount)} new ${regressionCount === 1 ? "issue" : "issues"} found.`,
     );
   }
-
-  if (improvements.length > 0) {
+  if (improvementCount > 0) {
     parts.push(
-      `${String(improvements.length)} ${improvements.length === 1 ? "issue" : "issues"} resolved.`,
+      `${String(improvementCount)} ${improvementCount === 1 ? "issue" : "issues"} resolved.`,
     );
   }
-
-  if (regressions.length === 0 && improvements.length === 0) {
+  if (regressionCount === 0 && improvementCount === 0) {
     parts.push("No changes in findings.");
   }
+  return parts.join(" ");
+}
+
+function diffReports(before: AuditReport, after: AuditReport): RunDiff {
+  const beforeFindings = collectFindings(before);
+  const afterFindings = collectFindings(after);
+
+  const afterList = afterFindings.values().toArray();
+  const regressions = afterList.filter((finding) => !beforeFindings.has(finding.id));
+  const unchanged = afterList.filter((finding) => beforeFindings.has(finding.id));
+  const improvements = beforeFindings
+    .values()
+    .filter((finding) => !afterFindings.has(finding.id))
+    .toArray();
+
+  const beforeMeta = snapshotMeta(before);
+  const afterMeta = snapshotMeta(after);
+  const { comparable, notes: comparabilityNotes } = computeComparability(beforeMeta, afterMeta);
 
   return {
     before_meta: beforeMeta,
     after_meta: afterMeta,
     comparable,
     comparability_notes: comparabilityNotes,
-    score_delta: scoreDelta,
+    score_delta: after.score - before.score,
     passed: after.meta.passed,
     regressions,
     improvements,
     unchanged,
-    metrics_delta: metricsDelta,
-    summary: parts.join(" "),
+    metrics_delta: computeMetricsDelta(firstPageMetrics(before), firstPageMetrics(after)),
+    summary: summarizeDiff(before, after, regressions.length, improvements.length),
   };
 }
 

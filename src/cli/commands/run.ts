@@ -16,17 +16,43 @@ import type { AuditReport } from "../../types/index.js";
 
 type InputMode = "url" | "urls" | "build";
 
+interface Targets {
+  hasUrl: boolean;
+  hasUrls: boolean;
+  hasBuild: boolean;
+}
+
+function detectTargets(options: RunOptions, config: FoxholeConfig | undefined): Targets {
+  const fromConfig: Partial<FoxholeConfig> = config ?? {};
+  return {
+    hasUrl: options.url !== undefined || fromConfig.url !== undefined,
+    hasUrls: options.urls !== undefined || (fromConfig.urls?.length ?? 0) > 0,
+    hasBuild: options.build !== undefined,
+  };
+}
+
+const TARGET_CONFLICTS: { conflicts: (targets: Targets) => boolean; message: string }[] = [
+  {
+    conflicts: (targets) => targets.hasUrl && targets.hasUrls,
+    message: "--url and --urls are mutually exclusive",
+  },
+  {
+    conflicts: (targets) => targets.hasUrl && targets.hasBuild,
+    message: "--url and --build are mutually exclusive",
+  },
+  {
+    conflicts: (targets) => targets.hasBuild && !targets.hasUrls,
+    message: "--build requires --urls",
+  },
+];
+
 function validateInputMode(
   options: RunOptions,
   discovered: DiscoveredConfig | undefined,
 ): InputMode {
-  const config = discovered?.config;
-  const hasUrl = options.url !== undefined || config?.url !== undefined;
-  const hasUrls =
-    options.urls !== undefined || (config?.urls !== undefined && config.urls.length > 0);
-  const hasBuild = options.build !== undefined;
+  const targets = detectTargets(options, discovered?.config);
 
-  if (!hasUrl && !hasUrls && !hasBuild) {
+  if (!targets.hasUrl && !targets.hasUrls && !targets.hasBuild) {
     throw new ConfigError(
       discovered === undefined
         ? "one of --url, --urls, or --build is required\nRun 'foxhole run --help' for usage."
@@ -34,21 +60,12 @@ function validateInputMode(
     );
   }
 
-  if (hasUrl && hasUrls) {
-    throw new ConfigError("--url and --urls are mutually exclusive");
+  for (const { conflicts, message } of TARGET_CONFLICTS) {
+    if (conflicts(targets)) throw new ConfigError(message);
   }
 
-  if (hasUrl && hasBuild) {
-    throw new ConfigError("--url and --build are mutually exclusive");
-  }
-
-  if (hasBuild && !hasUrls) {
-    throw new ConfigError("--build requires --urls");
-  }
-
-  if (hasBuild) return "build";
-  if (hasUrl) return "url";
-  return "urls";
+  if (targets.hasBuild) return "build";
+  return targets.hasUrl ? "url" : "urls";
 }
 
 function resolveUrls(
@@ -111,6 +128,48 @@ Config file (foxhole.config.json) is auto-discovered in the current directory wh
     });
 }
 
+type AuditSettings = Pick<
+  Parameters<typeof buildAuditReport>[0],
+  "checks" | "quiet" | "threshold" | "throttling" | "concurrency" | "excludeFramework"
+>;
+
+async function auditTargets(
+  mode: InputMode,
+  options: RunOptions,
+  config: FoxholeConfig | undefined,
+  settings: AuditSettings,
+): Promise<AuditReport> {
+  let server: StaticServer | null = null;
+  try {
+    if (mode === "build" && options.build !== undefined) {
+      server = await serveStaticBuild(options.build);
+    }
+    return await buildAuditReport({
+      ...settings,
+      urls: resolveUrls(options, server?.url ?? null, config),
+      inputMode: mode,
+      perfRuns: 1,
+      sourceMaps: "auto",
+    });
+  } finally {
+    if (server) await server.close();
+  }
+}
+
+async function writeReport(
+  report: AuditReport,
+  outputFormat: "json" | "markdown",
+  out: string | undefined,
+): Promise<void> {
+  const content =
+    outputFormat === "json" ? JSON.stringify(report, null, 2) : renderMarkdownReport(report);
+  if (out) {
+    await fs.writeFile(out, content, "utf8");
+  } else {
+    process.stdout.write(content);
+  }
+}
+
 async function handleRun(options: RunOptions): Promise<number> {
   const discovered = await discoverConfig(options.config);
   const quiet = options.quiet ?? false;
@@ -124,40 +183,15 @@ async function handleRun(options: RunOptions): Promise<number> {
   const { checks, threshold, outputFormat, throttling, concurrency, out, excludeFramework } =
     resolveRunOptions(options, discovered?.config);
 
-  let server: StaticServer | null = null;
-  let report: AuditReport;
-  try {
-    let serverUrl: string | null = null;
-    if (mode === "build" && options.build !== undefined) {
-      server = await serveStaticBuild(options.build);
-      serverUrl = server.url;
-    }
-    const urls = resolveUrls(options, serverUrl, discovered?.config);
-
-    report = await buildAuditReport({
-      urls,
-      checks,
-      quiet,
-      threshold,
-      throttling,
-      inputMode: mode,
-      concurrency,
-      perfRuns: 1,
-      sourceMaps: "auto",
-      excludeFramework,
-    });
-  } finally {
-    if (server) await server.close();
-  }
-
-  const content =
-    outputFormat === "json" ? JSON.stringify(report, null, 2) : renderMarkdownReport(report);
-
-  if (out) {
-    await fs.writeFile(out, content, "utf8");
-  } else {
-    process.stdout.write(content);
-  }
+  const report = await auditTargets(mode, options, discovered?.config, {
+    checks,
+    quiet,
+    threshold,
+    throttling,
+    concurrency,
+    excludeFramework,
+  });
+  await writeReport(report, outputFormat, out);
 
   if (report.pages.length > 0 && report.pages.every((p) => p.status === "errored")) {
     throw new RunnerError("no pages could be audited");

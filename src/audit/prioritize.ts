@@ -13,65 +13,51 @@ const EFFORT_RANK: Record<Effort, number> = {
   low: 3,
 };
 
-function prioritizeFindings(findings: Finding[]): Fix[] {
-  const groups = new Map<string, Finding[]>();
-
+// The most severe finding's severity, and the highest effort, so a fix reflects the worst case
+// rather than whichever finding arrived first.
+function worstCase(findings: [Finding, ...Finding[]]): { severity: Severity; effort: Effort } {
+  let { severity, effort } = findings[0];
   for (const finding of findings) {
-    const existing = groups.get(finding.rule_id);
-    if (existing) {
-      existing.push(finding);
-    } else {
-      groups.set(finding.rule_id, [finding]);
-    }
+    if (SEVERITY_RANK[finding.severity] < SEVERITY_RANK[severity]) severity = finding.severity;
+    if (EFFORT_RANK[finding.effort] < EFFORT_RANK[effort]) effort = finding.effort;
   }
+  return { severity, effort };
+}
 
+function buildFix(findings: [Finding, ...Finding[]]): Fix {
+  const [first] = findings;
+  const { severity, effort } = worstCase(findings);
+  const count = findings.length;
+  const categoryLabel = first.category === "a11y" ? "accessibility" : first.category;
+  return {
+    rank: SEVERITY_RANK[severity],
+    finding_ids: findings.map((f) => f.id),
+    rule_id: first.rule_id,
+    title: catalog[first.rule_id]?.title_template ?? first.title,
+    description: `${String(count)} ${severity} ${categoryLabel} ${count === 1 ? "finding" : "findings"} that should be addressed.`,
+    effort,
+    severity,
+    category: first.category,
+    pages_affected: [...new Set(findings.map((f) => f.url))],
+  };
+}
+
+function compareFixes(a: Fix, b: Fix): number {
+  if (a.rank !== b.rank) return a.rank - b.rank;
+  if (b.finding_ids.length !== a.finding_ids.length) {
+    return b.finding_ids.length - a.finding_ids.length;
+  }
+  return a.rule_id.localeCompare(b.rule_id);
+}
+
+function prioritizeFindings(findings: Finding[]): Fix[] {
+  const groups = Map.groupBy(findings, (finding) => finding.rule_id);
   const fixes: Fix[] = [];
-
-  for (const groupFindings of groups.values()) {
-    const first = groupFindings[0];
-    if (!first) continue;
-
-    const count = groupFindings.length;
-    const entry = catalog[first.rule_id];
-    const categoryLabel = first.category === "a11y" ? "accessibility" : first.category;
-
-    // Use the most severe finding's severity/effort so the fix rank reflects the worst case,
-    // not whichever finding happened to arrive first.
-    let severity: Severity = first.severity;
-    let effort: Effort = first.effort;
-    for (const f of groupFindings) {
-      if (SEVERITY_RANK[f.severity] < SEVERITY_RANK[severity]) severity = f.severity;
-      if (EFFORT_RANK[f.effort] < EFFORT_RANK[effort]) effort = f.effort;
-    }
-
-    fixes.push({
-      rank: SEVERITY_RANK[severity],
-      finding_ids: groupFindings.map((f) => f.id),
-      rule_id: first.rule_id,
-      title: entry?.title_template ?? first.title,
-      description: `${String(count)} ${severity} ${categoryLabel} ${count === 1 ? "finding" : "findings"} that should be addressed.`,
-      effort,
-      severity,
-      category: first.category,
-      pages_affected: [...new Set(groupFindings.map((f) => f.url))],
-    });
+  for (const group of groups.values()) {
+    const [first, ...rest] = group;
+    if (first) fixes.push(buildFix([first, ...rest]));
   }
-
-  fixes.sort((a, b) => {
-    if (a.rank !== b.rank) return a.rank - b.rank;
-    if (b.finding_ids.length !== a.finding_ids.length) {
-      return b.finding_ids.length - a.finding_ids.length;
-    }
-    return a.rule_id.localeCompare(b.rule_id);
-  });
-
-  let rank = 1;
-  for (const fix of fixes) {
-    fix.rank = rank;
-    rank += 1;
-  }
-
-  return fixes;
+  return fixes.toSorted(compareFixes).map((fix, index) => ({ ...fix, rank: index + 1 }));
 }
 
 export { prioritizeFindings };

@@ -5,7 +5,8 @@ import { RunnerError } from "../errors.js";
 import { catalogLookup } from "./catalog-lookup.js";
 import { buildTextFingerprint } from "./finding-id.js";
 import { makeFinding } from "./make-finding.js";
-import type { Finding, PerformanceMetrics, Severity, ThrottlingPreset } from "../types/index.js";
+import type { CatalogEntry } from "../catalog/index.js";
+import type { Finding, PerformanceMetrics, ThrottlingPreset } from "../types/index.js";
 
 interface LighthouseRunnerResult {
   metrics: PerformanceMetrics;
@@ -164,25 +165,56 @@ function buildAuditCategoryMap(
   return map;
 }
 
+function auditValue(audits: Record<string, LighthouseAudit>, id: string): number | null {
+  return audits[id]?.numericValue ?? null;
+}
+
+function categoryPercent(
+  categories: Record<string, { score: number | null }>,
+  id: string,
+): number | null {
+  const score = categories[id]?.score;
+  return score === undefined || score === null ? null : Math.round(score * 100);
+}
+
 function extractMetrics(
   audits: Record<string, LighthouseAudit>,
   categories: Record<string, { score: number | null }>,
 ): PerformanceMetrics {
   return {
-    lcp: audits["largest-contentful-paint"]?.numericValue ?? null,
-    fid: audits["max-potential-fid"]?.numericValue ?? null,
-    cls: audits["cumulative-layout-shift"]?.numericValue ?? null,
-    fcp: audits["first-contentful-paint"]?.numericValue ?? null,
-    ttfb: audits["server-response-time"]?.numericValue ?? null,
-    tbt: audits["total-blocking-time"]?.numericValue ?? null,
-    performance_score:
-      categories.performance?.score == null ? null : Math.round(categories.performance.score * 100),
-    accessibility_score:
-      categories.accessibility?.score == null
-        ? null
-        : Math.round(categories.accessibility.score * 100),
+    lcp: auditValue(audits, "largest-contentful-paint"),
+    fid: auditValue(audits, "max-potential-fid"),
+    cls: auditValue(audits, "cumulative-layout-shift"),
+    fcp: auditValue(audits, "first-contentful-paint"),
+    ttfb: auditValue(audits, "server-response-time"),
+    tbt: auditValue(audits, "total-blocking-time"),
+    performance_score: categoryPercent(categories, "performance"),
+    accessibility_score: categoryPercent(categories, "accessibility"),
     bundle_size: null,
     framework_bundle_size: null,
+  };
+}
+
+// Catalog text when the audit is catalogued, else Lighthouse's own text and a score-based severity.
+function describeAudit(
+  audit: LighthouseAudit,
+  entry: CatalogEntry | undefined,
+): Pick<Finding, "severity" | "effort" | "title" | "description" | "recommendation"> {
+  if (entry) {
+    return {
+      severity: entry.default_severity,
+      effort: entry.default_effort,
+      title: entry.title_template,
+      description: entry.description_template,
+      recommendation: entry.recommendation,
+    };
+  }
+  return {
+    severity: audit.score === null || audit.score < 0.5 ? "critical" : "major",
+    effort: "medium",
+    title: audit.title,
+    description: audit.description,
+    recommendation: `Review this audit in the Lighthouse documentation: ${audit.id}`,
   };
 }
 
@@ -196,23 +228,10 @@ function mapLighthouseAuditToFinding(audit: LighthouseAudit, pageUrl: string): F
   if (audit.score !== null && audit.score >= 0.9) return null;
 
   const ruleId = `perf/${audit.id}`;
-  const entry = catalogLookup(ruleId);
-
-  let severity: Severity;
-  if (entry) {
-    severity = entry.default_severity;
-  } else if (audit.score === null || audit.score < 0.5) {
-    severity = "critical";
-  } else {
-    severity = "major";
-  }
-
-  const effort = entry ? entry.default_effort : ("medium" as const);
-  const title = entry ? entry.title_template : audit.title;
-  const description = entry ? entry.description_template : audit.description;
-  const recommendation = entry
-    ? entry.recommendation
-    : `Review this audit in the Lighthouse documentation: ${audit.id}`;
+  const { severity, effort, title, description, recommendation } = describeAudit(
+    audit,
+    catalogLookup(ruleId),
+  );
 
   // For numeric audits the displayValue changes every run (e.g. "480 ms" vs "560 ms").
   // Use the stable title so the ID does not change when the measured value shifts.
