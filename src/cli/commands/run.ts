@@ -10,8 +10,6 @@ import type { FoxholeConfig } from "../../config/schema.js";
 import { resolveRunOptions } from "../../config/resolve-options.js";
 import { buildAuditReport } from "../../audit/index.js";
 import { renderMarkdownReport } from "../../report/markdown.js";
-import { serveStaticBuild } from "../../server/static.js";
-import type { StaticServer } from "../../server/static.js";
 import type { RunOptions } from "../options.js";
 import type { AuditReport } from "../../types/index.js";
 
@@ -69,23 +67,14 @@ function validateInputMode(
   return targets.hasUrl ? "url" : "urls";
 }
 
-function resolveUrls(
-  options: RunOptions,
-  serverUrl: string | null,
-  config: FoxholeConfig | undefined,
-): string[] {
+function resolveUrls(options: RunOptions, config: FoxholeConfig | undefined): string[] {
   // CLI flags win; config fields are the fallback.
   const effectiveUrl = options.url ?? config?.url;
   if (effectiveUrl !== undefined) return [effectiveUrl];
 
-  const parts =
-    options.urls === undefined
-      ? (config?.urls ?? [])
-      : options.urls.split(",").map((s) => s.trim());
-
-  return serverUrl === null
-    ? parts
-    : parts.map((u) => (u.startsWith("/") ? `${serverUrl}${u}` : u));
+  return options.urls === undefined
+    ? (config?.urls ?? [])
+    : options.urls.split(",").map((s) => s.trim());
 }
 
 function registerRunCommand(program: Command): void {
@@ -122,27 +111,20 @@ type AuditSettings = Pick<
   "checks" | "quiet" | "threshold" | "throttling" | "concurrency" | "excludeFramework"
 >;
 
-async function auditTargets(
+function auditTargets(
   mode: InputMode,
   options: RunOptions,
   config: FoxholeConfig | undefined,
   settings: AuditSettings,
 ): Promise<AuditReport> {
-  let server: StaticServer | null = null;
-  try {
-    if (mode === "build" && options.build !== undefined) {
-      server = await serveStaticBuild(options.build);
-    }
-    return await buildAuditReport({
-      ...settings,
-      urls: resolveUrls(options, server?.url ?? null, config),
-      inputMode: mode,
-      perfRuns: 1,
-      sourceMaps: "auto",
-    });
-  } finally {
-    if (server) await server.close();
-  }
+  return buildAuditReport({
+    ...settings,
+    urls: resolveUrls(options, config),
+    inputMode: mode,
+    perfRuns: 1,
+    sourceMaps: "auto",
+    build: mode === "build" ? options.build : undefined,
+  });
 }
 
 async function writeReport(

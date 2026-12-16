@@ -2,13 +2,8 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 import { ConfigError } from "../../src/errors.js";
 import { handleRun } from "../../src/cli/commands/run.js";
-import { serveStaticBuild } from "../../src/server/static.js";
 import { buildAuditReport } from "../../src/audit/index.js";
 import type { AuditReport } from "../../src/types/index.js";
-
-vi.mock("../../src/server/static.js", () => ({
-  serveStaticBuild: vi.fn(),
-}));
 
 vi.mock("../../src/audit/index.js", () => ({
   buildAuditReport: vi.fn(),
@@ -87,10 +82,8 @@ describe("handleRun input validation", () => {
   });
 });
 
-describe("handleRun --build lifecycle", () => {
-  it("starts the static server, prefixes relative URLs, and closes the server after the audit", async () => {
-    const close = vi.fn(() => Promise.resolve());
-    vi.mocked(serveStaticBuild).mockResolvedValue({ url: "http://localhost:1234", close });
+describe("handleRun --build", () => {
+  it("passes the build directory and the raw --urls to the audit layer", async () => {
     vi.mocked(buildAuditReport).mockResolvedValue(makeReport());
 
     await handleRun({
@@ -98,43 +91,25 @@ describe("handleRun --build lifecycle", () => {
       urls: "/index.html,/about.html,https://external.example.com",
     });
 
-    expect(serveStaticBuild).toHaveBeenCalledWith("./tests/fixtures/static");
     expect(buildAuditReport).toHaveBeenCalledWith(
       expect.objectContaining({
-        urls: [
-          "http://localhost:1234/index.html",
-          "http://localhost:1234/about.html",
-          "https://external.example.com",
-        ],
+        build: "./tests/fixtures/static",
+        urls: ["/index.html", "/about.html", "https://external.example.com"],
       }),
     );
-    expect(close).toHaveBeenCalledOnce();
   });
 
-  it("closes the server even when the audit throws", async () => {
-    const close = vi.fn(() => Promise.resolve());
-    vi.mocked(serveStaticBuild).mockResolvedValue({ url: "http://localhost:1234", close });
-    vi.mocked(buildAuditReport).mockRejectedValue(new Error("audit blew up"));
-
-    await expect(handleRun({ build: "./dist", urls: "/index.html" })).rejects.toThrow(
-      "audit blew up",
-    );
-    expect(close).toHaveBeenCalledOnce();
-  });
-
-  it("does not start a static server when --build is not set", async () => {
+  it("passes no build directory when --build is not set", async () => {
     vi.mocked(buildAuditReport).mockResolvedValue(makeReport());
 
     await handleRun({ urls: "https://example.com" });
 
-    expect(serveStaticBuild).not.toHaveBeenCalled();
+    expect(buildAuditReport).toHaveBeenCalledWith(expect.objectContaining({ build: undefined }));
   });
 });
 
 describe("handleRun inputMode", () => {
   it("passes inputMode: 'build' to buildAuditReport when --build is set", async () => {
-    const close = vi.fn(() => Promise.resolve());
-    vi.mocked(serveStaticBuild).mockResolvedValue({ url: "http://localhost:1234", close });
     vi.mocked(buildAuditReport).mockResolvedValue(makeReport());
 
     await handleRun({ build: "./dist", urls: "/index.html" });

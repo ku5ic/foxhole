@@ -50,4 +50,3 @@ async function serveStaticBuild(buildPath: string): Promise<StaticServer> {
 }
 
 export { serveStaticBuild };
-export type { StaticServer };

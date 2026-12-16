@@ -4,6 +4,7 @@ import type { ScorePageOptions } from "./score.js";
 import { prioritizeFindings } from "./prioritize.js";
 import { summarizeReport } from "./summarize.js";
 import { validateUrl } from "../config/validate.js";
+import { serveStaticBuild } from "../server/static.js";
 import { readFoxholeVersion, readDependencyVersion } from "../version.js";
 import type { AuditReport, CheckCategory, InputMode, ThrottlingPreset } from "../types/index.js";
 
@@ -18,10 +19,24 @@ interface BuildAuditOptions {
   perfRuns: number;
   sourceMaps: "auto" | "on" | "off";
   excludeFramework?: boolean;
+  // A local build directory to serve; root-relative urls ("/about.html") resolve against it.
+  build?: string | undefined;
 }
 
 async function buildAuditReport(options: BuildAuditOptions): Promise<AuditReport> {
-  const normalizedUrls = options.urls.map((url) => validateUrl(url));
+  if (options.build === undefined) return auditUrls(options, options.urls);
+
+  const server = await serveStaticBuild(options.build);
+  try {
+    const urls = options.urls.map((url) => (url.startsWith("/") ? `${server.url}${url}` : url));
+    return await auditUrls(options, urls);
+  } finally {
+    await server.close();
+  }
+}
+
+async function auditUrls(options: BuildAuditOptions, urls: string[]): Promise<AuditReport> {
+  const normalizedUrls = urls.map((url) => validateUrl(url));
   const excludeFramework = options.excludeFramework ?? false;
 
   const startTime = Date.now();
