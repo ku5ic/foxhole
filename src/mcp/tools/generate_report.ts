@@ -32,10 +32,9 @@ const generateReportTool = {
       throw new ConfigError(`Invalid AuditReport: ${issues}`);
     }
 
-    if (input.format === "json") {
-      return JSON.stringify(result.data, null, 2);
-    }
-    return renderMarkdownReport(result.data);
+    return input.format === "json"
+      ? JSON.stringify(result.data, null, 2)
+      : renderMarkdownReport(result.data);
   },
 };
 

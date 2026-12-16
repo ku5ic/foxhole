@@ -34,8 +34,8 @@ async function buildAuditReport(options: BuildAuditOptions): Promise<AuditReport
     concurrency: options.concurrency,
   });
 
-  const scoreOptions: ScorePageOptions = { excludeFramework };
-  const scoredPages = rawPages.map((page) => scorePage(page, options.checks, scoreOptions));
+  const scoreOptions: ScorePageOptions = { requestedChecks: options.checks, excludeFramework };
+  const scoredPages = rawPages.map((page) => scorePage(page, scoreOptions));
   const overallScore = scoreReport(scoredPages);
 
   const allFindings = scoredPages.flatMap((page) => page.findings);

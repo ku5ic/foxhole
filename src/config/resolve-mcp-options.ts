@@ -27,12 +27,12 @@ async function resolveMcpAuditOptions(
   input: McpAuditInput,
   forcedChecks?: CheckCategory[],
 ): Promise<ResolvedMcpAudit> {
-  const discovered = await discoverConfig(input.config);
-  const config = discovered?.config;
-
   if (input.url !== undefined && input.urls !== undefined) {
     throw new ConfigError("url and urls are mutually exclusive");
   }
+
+  const discovered = await discoverConfig(input.config);
+  const config = discovered?.config;
 
   let urls: string[];
   let inputMode: InputMode;

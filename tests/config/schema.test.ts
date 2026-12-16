@@ -20,10 +20,12 @@ describe("foxholeConfigSchema", () => {
   it("accepts an empty object with defaults", () => {
     const result = foxholeConfigSchema.safeParse({});
     expect(result.success).toBe(true);
-    if (result.success) {
-      expect(result.data.checks).toEqual(["perf", "a11y", "semantic", "bundle"]);
-      expect(result.data.output).toBe("markdown");
+    if (!result.success) {
+      return;
     }
+
+    expect(result.data.checks).toEqual(["perf", "a11y", "semantic", "bundle"]);
+    expect(result.data.output).toBe("markdown");
   });
 
   it("accepts a config with only threshold", () => {

@@ -27,15 +27,11 @@ function validateInputMode(
   const hasBuild = options.build !== undefined;
 
   if (!hasUrl && !hasUrls && !hasBuild) {
-    if (discovered !== undefined) {
-      throw new ConfigError(
-        `${discovered.path} does not specify url or urls, and no --url, --urls, or --build flag was given`,
-      );
-    } else {
-      throw new ConfigError(
-        "one of --url, --urls, or --build is required\nRun 'foxhole run --help' for usage.",
-      );
-    }
+    throw new ConfigError(
+      discovered === undefined
+        ? "one of --url, --urls, or --build is required\nRun 'foxhole run --help' for usage."
+        : `${discovered.path} does not specify url or urls, and no --url, --urls, or --build flag was given`,
+    );
   }
 
   if (hasUrl && hasUrls) {
@@ -65,14 +61,13 @@ function resolveUrls(
   if (effectiveUrl !== undefined) return [effectiveUrl];
 
   const parts =
-    options.urls !== undefined
-      ? options.urls.split(",").map((s) => s.trim())
-      : (config?.urls ?? []);
+    options.urls === undefined
+      ? (config?.urls ?? [])
+      : options.urls.split(",").map((s) => s.trim());
 
-  if (serverUrl !== null) {
-    return parts.map((u) => (u.startsWith("/") ? `${serverUrl}${u}` : u));
-  }
-  return parts;
+  return serverUrl === null
+    ? parts
+    : parts.map((u) => (u.startsWith("/") ? `${serverUrl}${u}` : u));
 }
 
 function registerRunCommand(program: Command): void {
@@ -126,10 +121,8 @@ async function handleRun(options: RunOptions): Promise<number> {
 
   const mode = validateInputMode(options, discovered);
 
-  const resolved = resolveRunOptions(options, discovered?.config);
-
   const { checks, threshold, outputFormat, throttling, concurrency, out, excludeFramework } =
-    resolved;
+    resolveRunOptions(options, discovered?.config);
 
   let server: StaticServer | null = null;
   let report: AuditReport;

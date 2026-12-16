@@ -22,6 +22,7 @@ const SCORE_SCALE = 40;
 const ALL_CATEGORIES: CheckCategory[] = ["a11y", "perf", "semantic", "bundle"];
 
 interface ScorePageOptions {
+  requestedChecks?: CheckCategory[];
   excludeFramework?: boolean;
 }
 
@@ -78,12 +79,8 @@ function buildSkippedCategorySummary(category: CheckCategory): CategorySummary {
   };
 }
 
-function scorePage(
-  pageResult: PageResult,
-  requestedChecks: CheckCategory[] = ALL_CATEGORIES,
-  options: ScorePageOptions = {},
-): PageResult {
-  const { excludeFramework = false } = options;
+function scorePage(pageResult: PageResult, options: ScorePageOptions = {}): PageResult {
+  const { requestedChecks = ALL_CATEGORIES, excludeFramework = false } = options;
 
   const scoringFindings = excludeFramework
     ? excludeFrameworkFromScoring(pageResult.findings, pageResult.metrics)

@@ -1,3 +1,5 @@
+import { inspect } from "node:util";
+
 class FoxholeError extends Error {
   constructor(
     message: string,
@@ -38,8 +40,7 @@ class ReportError extends FoxholeError {
 }
 
 type Result<T, E extends FoxholeError = FoxholeError> =
-  | { ok: true; value: T }
-  | { ok: false; error: E };
+  { ok: true; value: T } | { ok: false; error: E };
 
 function ok<T>(value: T): Result<T> {
   return { ok: true, value };
@@ -49,9 +50,14 @@ function err<E extends FoxholeError>(error: E): Result<never, E> {
   return { ok: false, error };
 }
 
+// A thrown non-Error can be any value; inspect() renders objects instead of "[object Object]".
+function describeThrown(value: unknown): string {
+  return typeof value === "string" ? value : inspect(value);
+}
+
 function formatErrorChain(error: unknown): string {
   if (!(error instanceof Error)) {
-    return String(error);
+    return describeThrown(error);
   }
   const parts: string[] = [error.message];
   const visited = new Set<Error>([error]);
@@ -63,7 +69,7 @@ function formatErrorChain(error: unknown): string {
       parts.push(cause.message);
       cause = cause.cause;
     } else {
-      parts.push(String(cause));
+      parts.push(describeThrown(cause));
       break;
     }
   }

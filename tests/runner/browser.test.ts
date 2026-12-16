@@ -77,7 +77,7 @@ describe("createBrowser", () => {
     const { cdpPort } = await createBrowser();
 
     expect(cdpPort).toBeGreaterThan(0);
-    expect(Number.isInteger(cdpPort)).toBe(true);
+    expect(Number.isSafeInteger(cdpPort)).toBe(true);
     const launchArgs = (mockLaunchServer.mock.calls as [{ args: string[] }][])[0]?.[0]?.args;
     expect(launchArgs).toContain(`--remote-debugging-port=${String(cdpPort)}`);
   });
@@ -87,7 +87,7 @@ describe("findFreePort", () => {
   it("returns a positive integer", async () => {
     const port = await findFreePort();
     expect(port).toBeGreaterThan(0);
-    expect(Number.isInteger(port)).toBe(true);
+    expect(Number.isSafeInteger(port)).toBe(true);
   });
 
   it("returns distinct ports across concurrent calls", async () => {

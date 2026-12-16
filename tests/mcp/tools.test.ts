@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { ConfigError, RunnerError } from "../../src/errors.js";
 import { compareRunsTool } from "../../src/mcp/tools/compare_runs.js";
 import { generateReportTool } from "../../src/mcp/tools/generate_report.js";
-import { getPrioritizedFixesTool } from "../../src/mcp/tools/get_prioritized_fixes.js";
+import { prioritizedFixesTool } from "../../src/mcp/tools/get_prioritized_fixes.js";
 import { runAccessibilityAuditTool } from "../../src/mcp/tools/run_accessibility_audit.js";
 import { runFullAuditTool } from "../../src/mcp/tools/run_full_audit.js";
 
@@ -17,12 +17,12 @@ vi.mock("../../src/audit/index.js", () => ({
 
 describe("get_prioritized_fixes handler validation", () => {
   it("throws ConfigError when report_json is not valid JSON", () => {
-    expect(() => getPrioritizedFixesTool.handler({ report_json: "not json" })).toThrow(ConfigError);
+    expect(() => prioritizedFixesTool.handler({ report_json: "not json" })).toThrow(ConfigError);
   });
 
   it("throws ConfigError when report_json is valid JSON but not an AuditReport", () => {
     expect(() =>
-      getPrioritizedFixesTool.handler({ report_json: JSON.stringify({ wrong: "shape" }) }),
+      prioritizedFixesTool.handler({ report_json: JSON.stringify({ wrong: "shape" }) }),
     ).toThrow(ConfigError);
   });
 });

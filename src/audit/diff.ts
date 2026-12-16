@@ -47,7 +47,7 @@ function computeMetricsDelta(
 function parseMajorVersion(version: string): number {
   const dotIdx = version.indexOf(".");
   const major = dotIdx === -1 ? version : version.slice(0, dotIdx);
-  return Number.parseInt(major, 10);
+  return Math.trunc(Number(major));
 }
 
 function computeComparability(
@@ -64,7 +64,7 @@ function computeComparability(
   for (const dep of deps) {
     const beforeMajor = parseMajorVersion(before.dependencies[dep]);
     const afterMajor = parseMajorVersion(after.dependencies[dep]);
-    if (!Number.isNaN(beforeMajor) && !Number.isNaN(afterMajor) && beforeMajor !== afterMajor) {
+    if (beforeMajor !== afterMajor && !Number.isNaN(beforeMajor) && !Number.isNaN(afterMajor)) {
       notes.push(
         `${dep} major version changed from ${String(beforeMajor)} to ${String(afterMajor)}.`,
       );

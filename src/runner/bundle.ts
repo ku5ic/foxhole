@@ -51,9 +51,9 @@ async function measureResourceSize(response: PlaywrightResponse): Promise<number
   // the decoded threshold slip past the size checks.
   const encoding = headers["content-encoding"];
   const contentLength = headers["content-length"];
-  if (!encoding && contentLength !== undefined) {
-    const parsed = Number.parseInt(contentLength, 10);
-    if (Number.isFinite(parsed) && parsed >= 0) return parsed;
+  if (!encoding && contentLength) {
+    const parsed = Number(contentLength);
+    if (Number.isSafeInteger(parsed) && parsed >= 0) return parsed;
   }
   const body = await response.body();
   return Math.min(body.length, MAX_BODY_BUFFER_BYTES);
@@ -220,33 +220,35 @@ function buildBundleFindings(
   }
 
   for (const resource of jsResources) {
-    if (resource.size > MAX_SINGLE_JS_BYTES) {
-      const ruleId = "bundle/large-javascript-chunk";
-      const entry = catalogLookup(ruleId);
-      const sanitized = sanitizeResourceUrl(resource.url);
-      const detail = resource.url;
-      const kind = resource.kind ?? classifyResource(resource.url);
-      const recommendation =
-        kind === "framework"
-          ? FRAMEWORK_CHUNK_RECOMMENDATION
-          : (entry?.recommendation ??
-            "Split this bundle into smaller chunks or lazy-load non-critical parts.");
-      findings.push(
-        makeFinding({
-          category: "bundle",
-          ruleId,
-          pageUrl,
-          severity: entry?.default_severity ?? "minor",
-          effort: entry?.default_effort ?? "medium",
-          title: entry?.title_template ?? "Single JavaScript resource exceeds 200 KB",
-          description: `${sanitized} is ${formatKb(resource.size)}.`,
-          recommendation,
-          semanticPath: sanitized,
-          textFingerprint: buildTextFingerprint({ ruleId, detail }),
-          kind,
-        }),
-      );
+    if (resource.size <= MAX_SINGLE_JS_BYTES) {
+      continue;
     }
+
+    const ruleId = "bundle/large-javascript-chunk";
+    const entry = catalogLookup(ruleId);
+    const sanitized = sanitizeResourceUrl(resource.url);
+    const detail = resource.url;
+    const kind = resource.kind ?? classifyResource(resource.url);
+    const recommendation =
+      kind === "framework"
+        ? FRAMEWORK_CHUNK_RECOMMENDATION
+        : (entry?.recommendation ??
+          "Split this bundle into smaller chunks or lazy-load non-critical parts.");
+    findings.push(
+      makeFinding({
+        category: "bundle",
+        ruleId,
+        pageUrl,
+        severity: entry?.default_severity ?? "minor",
+        effort: entry?.default_effort ?? "medium",
+        title: entry?.title_template ?? "Single JavaScript resource exceeds 200 KB",
+        description: `${sanitized} is ${formatKb(resource.size)}.`,
+        recommendation,
+        semanticPath: sanitized,
+        textFingerprint: buildTextFingerprint({ ruleId, detail }),
+        kind,
+      }),
+    );
   }
 
   if (totalCss > MAX_TOTAL_CSS_BYTES) {
@@ -303,15 +305,14 @@ function deduplicateResources(resources: ResourceInfo[]): ResourceInfo[] {
       seen.set(key, resource);
     }
   }
-  return [...seen.values()];
+  return seen.values().toArray();
 }
 
 function filterNomoduleResources(
   resources: ResourceInfo[],
   nomoduleUrls: ReadonlySet<string>,
 ): ResourceInfo[] {
-  if (nomoduleUrls.size === 0) return resources;
-  return resources.filter((r) => !nomoduleUrls.has(r.url));
+  return nomoduleUrls.size === 0 ? resources : resources.filter((r) => !nomoduleUrls.has(r.url));
 }
 
 async function collectNomoduleUrls(page: Page): Promise<Set<string>> {

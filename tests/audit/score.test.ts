@@ -141,7 +141,7 @@ describe("scorePage", () => {
       makeFinding({ id: "f1", category: "a11y", severity: "critical" }),
     ]);
 
-    const scored = scorePage(original, ["a11y"]);
+    const scored = scorePage(original, { requestedChecks: ["a11y"] });
 
     expect(scored.categories).toHaveLength(4);
     const cats = scored.categories.map((c) => c.category);
@@ -153,7 +153,7 @@ describe("scorePage", () => {
 
   it("marks non-requested categories as skipped", () => {
     const original = makePageResult([]);
-    const scored = scorePage(original, ["a11y", "semantic"]);
+    const scored = scorePage(original, { requestedChecks: ["a11y", "semantic"] });
 
     const perf = scored.categories.find((c) => c.category === "perf");
     const bundle = scored.categories.find((c) => c.category === "bundle");
@@ -169,7 +169,7 @@ describe("scorePage", () => {
 
     // Page score: all findings -> W=11 -> round(100*exp(-11/40)) = 76
     // (old model would have averaged category scores and produced a different result)
-    const scored = scorePage(original, ["a11y", "semantic"]);
+    const scored = scorePage(original, { requestedChecks: ["a11y", "semantic"] });
     expect(scored.score).toBe(76);
 
     const a11yCat = scored.categories.find((c) => c.category === "a11y");
@@ -226,7 +226,7 @@ describe("scorePage", () => {
       categories: [erroredCategory],
     };
 
-    const scored = scorePage(original, ["a11y", "semantic"]);
+    const scored = scorePage(original, { requestedChecks: ["a11y", "semantic"] });
 
     expect(scored.categories).toHaveLength(4);
 
@@ -258,7 +258,7 @@ describe("scorePage", () => {
       categories: [erroredA11y],
     };
 
-    const scored = scorePage(original, ["a11y"]);
+    const scored = scorePage(original, { requestedChecks: ["a11y"] });
 
     expect(scored.score).toBe(0);
   });
@@ -312,7 +312,7 @@ describe("scorePage", () => {
         bundle_size: OVER_THRESHOLD,
         framework_bundle_size: FRAMEWORK_BYTES,
       });
-      const withOff = scorePage(page, undefined, { excludeFramework: false });
+      const withOff = scorePage(page, { excludeFramework: false });
       const withDefault = scorePage(page);
       expect(withOff.score).toBe(withDefault.score);
       expect(withOff.categories).toEqual(withDefault.categories);
@@ -324,7 +324,7 @@ describe("scorePage", () => {
         bundle_size: OVER_THRESHOLD,
         framework_bundle_size: FRAMEWORK_BYTES,
       });
-      const withFlag = scorePage(page, undefined, { excludeFramework: true });
+      const withFlag = scorePage(page, { excludeFramework: true });
       // Framework chunk excluded -> scoring findings empty -> score 100
       expect(withFlag.score).toBe(100);
     });
@@ -335,7 +335,7 @@ describe("scorePage", () => {
         bundle_size: OVER_THRESHOLD,
         framework_bundle_size: FRAMEWORK_BYTES,
       });
-      const withFlag = scorePage(page, undefined, { excludeFramework: true });
+      const withFlag = scorePage(page, { excludeFramework: true });
       // App chunk retained -> 1 minor -> 98
       expect(withFlag.score).toBe(98);
     });
@@ -347,7 +347,7 @@ describe("scorePage", () => {
         bundle_size: OVER_THRESHOLD,
         framework_bundle_size: FRAMEWORK_BYTES,
       });
-      const withFlag = scorePage(page, undefined, { excludeFramework: true });
+      const withFlag = scorePage(page, { excludeFramework: true });
       expect(withFlag.score).toBe(100);
     });
 
@@ -358,7 +358,7 @@ describe("scorePage", () => {
         bundle_size: 600 * 1024,
         framework_bundle_size: 50 * 1024,
       });
-      const withFlag = scorePage(page, undefined, { excludeFramework: true });
+      const withFlag = scorePage(page, { excludeFramework: true });
       // 1 major retained -> W=4 -> 90
       expect(withFlag.score).toBe(90);
     });
@@ -369,7 +369,7 @@ describe("scorePage", () => {
         bundle_size: OVER_THRESHOLD,
         framework_bundle_size: FRAMEWORK_BYTES,
       });
-      const withFlag = scorePage(page, undefined, { excludeFramework: true });
+      const withFlag = scorePage(page, { excludeFramework: true });
       const bundleCat = withFlag.categories.find((c) => c.category === "bundle");
       // All three bundle findings still counted
       expect(bundleCat?.findings_count).toBe(3);
@@ -382,8 +382,8 @@ describe("scorePage", () => {
       const page = makePageResult(findings);
       // null metrics: framework bytes = 0, total bytes = 0, app bytes = 0 <= 500 KB
       // both findings excluded from score
-      expect(() => scorePage(page, undefined, { excludeFramework: true })).not.toThrow();
-      const withFlag = scorePage(page, undefined, { excludeFramework: true });
+      expect(() => scorePage(page, { excludeFramework: true })).not.toThrow();
+      const withFlag = scorePage(page, { excludeFramework: true });
       expect(withFlag.score).toBe(100);
     });
 
@@ -393,7 +393,7 @@ describe("scorePage", () => {
         bundle_size: OVER_THRESHOLD,
         framework_bundle_size: FRAMEWORK_BYTES,
       });
-      const withFlag = scorePage(page, undefined, { excludeFramework: true });
+      const withFlag = scorePage(page, { excludeFramework: true });
       // a11y critical retained -> W=10 -> 78
       expect(withFlag.score).toBe(78);
     });

@@ -3,6 +3,7 @@ import { z } from "zod";
 import { diffReports } from "../../audit/diff.js";
 import { auditReportSchema } from "../../types/schema.js";
 import { ConfigError } from "../../errors.js";
+import type { AuditReport } from "../../types/index.js";
 
 const inputSchema = z.object({
   before_json: z.string(),
@@ -11,7 +12,7 @@ const inputSchema = z.object({
 
 type CompareRunsInput = z.infer<typeof inputSchema>;
 
-function parseReport(json: string, label: string) {
+function parseReport(json: string, label: string): AuditReport {
   let parsed: unknown;
   try {
     parsed = JSON.parse(json) as unknown;

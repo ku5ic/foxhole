@@ -31,8 +31,8 @@ function jsResource(url: string, sizeBytes: number): ResourceInfo {
   return { url, size: sizeBytes };
 }
 
-function cssResource(url: string, sizeBytes: number): ResourceInfo {
-  return { url, size: sizeBytes };
+function cssResource(sizeBytes: number): ResourceInfo {
+  return { url: "https://example.com/a.css", size: sizeBytes };
 }
 
 describe("total-js-size rule", () => {
@@ -338,40 +338,25 @@ describe("large-javascript-chunk rule", () => {
 
 describe("total-css-size rule", () => {
   it("produces no finding when total CSS is under 100 KB", () => {
-    const findings = buildBundleFindings(
-      [],
-      [cssResource("https://example.com/a.css", 80 * KB)],
-      [],
-      PAGE_URL,
-    );
+    const findings = buildBundleFindings([], [cssResource(80 * KB)], [], PAGE_URL);
     expect(findings.filter((f) => f.rule_id === "bundle/total-css-size")).toHaveLength(0);
   });
 
   it("produces a finding when total CSS exceeds 100 KB", () => {
-    const findings = buildBundleFindings(
-      [],
-      [cssResource("https://example.com/a.css", 101 * KB)],
-      [],
-      PAGE_URL,
-    );
+    const findings = buildBundleFindings([], [cssResource(101 * KB)], [], PAGE_URL);
     const match = findings.find((f) => f.rule_id === "bundle/total-css-size");
     expect(match).toBeDefined();
     expect(match?.severity).toBe("minor");
   });
 
   it("uses catalog title", () => {
-    const findings = buildBundleFindings(
-      [],
-      [cssResource("https://example.com/a.css", 101 * KB)],
-      [],
-      PAGE_URL,
-    );
+    const findings = buildBundleFindings([], [cssResource(101 * KB)], [], PAGE_URL);
     const match = findings.find((f) => f.rule_id === "bundle/total-css-size");
     expect(match?.title).toBe("Total CSS transfer size exceeds 100 KB");
   });
 
   it("produces a stable ID across two calls", () => {
-    const resources = [cssResource("https://example.com/a.css", 150 * KB)];
+    const resources = [cssResource(150 * KB)];
     const a = buildBundleFindings([], resources, [], PAGE_URL).find(
       (f) => f.rule_id === "bundle/total-css-size",
     );
@@ -382,18 +367,12 @@ describe("total-css-size rule", () => {
   });
 
   it("produces the same ID even when the measured total changes between runs", () => {
-    const run1 = buildBundleFindings(
-      [],
-      [cssResource("https://example.com/a.css", 150 * KB)],
-      [],
-      PAGE_URL,
-    ).find((f) => f.rule_id === "bundle/total-css-size");
-    const run2 = buildBundleFindings(
-      [],
-      [cssResource("https://example.com/a.css", 200 * KB)],
-      [],
-      PAGE_URL,
-    ).find((f) => f.rule_id === "bundle/total-css-size");
+    const run1 = buildBundleFindings([], [cssResource(150 * KB)], [], PAGE_URL).find(
+      (f) => f.rule_id === "bundle/total-css-size",
+    );
+    const run2 = buildBundleFindings([], [cssResource(200 * KB)], [], PAGE_URL).find(
+      (f) => f.rule_id === "bundle/total-css-size",
+    );
     expect(run1?.id).toBe(run2?.id);
   });
 });
@@ -891,7 +870,7 @@ describe("all four rules produce well-formed findings", () => {
         jsResource("https://example.com/a.js", MB),
         jsResource("https://example.com/b.js", 250 * KB),
       ],
-      [cssResource("https://example.com/a.css", 150 * KB)],
+      [cssResource(150 * KB)],
       ["http://cdn.example.com/x.js"],
       PAGE_URL,
     );
@@ -909,7 +888,7 @@ describe("all four rules produce well-formed findings", () => {
   it("total-js-size, total-css-size, and insecure-resource carry kind: null", () => {
     const findings = buildBundleFindings(
       [jsResource("https://example.com/a.js", MB)],
-      [cssResource("https://example.com/a.css", 150 * KB)],
+      [cssResource(150 * KB)],
       ["http://cdn.example.com/x.js"],
       PAGE_URL,
     );

@@ -23,10 +23,7 @@ async function handleCompare(
 
   process.stdout.write(JSON.stringify(diff, null, 2));
 
-  if (options.threshold !== undefined && diff.score_delta < options.threshold) {
-    return 1;
-  }
-  return 0;
+  return options.threshold !== undefined && diff.score_delta < options.threshold ? 1 : 0;
 }
 
 function registerCompareCommand(program: Command): void {

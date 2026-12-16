@@ -7,7 +7,7 @@ import { readFoxholeVersion } from "../version.js";
 import { runFullAuditTool } from "./tools/run_full_audit.js";
 import { runAccessibilityAuditTool } from "./tools/run_accessibility_audit.js";
 import { runPerformanceAuditTool } from "./tools/run_performance_audit.js";
-import { getPrioritizedFixesTool } from "./tools/get_prioritized_fixes.js";
+import { prioritizedFixesTool } from "./tools/get_prioritized_fixes.js";
 import { compareRunsTool } from "./tools/compare_runs.js";
 import { generateReportTool } from "./tools/generate_report.js";
 
@@ -53,7 +53,7 @@ function createMcpServer(): McpServer {
   registerMcpTool(server, runFullAuditTool);
   registerMcpTool(server, runAccessibilityAuditTool);
   registerMcpTool(server, runPerformanceAuditTool);
-  registerMcpTool(server, getPrioritizedFixesTool);
+  registerMcpTool(server, prioritizedFixesTool);
   registerMcpTool(server, compareRunsTool);
   registerMcpTool(server, generateReportTool);
 

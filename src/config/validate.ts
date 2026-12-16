@@ -22,7 +22,7 @@ function validateUrl(raw: string): string {
   // Strip credentials so they never appear in report output or stderr.
   parsed.username = "";
   parsed.password = "";
-  return parsed.toString();
+  return parsed.href;
 }
 
 function validateChecks(raw: string[]): CheckCategory[] {
@@ -47,7 +47,7 @@ function validateThreshold(raw: number): number {
 }
 
 function validateConcurrency(raw: number): number {
-  if (!Number.isInteger(raw) || raw < 1) {
+  if (!Number.isSafeInteger(raw) || raw < 1) {
     throw new ConfigError(`--concurrency must be a positive integer (got ${String(raw)})`);
   }
   return raw;

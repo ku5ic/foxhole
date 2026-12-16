@@ -5,7 +5,7 @@ import url from "node:url";
 function readPackageJsonVersion(packageJsonPath: string): string {
   try {
     const raw = fs.readFileSync(packageJsonPath, "utf8");
-    const v = (JSON.parse(raw) as Record<string, unknown>)["version"];
+    const v = (JSON.parse(raw) as Record<string, unknown>).version;
     return typeof v === "string" ? v : "unknown";
   } catch {
     return "unknown";

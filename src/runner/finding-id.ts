@@ -20,23 +20,19 @@ function computeFindingId(input: FindingIdInput): string {
 function buildSemanticPath(html: string): string {
   const trimmed = html.trim();
 
-  /* eslint-disable @typescript-eslint/prefer-regexp-exec */
-  const tagMatch = trimmed.match(/^<([a-z][a-z0-9-]*)/i);
+  const tagMatch = /^<([a-z][a-z0-9-]*)/i.exec(trimmed);
   const tagRaw = tagMatch?.[1];
   if (!tagRaw) return trimmed.slice(0, 64);
   const tag = tagRaw.toLowerCase();
 
-  const idValue = trimmed.match(/\sid="([^"]+)"/)?.[1];
+  const idValue = /\sid="([^"]+)"/.exec(trimmed)?.[1];
   if (idValue !== undefined) return `${tag}#${idValue}`;
 
-  const ariaLabel = trimmed.match(/\saria-label="([^"]+)"/)?.[1];
+  const ariaLabel = /\saria-label="([^"]+)"/.exec(trimmed)?.[1];
   if (ariaLabel !== undefined) return `${tag}:${ariaLabel}`;
 
-  const role = trimmed.match(/\srole="([^"]+)"/)?.[1];
-  if (role !== undefined) return `${tag}[role=${role}]`;
-  /* eslint-enable @typescript-eslint/prefer-regexp-exec */
-
-  return tag;
+  const role = /\srole="([^"]+)"/.exec(trimmed)?.[1];
+  return role === undefined ? tag : `${tag}[role=${role}]`;
 }
 
 function buildTextFingerprint(input: { ruleId: string; detail: string }): string {

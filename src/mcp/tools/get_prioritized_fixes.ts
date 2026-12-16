@@ -10,7 +10,7 @@ const inputSchema = z.object({
 
 type GetPrioritizedFixesInput = z.infer<typeof inputSchema>;
 
-const getPrioritizedFixesTool = {
+const prioritizedFixesTool = {
   name: "get_prioritized_fixes",
   description:
     "Accept a serialized AuditReport JSON string, extract all findings, and return a prioritized list of fixes ranked by severity and impact.",
@@ -37,4 +37,4 @@ const getPrioritizedFixesTool = {
   },
 };
 
-export { getPrioritizedFixesTool };
+export { prioritizedFixesTool };

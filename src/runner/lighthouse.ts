@@ -82,9 +82,11 @@ const lighthouseAuditEntrySchema = z.object({
   numericValue: z.number().optional(),
 });
 
+const lighthouseAuditRefSchema = z.object({ id: z.string() });
+
 const lighthouseCategoryEntrySchema = z.object({
   score: z.number().nullable(),
-  auditRefs: z.array(z.object({ id: z.string() })),
+  auditRefs: z.array(lighthouseAuditRefSchema),
 });
 
 const lighthouseLhrPartsSchema = z.object({

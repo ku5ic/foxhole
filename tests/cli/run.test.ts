@@ -202,7 +202,7 @@ describe("handleRun resolver validation", () => {
   });
 
   it("throws ConfigError for a NaN --threshold", async () => {
-    const p = handleRun({ url: "https://example.com", threshold: Number.NaN });
+    const p = handleRun({ url: "https://example.com", threshold: NaN });
     await expect(p).rejects.toThrow(ConfigError);
     await expect(p).rejects.toThrow("threshold");
   });

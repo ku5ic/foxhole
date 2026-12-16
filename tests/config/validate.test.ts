@@ -86,7 +86,7 @@ describe("validateThreshold", () => {
   });
 
   it("rejects NaN", () => {
-    expect(() => validateThreshold(Number.NaN)).toThrow(ConfigError);
+    expect(() => validateThreshold(NaN)).toThrow(ConfigError);
   });
 
   it("rejects a value below 0", () => {

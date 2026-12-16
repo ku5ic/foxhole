@@ -29,7 +29,7 @@ vi.mock("node:fs/promises", () => ({
   writeFile: vi.fn().mockResolvedValue(null),
 }));
 
-function makeReport(passed = true): AuditReport {
+function makeReport(): AuditReport {
   return {
     version: 1,
     summary: "test",
@@ -46,7 +46,7 @@ function makeReport(passed = true): AuditReport {
       page_count: 0,
       duration_ms: 0,
       threshold: null,
-      passed,
+      passed: true,
       concurrency: 1,
       perf_runs: 1,
       perf_profile: "none",

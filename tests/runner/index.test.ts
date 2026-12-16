@@ -265,7 +265,7 @@ describe("runAudit - duration_ms", () => {
     });
 
     expect(results[0]?.duration_ms).toBeGreaterThanOrEqual(0);
-    expect(Number.isInteger(results[0]?.duration_ms)).toBe(true);
+    expect(Number.isSafeInteger(results[0]?.duration_ms)).toBe(true);
   });
 
   it("populates duration_ms on a navigation-failed page", async () => {
@@ -280,7 +280,7 @@ describe("runAudit - duration_ms", () => {
     });
 
     expect(results[0]?.duration_ms).toBeGreaterThanOrEqual(0);
-    expect(Number.isInteger(results[0]?.duration_ms)).toBe(true);
+    expect(Number.isSafeInteger(results[0]?.duration_ms)).toBe(true);
   });
 });
 

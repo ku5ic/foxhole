@@ -69,8 +69,7 @@ const SEVERITY_MAP: Record<string, Severity> = {
 };
 
 function mapAxeImpactToSeverity(impact: string | undefined): Severity {
-  if (!impact) return "major";
-  return SEVERITY_MAP[impact] ?? "major";
+  return impact ? (SEVERITY_MAP[impact] ?? "major") : "major";
 }
 
 function extractWcag(tags: string[]): string | null {

@@ -68,7 +68,7 @@
     "@types/node": "^24.19.5",
     "@types/serve-handler": "^6.1.4",
     "eslint": "^10.17.0",
-    "eslint-plugin-unicorn": "^64.0.0",
+    "eslint-plugin-unicorn": "^81.0.2",
     "prettier": "^3.10.3",
     "tsx": "^4.23.16",
     "typescript": "npm:@typescript/typescript6@^6.0.2",

@@ -232,9 +232,7 @@ describe("mapAxeViolationToFindings - selector handling", () => {
 describe("mapAxeViolationToFindings - fixture round-trip", () => {
   it("maps all violations in axe-raw.json without throwing", () => {
     const violations = loadFixture();
-    expect(() => {
-      violations.flatMap((v) => mapAxeViolationToFindings(v, PAGE_URL));
-    }).not.toThrow();
+    expect(() => violations.flatMap((v) => mapAxeViolationToFindings(v, PAGE_URL))).not.toThrow();
   });
 
   it("produces well-formed findings from the fixture", () => {

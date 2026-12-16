@@ -103,7 +103,7 @@ describe("handleCompare: threshold behavior", () => {
 
 describe("handleCompare: threshold validation", () => {
   it("throws ConfigError for a NaN threshold", async () => {
-    const p = handleCompare("a.json", "b.json", { threshold: Number.NaN });
+    const p = handleCompare("a.json", "b.json", { threshold: NaN });
     await expect(p).rejects.toThrow(ConfigError);
     await expect(p).rejects.toThrow("--threshold must be a number");
   });

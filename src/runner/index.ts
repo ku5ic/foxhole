@@ -83,16 +83,36 @@ function buildErroredPageResult(
 // Lighthouse uses process-global performance.mark()/clearMarks() internally.
 // Two concurrent Lighthouse runs in the same Node.js process stomp each other's
 // named marks, producing "mark not found" errors. This queue serializes them.
-let lighthouseQueueTail: Promise<unknown> = Promise.resolve();
+async function settled(promise: Promise<unknown>): Promise<void> {
+  try {
+    await promise;
+  } catch {
+    // The task's own caller receives the rejection; the queue only waits for it.
+  }
+}
+
+// Runs tasks one at a time, in call order. A failed task does not block the next.
+function createSerialQueue(): <T>(task: () => Promise<T>) => Promise<T> {
+  let tail: Promise<void> = Promise.resolve();
+  return <T>(task: () => Promise<T>): Promise<T> => {
+    const previous = tail;
+    const run = (async (): Promise<T> => {
+      await previous;
+      return task();
+    })();
+    tail = settled(run);
+    return run;
+  };
+}
+
+const enqueueLighthouse = createSerialQueue();
 
 function runLighthouseQueued(
   url: string,
   cdpPort: number,
   throttling: ThrottlingPreset,
 ): Promise<LighthouseRunnerResult> {
-  const entry = lighthouseQueueTail.then(() => runLighthouse(url, cdpPort, throttling));
-  lighthouseQueueTail = entry.catch(() => null);
-  return entry;
+  return enqueueLighthouse(() => runLighthouse(url, cdpPort, throttling));
 }
 
 async function auditSinglePage(url: string, options: RunnerOptions): Promise<PageResult> {

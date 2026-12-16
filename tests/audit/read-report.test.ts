@@ -53,9 +53,8 @@ describe("readAuditReport", () => {
     const tmpPath = path.resolve(__dirname, "../fixtures/__tmp-schema-error.json");
     writeFileSync(tmpPath, JSON.stringify({ version: 1, wrong: "shape" }));
     try {
-      const err = await readAuditReport(tmpPath).catch((e: unknown) => e);
-      expect(err).toBeInstanceOf(ConfigError);
-      expect((err as ConfigError).message).toContain(tmpPath);
+      await expect(readAuditReport(tmpPath)).rejects.toThrow(ConfigError);
+      await expect(readAuditReport(tmpPath)).rejects.toThrow(tmpPath);
     } finally {
       unlinkSync(tmpPath);
     }

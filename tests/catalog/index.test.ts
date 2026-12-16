@@ -58,11 +58,14 @@ describe("catalog structure", () => {
   });
 
   it("source matches category namespace", () => {
+    const sourceByCategory = {
+      a11y: "axe",
+      perf: "lighthouse",
+      semantic: "semantic",
+      bundle: "bundle",
+    } as const;
     for (const entry of Object.values(catalog)) {
-      if (entry.category === "a11y") expect(entry.source).toBe("axe");
-      if (entry.category === "perf") expect(entry.source).toBe("lighthouse");
-      if (entry.category === "semantic") expect(entry.source).toBe("semantic");
-      if (entry.category === "bundle") expect(entry.source).toBe("bundle");
+      expect(entry.source).toBe(sourceByCategory[entry.category]);
     }
   });
 });

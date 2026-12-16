@@ -122,7 +122,7 @@ describe("resolveMcpAuditOptions -- threshold validation", () => {
 
   it("throws ConfigError when input threshold is NaN", async () => {
     await expect(
-      resolveMcpAuditOptions({ url: "https://example.com", threshold: Number.NaN }),
+      resolveMcpAuditOptions({ url: "https://example.com", threshold: NaN }),
     ).rejects.toBeInstanceOf(ConfigError);
   });
 });

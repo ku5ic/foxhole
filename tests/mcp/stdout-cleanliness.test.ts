@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { compareRunsTool } from "../../src/mcp/tools/compare_runs.js";
 import { generateReportTool } from "../../src/mcp/tools/generate_report.js";
-import { getPrioritizedFixesTool } from "../../src/mcp/tools/get_prioritized_fixes.js";
+import { prioritizedFixesTool } from "../../src/mcp/tools/get_prioritized_fixes.js";
 import { runAccessibilityAuditTool } from "../../src/mcp/tools/run_accessibility_audit.js";
 import { runFullAuditTool } from "../../src/mcp/tools/run_full_audit.js";
 
@@ -48,12 +48,12 @@ describe("stdout cleanliness: sync tool handlers", () => {
   });
 
   it("get_prioritized_fixes writes nothing to stdout on valid input", () => {
-    getPrioritizedFixesTool.handler({ report_json: JSON.stringify(sampleReport) });
+    prioritizedFixesTool.handler({ report_json: JSON.stringify(sampleReport) });
     expect(captured).toHaveLength(0);
   });
 
   it("get_prioritized_fixes writes nothing to stdout on invalid input (throws, not prints)", () => {
-    expect(() => getPrioritizedFixesTool.handler({ report_json: "bad json" })).toThrow();
+    expect(() => prioritizedFixesTool.handler({ report_json: "bad json" })).toThrow();
     expect(captured).toHaveLength(0);
   });
 

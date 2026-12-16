@@ -101,13 +101,11 @@ function renderCategoryTableLines(categories: CategorySummary[]): string[] {
   ];
 
   for (const cat of renderable) {
-    if (cat.status === "errored") {
-      lines.push(`| ${CATEGORY_LABELS[cat.category]} | errored | - | - | - |`);
-    } else {
-      lines.push(
-        `| ${CATEGORY_LABELS[cat.category]} | ${String(cat.score)} | ${String(cat.critical_count)} | ${String(cat.major_count)} | ${String(cat.minor_count)} |`,
-      );
-    }
+    lines.push(
+      cat.status === "errored"
+        ? `| ${CATEGORY_LABELS[cat.category]} | errored | - | - | - |`
+        : `| ${CATEGORY_LABELS[cat.category]} | ${String(cat.score)} | ${String(cat.critical_count)} | ${String(cat.major_count)} | ${String(cat.minor_count)} |`,
+    );
   }
 
   const erroredEntries = renderable.filter(
@@ -126,8 +124,7 @@ function renderCategoryTableLines(categories: CategorySummary[]): string[] {
 
 function renderCategories(categories: CategorySummary[]): string {
   const tableLines = renderCategoryTableLines(categories);
-  if (tableLines.length === 0) return "";
-  return ["## Categories", "", ...tableLines, ""].join("\n");
+  return tableLines.length === 0 ? "" : ["## Categories", "", ...tableLines, ""].join("\n");
 }
 
 function renderResultsByPage(pages: PageResult[]): string {
