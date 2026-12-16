@@ -41,6 +41,22 @@ describe("resolveRunOptions - concurrency", () => {
   });
 });
 
+describe("resolveRunOptions - perfRuns", () => {
+  it("defaults to one run", () => {
+    expect(resolveRunOptions({}).perfRuns).toBe(1);
+  });
+
+  it("takes the flag over the config value", () => {
+    const config = foxholeConfigSchema.parse({ perf_runs: 5 });
+    expect(resolveRunOptions({ perfRuns: 3 }, config).perfRuns).toBe(3);
+    expect(resolveRunOptions({}, config).perfRuns).toBe(5);
+  });
+
+  it.each([0, 11, 2.5])("throws ConfigError for %s runs", (perfRuns) => {
+    expect(() => resolveRunOptions({ perfRuns })).toThrow(ConfigError);
+  });
+});
+
 describe("resolveRunOptions - excludeFramework", () => {
   it("defaults to false when neither flag nor config provide a value", () => {
     const result = resolveRunOptions({});

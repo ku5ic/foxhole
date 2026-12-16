@@ -12,7 +12,11 @@ const repoRoot = path.resolve(import.meta.dirname, "..", "..");
 const binary = path.join(repoRoot, "bin", "foxhole.js");
 const fixtureBuild = path.join(repoRoot, "tests", "fixtures", "static");
 
-async function auditBuildPage(page: string, checks: string): Promise<AuditReport> {
+async function auditBuildPage(
+  page: string,
+  checks: string,
+  extraArgs: string[] = [],
+): Promise<AuditReport> {
   const { stdout } = await execFileAsync(process.execPath, [
     binary,
     "run",
@@ -27,6 +31,7 @@ async function auditBuildPage(page: string, checks: string): Promise<AuditReport
     "--threshold",
     "0",
     "--quiet",
+    ...extraArgs,
   ]);
   return auditReportSchema.parse(JSON.parse(stdout));
 }
@@ -59,6 +64,13 @@ describe("foxhole run --build", () => {
     expect(first.pages[0]?.url).not.toBe(second.pages[0]?.url);
     expect(findingIds(first).length).toBeGreaterThan(0);
     expect(findingIds(second)).toEqual(findingIds(first));
+  });
+
+  it("records --perf-runs in the report", async () => {
+    const report = await auditBuildPage("/index.html", "perf", ["--perf-runs", "3"]);
+
+    expect(report.meta.perf_runs).toBe(3);
+    expect(report.pages[0]?.categories.find((c) => c.category === "perf")?.status).toBe("ok");
   });
 
   it("matches a label to an input whose id contains a quote", async () => {

@@ -9,6 +9,7 @@ export interface RunOptions {
   threshold?: number;
   throttling?: string;
   concurrency?: number;
+  perfRuns?: number;
   quiet?: boolean;
   excludeFramework?: boolean;
   sandbox?: boolean;

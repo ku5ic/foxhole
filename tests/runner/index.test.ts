@@ -97,6 +97,7 @@ const RUNNER_DEFAULTS = {
   quiet: true,
   throttling: "none",
   concurrency: 1,
+  perfRuns: 1,
   sandbox: true,
   blockPrivateNetwork: false,
 } as const;
@@ -378,7 +379,12 @@ describe("runAudit - perf-noise warning", () => {
       throttling: "desktop",
     });
 
-    expect(vi.mocked(runLighthouse)).toHaveBeenCalledWith("https://example.com", 9222, "desktop");
+    expect(vi.mocked(runLighthouse)).toHaveBeenCalledWith(
+      "https://example.com",
+      9222,
+      "desktop",
+      1,
+    );
   });
 });
 

@@ -157,6 +157,20 @@ describe("resolveMcpAuditOptions -- other options", () => {
     expect(result.concurrency).toBe(3);
   });
 
+  it("takes perf_runs from the input over the config", async () => {
+    vi.mocked(discoverConfig).mockResolvedValue(makeDiscovered({ perf_runs: 5 }));
+    const fromInput = await resolveMcpAuditOptions({ url: "https://example.com", perf_runs: 3 });
+    const fromConfig = await resolveMcpAuditOptions({ url: "https://example.com" });
+    expect(fromInput.perfRuns).toBe(3);
+    expect(fromConfig.perfRuns).toBe(5);
+  });
+
+  it("refuses more perf runs than the cap", async () => {
+    await expect(
+      resolveMcpAuditOptions({ url: "https://example.com", perf_runs: 11 }),
+    ).rejects.toThrow(ConfigError);
+  });
+
   it("applies excludeFramework from config", async () => {
     vi.mocked(discoverConfig).mockResolvedValue(makeDiscovered({ exclude_framework: true }));
     const result = await resolveMcpAuditOptions({ url: "https://example.com" });
@@ -167,6 +181,7 @@ describe("resolveMcpAuditOptions -- other options", () => {
     const result = await resolveMcpAuditOptions({ url: "https://example.com" });
     expect(result.throttling).toBe("none");
     expect(result.concurrency).toBe(1);
+    expect(result.perfRuns).toBe(1);
     expect(result.excludeFramework).toBe(false);
     expect(result.threshold).toBeUndefined();
   });

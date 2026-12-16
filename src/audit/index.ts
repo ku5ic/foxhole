@@ -66,6 +66,7 @@ async function auditUrls(options: BuildAuditOptions, urls: string[]): Promise<Au
     quiet: options.quiet,
     throttling: options.throttling,
     concurrency: options.concurrency,
+    perfRuns: options.perfRuns,
     sandbox: options.sandbox,
     blockPrivateNetwork: options.blockPrivateNetwork ?? false,
   });

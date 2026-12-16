@@ -2,9 +2,15 @@ import {
   DEFAULT_CHECKS,
   DEFAULT_CONCURRENCY,
   DEFAULT_OUTPUT,
+  DEFAULT_PERF_RUNS,
   DEFAULT_THROTTLING,
 } from "./defaults.js";
-import { validateChecks, validateConcurrency, validateThreshold } from "./validate.js";
+import {
+  validateChecks,
+  validateConcurrency,
+  validatePerfRuns,
+  validateThreshold,
+} from "./validate.js";
 import { ConfigError } from "../errors.js";
 import type { FoxholeConfig } from "./schema.js";
 import type { CheckCategory } from "../types/index.js";
@@ -16,6 +22,7 @@ interface ResolvedRunOptions {
   outputFormat: "json" | "markdown";
   throttling: ThrottlingPreset;
   concurrency: number;
+  perfRuns: number;
   out: string | undefined;
   excludeFramework: boolean;
   sandbox: boolean;
@@ -67,6 +74,7 @@ function resolveRunOptions(
     output?: string;
     throttling?: string;
     concurrency?: number;
+    perfRuns?: number;
     out?: string;
     excludeFramework?: boolean;
     sandbox?: boolean;
@@ -84,6 +92,7 @@ function resolveRunOptions(
     concurrency: validateConcurrency(
       pick(rawOptions.concurrency, fromConfig.concurrency, DEFAULT_CONCURRENCY),
     ),
+    perfRuns: validatePerfRuns(pick(rawOptions.perfRuns, fromConfig.perf_runs, DEFAULT_PERF_RUNS)),
     out: rawOptions.out ?? fromConfig.out,
     excludeFramework: pick(rawOptions.excludeFramework, fromConfig.exclude_framework, false),
     sandbox: rawOptions.sandbox !== false && sandboxAllowedByEnv(),

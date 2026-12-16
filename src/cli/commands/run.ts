@@ -91,6 +91,11 @@ function registerRunCommand(program: Command): void {
     .option("--threshold <n>", "fail if score drops below this value", Number.parseFloat)
     .option("--throttling <preset>", "Lighthouse throttling preset: desktop, mobile, or none")
     .option("--concurrency <n>", "number of URLs to audit in parallel", Number.parseInt)
+    .option(
+      "--perf-runs <n>",
+      "Lighthouse runs per page; the median run is reported (1 to 10)",
+      Number.parseInt,
+    )
     .option("--quiet", "suppress progress output")
     .option("--exclude-framework", "exclude framework findings from score computation")
     .option(
@@ -112,7 +117,14 @@ Config file (foxhole.config.json) is auto-discovered in the current directory wh
 
 type AuditSettings = Pick<
   Parameters<typeof buildAuditReport>[0],
-  "checks" | "quiet" | "threshold" | "throttling" | "concurrency" | "excludeFramework" | "sandbox"
+  | "checks"
+  | "quiet"
+  | "threshold"
+  | "throttling"
+  | "concurrency"
+  | "perfRuns"
+  | "excludeFramework"
+  | "sandbox"
 >;
 
 function auditTargets(
@@ -125,7 +137,6 @@ function auditTargets(
     ...settings,
     urls: resolveUrls(options, config),
     inputMode: mode,
-    perfRuns: 1,
     sourceMaps: "auto",
     build: mode === "build" ? options.build : undefined,
   });

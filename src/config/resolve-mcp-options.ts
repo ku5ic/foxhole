@@ -9,7 +9,8 @@ import {
   sandboxAllowedByEnv,
   splitList,
 } from "./resolve-options.js";
-import { DEFAULT_CONCURRENCY, DEFAULT_THROTTLING } from "./defaults.js";
+import { DEFAULT_CONCURRENCY, DEFAULT_PERF_RUNS, DEFAULT_THROTTLING } from "./defaults.js";
+import { validatePerfRuns } from "./validate.js";
 import { ConfigError } from "../errors.js";
 import type { FoxholeConfig } from "./schema.js";
 import type { CheckCategory, InputMode } from "../types/index.js";
@@ -21,6 +22,7 @@ interface McpAuditInput {
   checks?: string | undefined;
   threshold?: number | undefined;
   config?: string | undefined;
+  perf_runs?: number | undefined;
 }
 
 interface ResolvedMcpAudit {
@@ -30,6 +32,7 @@ interface ResolvedMcpAudit {
   threshold: number | undefined;
   throttling: ThrottlingPreset;
   concurrency: number;
+  perfRuns: number;
   excludeFramework: boolean;
   sandbox: boolean;
   blockPrivateNetwork: boolean;
@@ -78,6 +81,25 @@ async function resolveMcpConfigPath(configPath: string): Promise<string> {
   return resolved;
 }
 
+type ConfiguredSettings = Pick<
+  ResolvedMcpAudit,
+  "throttling" | "concurrency" | "perfRuns" | "excludeFramework" | "blockPrivateNetwork"
+>;
+
+// Settings an agent cannot pass, perf_runs aside, so they come from the config or the defaults.
+function configuredSettings(
+  input: McpAuditInput,
+  fromConfig: Partial<FoxholeConfig>,
+): ConfiguredSettings {
+  return {
+    throttling: fromConfig.throttling ?? DEFAULT_THROTTLING,
+    concurrency: fromConfig.concurrency ?? DEFAULT_CONCURRENCY,
+    perfRuns: validatePerfRuns(input.perf_runs ?? fromConfig.perf_runs ?? DEFAULT_PERF_RUNS),
+    excludeFramework: fromConfig.exclude_framework ?? false,
+    blockPrivateNetwork: fromConfig.allow_private_network !== true,
+  };
+}
+
 async function resolveMcpAuditOptions(
   input: McpAuditInput,
   forcedChecks?: CheckCategory[],
@@ -90,17 +112,13 @@ async function resolveMcpAuditOptions(
     input.config === undefined ? undefined : await resolveMcpConfigPath(input.config);
   const discovered = await discoverConfig(configPath);
   const config = discovered?.config;
-  const fromConfig: Partial<FoxholeConfig> = config ?? {};
 
   return {
     ...resolveMcpUrls(input, discovered),
+    ...configuredSettings(input, config ?? {}),
     checks: forcedChecks ?? resolveChecks(input.checks, config),
     threshold: resolveThreshold(input.threshold, config),
-    throttling: fromConfig.throttling ?? DEFAULT_THROTTLING,
-    concurrency: fromConfig.concurrency ?? DEFAULT_CONCURRENCY,
-    excludeFramework: fromConfig.exclude_framework ?? false,
     sandbox: sandboxAllowedByEnv(),
-    blockPrivateNetwork: fromConfig.allow_private_network !== true,
   };
 }
 

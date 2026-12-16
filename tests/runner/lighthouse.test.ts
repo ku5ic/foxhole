@@ -535,4 +535,42 @@ describe("runLighthouse", () => {
 
     expect(result.findings.length).toBeGreaterThan(0);
   });
+
+  it("runs Lighthouse once per requested run and reports the median run", async () => {
+    // FCP, TTI and LCP per run; the median FCP (1500) and TTI (3000) both belong to run b.
+    const runs = [
+      { fcp: 1000, tti: 2000, lcp: 1111 },
+      { fcp: 1500, tti: 3000, lcp: 2222 },
+      { fcp: 2600, tti: 5200, lcp: 3333 },
+    ];
+    for (const run of runs) {
+      const { audits, categories } = loadFixture();
+      vi.mocked(lighthouse).mockResolvedValueOnce({
+        lhr: {
+          categories,
+          audits: {
+            ...audits,
+            "first-contentful-paint": {
+              ...audits["first-contentful-paint"],
+              numericValue: run.fcp,
+            },
+            interactive: {
+              ...audits["first-contentful-paint"],
+              id: "interactive",
+              numericValue: run.tti,
+            },
+            "largest-contentful-paint": {
+              ...audits["largest-contentful-paint"],
+              numericValue: run.lcp,
+            },
+          },
+        },
+      } as never);
+    }
+
+    const result = await runLighthouse(PAGE_URL, 9222, "desktop", 3);
+
+    expect(lighthouse).toHaveBeenCalledTimes(3);
+    expect(result.metrics.lcp).toBe(2222);
+  });
 });

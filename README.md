@@ -109,6 +109,7 @@ Options:
   --threshold          Exit with code 1 if overall score drops below this value
   --throttling         Lighthouse throttling preset: desktop, mobile, or none (default: none)
   --concurrency        Number of URLs to audit in parallel (default: 1)
+  --perf-runs          Lighthouse runs per page, 1 to 10; the median run is reported (default: 1)
   --exclude-framework  Exclude framework JS findings from score computation
   --no-sandbox         Run Chromium without its sandbox (FOXHOLE_NO_SANDBOX=1 does the same)
   --quiet              Suppress progress output to stderr
@@ -163,6 +164,7 @@ Store project settings in `foxhole.config.json`. CLI flags always take precedenc
   "threshold": 80,
   "throttling": "none",
   "concurrency": 1,
+  "perf_runs": 1,
   "exclude_framework": false
 }
 ```

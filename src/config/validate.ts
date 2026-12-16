@@ -1,3 +1,4 @@
+import { MAX_PERF_RUNS } from "./defaults.js";
 import { ConfigError } from "../errors.js";
 import { checkCategorySchema } from "../types/schema.js";
 import type { CheckCategory } from "../types/index.js";
@@ -52,4 +53,13 @@ function validateConcurrency(raw: number): number {
   return raw;
 }
 
-export { validateUrl, validateChecks, validateThreshold, validateConcurrency };
+function validatePerfRuns(raw: number): number {
+  if (!Number.isSafeInteger(raw) || raw < 1 || raw > MAX_PERF_RUNS) {
+    throw new ConfigError(
+      `--perf-runs must be an integer from 1 to ${String(MAX_PERF_RUNS)} (got ${String(raw)})`,
+    );
+  }
+  return raw;
+}
+
+export { validateUrl, validateChecks, validateThreshold, validateConcurrency, validatePerfRuns };

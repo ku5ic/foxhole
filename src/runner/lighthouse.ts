@@ -1,4 +1,5 @@
 import lighthouse, { defaultConfig } from "lighthouse";
+import { computeMedianRun, filterToValidRuns } from "lighthouse/core/lib/median-run.js";
 import { z } from "zod";
 
 import { RunnerError } from "../errors.js";
@@ -266,26 +267,47 @@ function mapLighthouseAuditToFinding(audit: LighthouseAudit, pageUrl: string): F
   });
 }
 
+type ParsedLighthouseResult = ReturnType<typeof parseLighthouseResults>;
+
+async function runLighthouseOnce(
+  pageUrl: string,
+  port: number,
+  presetSettings: LighthousePresetSettings,
+): Promise<ParsedLighthouseResult> {
+  const result = await lighthouse(pageUrl, {
+    port,
+    output: "json",
+    logLevel: "error",
+    ...presetSettings,
+  });
+  if (!result?.lhr) {
+    throw new RunnerError("Lighthouse returned no results");
+  }
+  return parseLighthouseResults(result.lhr);
+}
+
+// Lighthouse's own pick, the run closest to the median FCP and TTI, which lhci reports too.
+function medianRun(runs: ParsedLighthouseResult[]): ParsedLighthouseResult {
+  const [onlyRun] = runs;
+  return onlyRun !== undefined && runs.length === 1
+    ? onlyRun
+    : computeMedianRun(filterToValidRuns(runs));
+}
+
 async function runLighthouse(
   pageUrl: string,
   port: number,
   throttling: ThrottlingPreset,
+  runCount = 1,
 ): Promise<LighthouseRunnerResult> {
   try {
     const presetSettings = buildLighthouseConfig(throttling);
-    const result = await lighthouse(pageUrl, {
-      port,
-      output: "json",
-      logLevel: "error",
-      ...presetSettings,
-    });
-
-    if (!result?.lhr) {
-      throw new RunnerError("Lighthouse returned no results");
+    const runs: ParsedLighthouseResult[] = [];
+    // One at a time: concurrent Lighthouse runs in one process clash (see the runner queue).
+    for (let run = 0; run < runCount; run++) {
+      runs.push(await runLighthouseOnce(pageUrl, port, presetSettings));
     }
-
-    const { lhr } = result;
-    const { audits, categories } = parseLighthouseResults(lhr);
+    const { audits, categories } = medianRun(runs);
 
     const metrics = extractMetrics(audits, categories);
     const auditCategoryMap = buildAuditCategoryMap(categories);

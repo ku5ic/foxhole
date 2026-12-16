@@ -27,7 +27,7 @@ const runAccessibilityAuditTool = {
       throttling: resolved.throttling,
       inputMode: resolved.inputMode,
       concurrency: resolved.concurrency,
-      perfRuns: 1,
+      perfRuns: resolved.perfRuns,
       sourceMaps: "auto",
       sandbox: resolved.sandbox,
       blockPrivateNetwork: resolved.blockPrivateNetwork,

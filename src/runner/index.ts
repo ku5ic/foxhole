@@ -25,6 +25,8 @@ interface RunnerOptions {
   quiet: boolean;
   throttling: ThrottlingPreset;
   concurrency: number;
+  // Lighthouse runs per page; the median run is reported.
+  perfRuns: number;
   sandbox: boolean;
   // Route Chromium through the network guard, refusing private and link-local addresses.
   blockPrivateNetwork: boolean;
@@ -137,14 +139,18 @@ async function withTimeout<T>(work: Promise<T>, timeoutMs: number, engine: strin
 
 const enqueueLighthouse = createSerialQueue();
 
-// The timeout sits inside the queue, so it measures the run and not the wait for a turn.
+// The timeout sits inside the queue, so it measures the runs and not the wait for a turn.
 function runLighthouseQueued(
   url: string,
   cdpPort: number,
-  throttling: ThrottlingPreset,
+  options: RunnerOptions,
 ): Promise<LighthouseRunnerResult> {
   return enqueueLighthouse(() =>
-    withTimeout(runLighthouse(url, cdpPort, throttling), LIGHTHOUSE_TIMEOUT_MS, "Lighthouse"),
+    withTimeout(
+      runLighthouse(url, cdpPort, options.throttling, options.perfRuns),
+      LIGHTHOUSE_TIMEOUT_MS * options.perfRuns,
+      "Lighthouse",
+    ),
   );
 }
 
@@ -163,7 +169,7 @@ const CHECK_RUNNERS: Record<CheckCategory, (context: PageContext) => Promise<Che
     return { findings };
   },
   perf: async ({ url, cdpPort, options }) => {
-    const result = await runLighthouseQueued(url, cdpPort, options.throttling);
+    const result = await runLighthouseQueued(url, cdpPort, options);
     return { findings: result.findings, metricsPatch: result.metrics };
   },
   semantic: async ({ page, url }) => {
