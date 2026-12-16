@@ -57,11 +57,19 @@ function isLoopbackAddress(address: string): boolean {
 
 // Loopback is reachable only when it was asked for by name or literal address. A public name
 // that resolves to loopback is DNS rebinding toward local services, so it is refused.
+// Takes a hostname as URL.hostname gives it, IPv6 in brackets and a trailing dot allowed.
+function isLoopbackHostname(hostname: string): boolean {
+  const name = hostname
+    .toLowerCase()
+    .replace(/\.$/, "")
+    .replaceAll(/^\[|\]$/g, "");
+  return LOOPBACK_NAMES.has(name) || (net.isIPv4(name) && name.startsWith("127."));
+}
+
 function isAllowedDestination(hostname: string, address: string): boolean {
-  const name = hostname.toLowerCase().replace(/\.$/, "");
-  const askedForLoopback =
-    LOOPBACK_NAMES.has(name) || (net.isIPv4(name) && name.startsWith("127."));
-  return !isBlockedAddress(address) && (!isLoopbackAddress(address) || askedForLoopback);
+  return (
+    !isBlockedAddress(address) && (!isLoopbackAddress(address) || isLoopbackHostname(hostname))
+  );
 }
 
 // Resolves once and returns the address to connect to, so the address checked is the one used.
@@ -180,7 +188,7 @@ async function startNetworkGuard(): Promise<NetworkGuard> {
   };
 }
 
-export { startNetworkGuard, BLOCKED_HEADER };
+export { startNetworkGuard, isLoopbackHostname, BLOCKED_HEADER };
 /**
 @internal
 */

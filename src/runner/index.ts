@@ -1,4 +1,4 @@
-import type { Browser, Page } from "playwright";
+import type { Browser, Page, Response } from "playwright";
 
 import { RunnerError, formatErrorChain } from "../errors.js";
 import { createBrowser, createPage, waitForPageReady } from "./browser.js";
@@ -162,18 +162,30 @@ const CHECK_RUNNERS: Record<CheckCategory, (context: PageContext) => Promise<Che
 // Checks run in this order whatever order they were requested in.
 const CHECK_ORDER: CheckCategory[] = ["a11y", "perf", "semantic", "bundle"];
 
+// An error page's findings and scores describe the error page, so it is not audited.
+const FIRST_HTTP_ERROR_STATUS = 400;
+
+// Why a loaded document is not audited, or undefined when it can be.
+function refusalReason(response: Response | null, page: Page): string | undefined {
+  if (response?.headers()[BLOCKED_HEADER] !== undefined) {
+    return `Navigation reached a private network address: ${page.url()}`;
+  }
+  const status = response?.status() ?? 0;
+  return status >= FIRST_HTTP_ERROR_STATUS
+    ? `Page answered with HTTP ${String(status)}`
+    : undefined;
+}
+
 async function navigate(page: Page, url: string): Promise<void> {
-  let blocked: string | undefined;
+  let refusal: string | undefined;
   try {
     const response = await page.goto(url, { waitUntil: "domcontentloaded" });
-    blocked = response?.headers()[BLOCKED_HEADER];
-    if (blocked === undefined) await waitForPageReady(page);
+    refusal = refusalReason(response, page);
+    if (refusal === undefined) await waitForPageReady(page);
   } catch (cause) {
     throw new RunnerError("Failed to navigate to page", cause);
   }
-  if (blocked !== undefined) {
-    throw new RunnerError(`Navigation reached a private network address: ${page.url()}`);
-  }
+  if (refusal !== undefined) throw new RunnerError(refusal);
 }
 
 async function runChecks(

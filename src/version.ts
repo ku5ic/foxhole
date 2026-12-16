@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import { createRequire } from "node:module";
 import path from "node:path";
 import url from "node:url";
 
@@ -17,9 +18,13 @@ function readFoxholeVersion(): string {
   return readPackageJsonVersion(path.resolve(dir, "..", "package.json"));
 }
 
+// Resolved the way Node resolves imports, so a hoisted install finds the package beside foxhole.
 function readDependencyVersion(name: string): string {
-  const dir = path.dirname(url.fileURLToPath(import.meta.url));
-  return readPackageJsonVersion(path.resolve(dir, "..", "node_modules", name, "package.json"));
+  try {
+    return readPackageJsonVersion(createRequire(import.meta.url).resolve(`${name}/package.json`));
+  } catch {
+    return "unknown";
+  }
 }
 
 export { readFoxholeVersion, readDependencyVersion };

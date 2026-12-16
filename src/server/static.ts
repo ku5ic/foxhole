@@ -14,8 +14,12 @@ async function serveStaticBuild(buildPath: string): Promise<StaticServer> {
   const absolutePath = path.resolve(buildPath);
 
   const server = http.createServer((request, response) => {
+    // cleanUrls serves /login from login.html, and also answers /login.html with a 301 to
+    // /login, which Lighthouse reports as a redirect and adds to every timing.
+    const { pathname } = new URL(request.url ?? "/", "http://build.invalid");
     void serveHandler(request, response, {
       public: absolutePath,
+      cleanUrls: !pathname.endsWith(".html"),
     });
   });
 

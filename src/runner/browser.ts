@@ -87,8 +87,10 @@ async function createBrowser(options: { sandbox: boolean; proxyServer?: string }
 
 async function createPage(browser: Browser): Promise<Page> {
   try {
+    // A strict page CSP would otherwise block the axe script foxhole injects.
     const page = await browser.newPage({
       viewport: DEFAULT_VIEWPORT,
+      bypassCSP: true,
     });
     page.setDefaultNavigationTimeout(DEFAULT_NAV_TIMEOUT_MS);
     return page;

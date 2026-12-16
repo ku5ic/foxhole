@@ -86,7 +86,7 @@ const SEMANTIC_CHECKS_SCRIPT = `(() => {
   for (const input of inputs) {
     if (input.type === "hidden") continue;
     const id = input.getAttribute("id");
-    const hasLabel = id ? document.querySelector('label[for="' + id + '"]') !== null : false;
+    const hasLabel = id ? document.querySelector('label[for="' + CSS.escape(id) + '"]') !== null : false;
     const hasAriaLabel = input.getAttribute("aria-label") !== null;
     const hasAriaLabelledBy = input.getAttribute("aria-labelledby") !== null;
     const wrappedInLabel = input.closest("label") !== null;

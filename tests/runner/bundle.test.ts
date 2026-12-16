@@ -339,6 +339,21 @@ describe("insecure-resource rule", () => {
     expect(findings.filter((f) => f.rule_id === "bundle/insecure-resource")).toHaveLength(2);
   });
 
+  it.each([
+    ["an http page", "http://example.com/", "http://cdn.example.com/script.js"],
+    ["127.0.0.1", PAGE_URL, "http://127.0.0.1:8080/script.js"],
+    ["localhost", PAGE_URL, "http://localhost:8080/script.js"],
+    ["::1", PAGE_URL, "http://[::1]:8080/script.js"],
+  ])("produces no finding for an HTTP resource on %s", (_case, pageUrl, resourceUrl) => {
+    const findings = buildBundleFindings([], [], [resourceUrl], pageUrl);
+    expect(findings.filter((f) => f.rule_id === "bundle/insecure-resource")).toHaveLength(0);
+  });
+
+  it("flags a public host whose name contains localhost", () => {
+    const findings = buildBundleFindings([], [], ["http://localhost.example.com/a.js"], PAGE_URL);
+    expect(findings.filter((f) => f.rule_id === "bundle/insecure-resource")).toHaveLength(1);
+  });
+
   it("uses catalog title and critical severity", () => {
     const findings = buildBundleFindings([], [], ["http://cdn.example.com/script.js"], PAGE_URL);
     const match = findings.find((f) => f.rule_id === "bundle/insecure-resource");

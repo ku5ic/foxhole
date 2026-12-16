@@ -1,6 +1,5 @@
 import fs from "node:fs";
-import path from "node:path";
-import url from "node:url";
+import { createRequire } from "node:module";
 
 import type { Page } from "playwright";
 import { z } from "zod";
@@ -150,17 +149,20 @@ function mapAxeViolationToFindings(violation: AxeViolation, pageUrl: string): Fi
   });
 }
 
-async function runAxe(page: Page, pageUrl: string): Promise<AxeRunnerResult> {
-  const __dirname = path.dirname(url.fileURLToPath(import.meta.url));
-  const axeSourcePath = path.resolve(
-    __dirname,
-    "..",
-    "..",
-    "node_modules",
-    "axe-core",
-    "axe.min.js",
+// Read on the first a11y check, then kept for the rest of the process.
+const axeSourceCache: { source?: string } = {};
+
+// Resolved the way Node resolves imports, so a hoisted install finds axe-core beside foxhole.
+function readAxeSource(): string {
+  axeSourceCache.source ??= fs.readFileSync(
+    createRequire(import.meta.url).resolve("axe-core/axe.min.js"),
+    "utf8",
   );
-  const axeSource = fs.readFileSync(axeSourcePath, "utf8");
+  return axeSourceCache.source;
+}
+
+async function runAxe(page: Page, pageUrl: string): Promise<AxeRunnerResult> {
+  const axeSource = readAxeSource();
 
   try {
     await page.addScriptTag({ content: axeSource });

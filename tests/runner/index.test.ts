@@ -180,6 +180,23 @@ describe("runAudit - per-category error isolation", () => {
     });
   });
 
+  it("errors a page whose document answers with an HTTP error status", async () => {
+    vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+    const page = makeFakePage();
+    page.goto.mockResolvedValue({ status: () => 404, headers: () => ({}) });
+    vi.mocked(createPage).mockResolvedValueOnce(page as never);
+
+    const results = await runAudit({
+      urls: ["https://example.com/missing"],
+      checks: ["a11y"],
+      ...RUNNER_DEFAULTS,
+    });
+
+    expect(results[0]?.status).toBe("errored");
+    expect(results[0]?.error?.message).toContain("HTTP 404");
+    expect(runAxe).not.toHaveBeenCalled();
+  });
+
   it("produces an errored category for the failed runner and keeps page status ok", async () => {
     vi.spyOn(process.stderr, "write").mockImplementation(() => true);
     vi.mocked(runAxe).mockRejectedValueOnce(new RunnerError("Failed to run axe-core"));

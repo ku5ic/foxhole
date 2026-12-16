@@ -4,6 +4,7 @@ import { RunnerError } from "../errors.js";
 import { catalogLookup } from "./catalog-lookup.js";
 import { buildTextFingerprint } from "./finding-id.js";
 import { makeFinding } from "./make-finding.js";
+import { isLoopbackHostname } from "./network-guard.js";
 import type { MakeFindingArgs } from "./make-finding.js";
 import type { Finding } from "../types/index.js";
 
@@ -305,9 +306,24 @@ function totalCssFindings(cssResources: ResourceInfo[], pageUrl: string): Findin
   ];
 }
 
+// Mixed content: an http subresource of an https page. Loopback is exempt, since a --build
+// run or a local dev server is served over http on purpose.
+function isInsecureSubresource(resourceUrl: string, pageUrl: string): boolean {
+  if (!URL.canParse(resourceUrl) || !URL.canParse(pageUrl)) return false;
+  const resource = new URL(resourceUrl);
+  return (
+    new URL(pageUrl).protocol === "https:" &&
+    resource.protocol === "http:" &&
+    !isLoopbackHostname(resource.hostname)
+  );
+}
+
 function insecureResourceFindings(httpResources: string[], pageUrl: string): Finding[] {
   const ruleId = "bundle/insecure-resource";
-  return httpResources.map((resourceUrl) => {
+  const insecure = httpResources.filter((resourceUrl) =>
+    isInsecureSubresource(resourceUrl, pageUrl),
+  );
+  return insecure.map((resourceUrl) => {
     const sanitized = sanitizeResourceUrl(resourceUrl);
     return makeBundleFinding(
       ruleId,
@@ -385,9 +401,7 @@ async function recordResponse(
   const status = response.status();
   if (status < 200 || status >= 300) return;
 
-  if (responseUrl.startsWith("http:") && !responseUrl.includes("localhost")) {
-    collected.http.push(responseUrl);
-  }
+  if (responseUrl.startsWith("http:")) collected.http.push(responseUrl);
 
   const isJs = isContentType(response, JS_CONTENT_TYPES) || hasPathExtension(responseUrl, ".js");
   const isCss = isContentType(response, CSS_CONTENT_TYPES) || hasPathExtension(responseUrl, ".css");
