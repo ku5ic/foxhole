@@ -124,6 +124,8 @@ async function openTunnel(
   client: net.Socket,
   head: Buffer,
 ): Promise<void> {
+  // The HTTP server drops its socket error listener on CONNECT, so a reset would be uncaught.
+  client.on("error", () => client.destroy());
   const resolved = await resolveAllowed(`http://${request.url ?? ""}`);
   if (resolved === "blocked") {
     client.end("HTTP/1.1 403 Forbidden\r\n\r\n");
@@ -141,6 +143,7 @@ async function openTunnel(
     pipeline(client, upstream, () => client.destroy());
   });
   upstream.on("error", () => client.destroy());
+  client.on("close", () => upstream.destroy());
 }
 
 // A forward proxy Chromium is launched with, refusing private destinations for every tab,

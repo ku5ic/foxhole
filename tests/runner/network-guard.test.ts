@@ -152,6 +152,25 @@ describe("startNetworkGuard", () => {
     const statusLine = await connectThroughProxy(guard.url, "169.254.169.254:443");
     expect(statusLine).toContain("403");
   });
+
+  it("survives a client that resets a tunnel while its host resolves", async () => {
+    const proxy = new URL(guard.url);
+    const origin = new URL(originUrl);
+    await new Promise<void>((resolve) => {
+      const socket = net.connect(Number(proxy.port), proxy.hostname, () => {
+        socket.write(`CONNECT localhost:${origin.port} HTTP/1.1\r\n\r\n`);
+        setImmediate(() => {
+          socket.resetAndDestroy();
+          resolve();
+        });
+      });
+    });
+    await new Promise((resolve) => setTimeout(resolve, 100));
+
+    const afterwards = await getThroughProxy(guard.url, originUrl);
+
+    expect(afterwards.status).toBe(200);
+  });
 });
 
 describe("isAllowedDestination", () => {
