@@ -1,6 +1,5 @@
 import type { Page, Response as PlaywrightResponse } from "playwright";
 
-import { RunnerError } from "../errors.js";
 import { catalogLookup } from "./catalog-lookup.js";
 import { buildTextFingerprint } from "./finding-id.js";
 import { makeFinding } from "./make-finding.js";
@@ -415,11 +414,9 @@ async function recordResponse(
   }
 }
 
-async function runBundleChecks(
-  page: Page,
-  pageUrl: string,
-  quiet: boolean,
-): Promise<BundleRunnerResult> {
+// Records the page's responses from before its one navigation, so bundle analysis needs no
+// second load. The returned function stops recording and hands back what was seen.
+function watchBundleResources(page: Page, quiet: boolean): () => CollectedResources {
   const collected: CollectedResources = { js: [], css: [], http: [] };
 
   const responseHandler = async (response: PlaywrightResponse): Promise<void> => {
@@ -436,14 +433,17 @@ async function runBundleChecks(
   };
 
   page.on("response", responseHandler);
+  return () => {
+    page.off("response", responseHandler);
+    return collected;
+  };
+}
 
-  try {
-    await page.goto(pageUrl, { waitUntil: "networkidle" });
-    await page.waitForTimeout(500);
-  } catch (cause) {
-    throw new RunnerError(`Failed to load page for bundle analysis: ${pageUrl}`, cause);
-  }
-
+async function analyzeBundle(
+  page: Page,
+  pageUrl: string,
+  collected: CollectedResources,
+): Promise<BundleRunnerResult> {
   const nomoduleUrls = await collectNomoduleUrls(page);
   const uniqueJs = filterNomoduleResources(deduplicateResources(collected.js), nomoduleUrls);
   const uniqueCss = deduplicateResources(collected.css);
@@ -462,7 +462,8 @@ async function runBundleChecks(
   };
 }
 
-export { runBundleChecks, MAX_TOTAL_JS_BYTES };
+export { watchBundleResources, analyzeBundle, MAX_TOTAL_JS_BYTES };
+export type { CollectedResources };
 /**
 @internal
 */

@@ -5,6 +5,7 @@ import { createBrowser, createPage } from "../../src/runner/browser.js";
 import { runAxe } from "../../src/runner/axe.js";
 import { runLighthouse } from "../../src/runner/lighthouse.js";
 import { runSemanticChecks } from "../../src/runner/semantic.js";
+import type { CollectedResources } from "../../src/runner/bundle.js";
 import { RunnerError } from "../../src/errors.js";
 
 vi.mock("../../src/runner/browser.js", () => ({
@@ -39,7 +40,16 @@ vi.mock("../../src/runner/semantic.js", () => ({
 }));
 
 vi.mock("../../src/runner/bundle.js", () => ({
-  runBundleChecks: vi.fn().mockResolvedValue({ findings: [], bundle_size: null }),
+  watchBundleResources: vi.fn((): (() => CollectedResources) => (): CollectedResources => ({
+    js: [],
+    css: [],
+    http: [],
+  })),
+  analyzeBundle: vi.fn().mockResolvedValue({
+    findings: [],
+    bundle_size: null,
+    framework_bundle_size: null,
+  }),
 }));
 
 interface FakePage {
@@ -49,6 +59,7 @@ interface FakePage {
 
 interface FakeBrowser {
   close: ReturnType<typeof vi.fn>;
+  isConnected: ReturnType<typeof vi.fn>;
 }
 
 interface FakeBrowserServer {
@@ -66,6 +77,7 @@ function makeFakePage(): FakePage {
 function makeFakeBrowser(): FakeBrowser {
   return {
     close: vi.fn(() => Promise.resolve()),
+    isConnected: vi.fn(() => true),
   };
 }
 
@@ -368,6 +380,74 @@ describe("runAudit - perf-noise warning", () => {
     });
 
     expect(vi.mocked(runLighthouse)).toHaveBeenCalledWith("https://example.com", 9222, "desktop");
+  });
+});
+
+describe("runAudit - one browser per worker", () => {
+  const urls = ["https://example.com/1", "https://example.com/2", "https://example.com/3"];
+
+  beforeEach(() => {
+    vi.mocked(createBrowser).mockImplementation(() =>
+      Promise.resolve({
+        browser: makeFakeBrowser() as never,
+        server: makeFakeBrowserServer() as never,
+        cdpPort: 9222,
+      }),
+    );
+  });
+
+  it("launches one browser for a worker's pages and closes it once", async () => {
+    const browser = makeFakeBrowser();
+    const server = makeFakeBrowserServer();
+    vi.mocked(createBrowser).mockResolvedValue({
+      browser: browser as never,
+      server: server as never,
+      cdpPort: 9222,
+    });
+
+    await runAudit({ urls, checks: ["a11y"], ...RUNNER_DEFAULTS });
+
+    expect(createBrowser).toHaveBeenCalledTimes(1);
+    expect(browser.close).toHaveBeenCalledTimes(1);
+    expect(server.close).toHaveBeenCalledTimes(1);
+  });
+
+  it("launches one browser per worker", async () => {
+    await runAudit({ urls, checks: ["a11y"], ...RUNNER_DEFAULTS, concurrency: 2 });
+
+    expect(createBrowser).toHaveBeenCalledTimes(2);
+  });
+
+  it("gives each page its own page and closes it", async () => {
+    const pages = [makeFakePage(), makeFakePage(), makeFakePage()];
+    for (const page of pages) vi.mocked(createPage).mockResolvedValueOnce(page as never);
+
+    await runAudit({ urls, checks: ["a11y", "bundle"], ...RUNNER_DEFAULTS });
+
+    expect(createPage).toHaveBeenCalledTimes(3);
+    for (const page of pages) {
+      expect(page.goto).toHaveBeenCalledTimes(1);
+      expect(page.close).toHaveBeenCalledTimes(1);
+    }
+  });
+
+  it("relaunches the browser after it disconnects", async () => {
+    const crashed = makeFakeBrowser();
+    crashed.isConnected.mockReturnValue(false);
+    vi.mocked(createBrowser).mockResolvedValueOnce({
+      browser: crashed as never,
+      server: makeFakeBrowserServer() as never,
+      cdpPort: 9222,
+    });
+
+    const results = await runAudit({
+      urls: urls.slice(0, 2),
+      checks: ["a11y"],
+      ...RUNNER_DEFAULTS,
+    });
+
+    expect(createBrowser).toHaveBeenCalledTimes(2);
+    expect(results.every((result) => result.status === "ok")).toBe(true);
   });
 });
 

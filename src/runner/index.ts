@@ -8,7 +8,8 @@ import { runAxe } from "./axe.js";
 import { runLighthouse } from "./lighthouse.js";
 import type { LighthouseRunnerResult } from "./lighthouse.js";
 import { runSemanticChecks } from "./semantic.js";
-import { runBundleChecks } from "./bundle.js";
+import { analyzeBundle, watchBundleResources } from "./bundle.js";
+import type { CollectedResources } from "./bundle.js";
 import type {
   CategorySummary,
   CheckCategory,
@@ -124,10 +125,11 @@ function runLighthouseQueued(
 
 interface PageContext {
   url: string;
-  browser: Browser;
   page: Page;
   cdpPort: number;
   options: RunnerOptions;
+  // What the page loaded, recorded during its one navigation; empty unless bundle runs.
+  bundleResources: CollectedResources;
 }
 
 const CHECK_RUNNERS: Record<CheckCategory, (context: PageContext) => Promise<CheckOutcome>> = {
@@ -143,20 +145,15 @@ const CHECK_RUNNERS: Record<CheckCategory, (context: PageContext) => Promise<Che
     const { findings } = await runSemanticChecks(page, url);
     return { findings };
   },
-  bundle: async ({ browser, url, options }) => {
-    const bundlePage = await createPage(browser);
-    try {
-      const result = await runBundleChecks(bundlePage, url, options.quiet);
-      return {
-        findings: result.findings,
-        metricsPatch: {
-          bundle_size: result.bundle_size,
-          framework_bundle_size: result.framework_bundle_size,
-        },
-      };
-    } finally {
-      await bundlePage.close();
-    }
+  bundle: async ({ page, url, bundleResources }) => {
+    const result = await analyzeBundle(page, url, bundleResources);
+    return {
+      findings: result.findings,
+      metricsPatch: {
+        bundle_size: result.bundle_size,
+        framework_bundle_size: result.framework_bundle_size,
+      },
+    };
   },
 };
 
@@ -213,27 +210,90 @@ async function runChecks(
   return { findings, metrics, errored };
 }
 
-async function auditInBrowser(
-  url: string,
-  options: RunnerOptions,
-  proxyServer?: string,
-): Promise<PageResult> {
-  const startTime = Date.now();
-  const { browser, server, cdpPort } = await createBrowser({
-    sandbox: options.sandbox,
-    ...(proxyServer !== undefined && { proxyServer }),
-  });
+interface BrowserSession {
+  browser: Browser;
+  cdpPort: number;
+  close: () => Promise<void>;
+}
+
+// A Chromium for one worker, behind the network guard when private destinations are refused.
+async function openSession(options: RunnerOptions): Promise<BrowserSession> {
+  const guard = options.blockPrivateNetwork ? await startNetworkGuard() : undefined;
   try {
-    const page = await createPage(browser);
-    if (options.checks.some((c) => c !== "bundle")) {
-      await navigate(page, url);
-    }
+    const { browser, server, cdpPort } = await createBrowser({
+      sandbox: options.sandbox,
+      ...(guard !== undefined && { proxyServer: guard.url }),
+    });
+    const close = async (): Promise<void> => {
+      try {
+        await browser.close();
+      } finally {
+        try {
+          await server.close();
+        } finally {
+          await guard?.close();
+        }
+      }
+    };
+    return { browser, cdpPort, close };
+  } catch (error) {
+    await guard?.close();
+    throw error;
+  }
+}
+
+interface SessionPool {
+  acquire: (worker: number) => Promise<BrowserSession>;
+  closeAll: () => Promise<void>;
+}
+
+async function closeCrashedSession(session: BrowserSession): Promise<void> {
+  try {
+    await session.close();
+  } catch {
+    // A crashed browser's cleanup can fail; the relaunch that follows is what matters.
+  }
+}
+
+// One browser per worker, reused for each of its pages and relaunched if it disconnects, so a
+// crash on one page does not fail the worker's later pages.
+function createSessionPool(options: RunnerOptions): SessionPool {
+  const sessions = new Map<number, BrowserSession>();
+  return {
+    acquire: async (worker): Promise<BrowserSession> => {
+      const current = sessions.get(worker);
+      if (current?.browser.isConnected()) return current;
+      sessions.delete(worker);
+      if (current !== undefined) await closeCrashedSession(current);
+      const session = await openSession(options);
+      sessions.set(worker, session);
+      return session;
+    },
+    closeAll: async (): Promise<void> => {
+      await Promise.all(sessions.values().map((session) => session.close()));
+    },
+  };
+}
+
+async function auditPage(
+  url: string,
+  session: BrowserSession,
+  options: RunnerOptions,
+  startTime: number,
+): Promise<PageResult> {
+  const page = await createPage(session.browser);
+  try {
+    const stopBundleWatch = options.checks.includes("bundle")
+      ? watchBundleResources(page, options.quiet)
+      : undefined;
+    await navigate(page, url);
+    const bundleResources = stopBundleWatch?.() ?? { js: [], css: [], http: [] };
     const { findings, metrics, errored } = await runChecks({
       url,
-      browser,
       page,
-      cdpPort,
+      cdpPort: session.cdpPort,
       options,
+      bundleResources,
     });
     return {
       url,
@@ -247,26 +307,19 @@ async function auditInBrowser(
       duration_ms: Date.now() - startTime,
     };
   } finally {
-    await browser.close();
-    await server.close();
+    await page.close();
   }
 }
 
-async function auditGuarded(url: string, options: RunnerOptions): Promise<PageResult> {
-  if (!options.blockPrivateNetwork) return auditInBrowser(url, options);
-  const guard = await startNetworkGuard();
-  try {
-    return await auditInBrowser(url, options, guard.url);
-  } finally {
-    await guard.close();
-  }
-}
-
-async function auditSinglePage(url: string, options: RunnerOptions): Promise<PageResult> {
+async function auditSinglePage(
+  url: string,
+  options: RunnerOptions,
+  acquireSession: () => Promise<BrowserSession>,
+): Promise<PageResult> {
   const pageStartTime = Date.now();
   log(`Auditing ${url}`, options.quiet);
   try {
-    return await auditGuarded(url, options);
+    return await auditPage(url, await acquireSession(), options, pageStartTime);
   } catch (error) {
     if (!(error instanceof RunnerError)) throw error;
     const msg = formatErrorChain(error);
@@ -276,29 +329,29 @@ async function auditSinglePage(url: string, options: RunnerOptions): Promise<Pag
   }
 }
 
-// Runs fn on each URL with at most concurrency calls in flight simultaneously.
-// Result order matches input order.
+// Runs fn on each URL with at most concurrency calls in flight simultaneously, passing the index
+// of the worker running it. Result order matches input order.
 async function runWithConcurrency<T>(
   urls: string[],
   concurrency: number,
-  fn: (url: string) => Promise<T>,
+  fn: (url: string, worker: number) => Promise<T>,
 ): Promise<T[]> {
   if (urls.length === 0) return [];
   const results = Array.from<T>({ length: urls.length });
   let nextIndex = 0;
 
-  const worker = async (): Promise<void> => {
+  const runWorker = async (worker: number): Promise<void> => {
     while (nextIndex < urls.length) {
       const index = nextIndex++;
       const url = urls[index];
       if (url !== undefined) {
-        results[index] = await fn(url);
+        results[index] = await fn(url, worker);
       }
     }
   };
 
   const workerCount = Math.min(Math.max(1, concurrency), urls.length);
-  await Promise.all(Array.from({ length: workerCount }, worker));
+  await Promise.all(Array.from({ length: workerCount }, (_, worker) => runWorker(worker)));
   return results;
 }
 
@@ -309,10 +362,15 @@ async function runAudit(options: RunnerOptions): Promise<PageResult[]> {
     );
   }
 
-  const pages = await runWithConcurrency(options.urls, options.concurrency, (url) =>
-    auditSinglePage(url, options),
-  );
-  return disambiguateFindingIds(pages);
+  const sessions = createSessionPool(options);
+  try {
+    const pages = await runWithConcurrency(options.urls, options.concurrency, (url, worker) =>
+      auditSinglePage(url, options, () => sessions.acquire(worker)),
+    );
+    return disambiguateFindingIds(pages);
+  } finally {
+    await sessions.closeAll();
+  }
 }
 
 export { runAudit, emptyMetrics };
