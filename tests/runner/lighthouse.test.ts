@@ -4,7 +4,10 @@ import { fileURLToPath } from "node:url";
 
 import { describe, it, expect, vi } from "vitest";
 
+import lighthouse from "lighthouse";
+
 import {
+  runLighthouse,
   mapLighthouseAuditToFinding,
   parseLighthouseResults,
   extractMetrics,
@@ -14,6 +17,8 @@ import {
   type LighthouseCategory,
 } from "../../src/runner/lighthouse.js";
 import { RunnerError } from "../../src/errors.js";
+
+vi.mock("lighthouse", () => ({ default: vi.fn() }));
 
 const __dirname = fileURLToPath(new URL(".", import.meta.url));
 
@@ -31,8 +36,8 @@ const PAGE_URL = "https://example.com";
 
 function makeAudit(overrides: Partial<LighthouseAudit> = {}): LighthouseAudit {
   return {
-    id: "render-blocking-resources",
-    title: "Eliminate render-blocking resources",
+    id: "render-blocking-insight",
+    title: "Render-blocking requests",
     description: "Resources are blocking the first paint of your page.",
     score: 0.4,
     scoreDisplayMode: "numeric",
@@ -44,7 +49,7 @@ function makeAudit(overrides: Partial<LighthouseAudit> = {}): LighthouseAudit {
 describe("mapLighthouseAuditToFinding - catalog hit", () => {
   it("produces a Finding for a catalogued audit with score 0.4 (major from catalog)", () => {
     const finding = mapLighthouseAuditToFinding(
-      makeAudit({ id: "render-blocking-resources", score: 0.4 }),
+      makeAudit({ id: "render-blocking-insight", score: 0.4 }),
       PAGE_URL,
     );
     expect(finding).not.toBeNull();
@@ -54,7 +59,7 @@ describe("mapLighthouseAuditToFinding - catalog hit", () => {
 
   it("uses catalog recommendation for a catalogued audit", () => {
     const finding = mapLighthouseAuditToFinding(
-      makeAudit({ id: "render-blocking-resources" }),
+      makeAudit({ id: "render-blocking-insight" }),
       PAGE_URL,
     );
     expect(finding?.recommendation).not.toContain("Lighthouse documentation");
@@ -62,7 +67,7 @@ describe("mapLighthouseAuditToFinding - catalog hit", () => {
 
   it("produces a Finding for a catalogued audit with score 0.85", () => {
     const finding = mapLighthouseAuditToFinding(
-      makeAudit({ id: "render-blocking-resources", score: 0.85 }),
+      makeAudit({ id: "render-blocking-insight", score: 0.85 }),
       PAGE_URL,
     );
     expect(finding).not.toBeNull();
@@ -71,7 +76,7 @@ describe("mapLighthouseAuditToFinding - catalog hit", () => {
 
   it("uses catalog effort for a catalogued audit", () => {
     const finding = mapLighthouseAuditToFinding(
-      makeAudit({ id: "render-blocking-resources" }),
+      makeAudit({ id: "render-blocking-insight" }),
       PAGE_URL,
     );
     expect(finding?.effort).toBe("medium");
@@ -103,9 +108,17 @@ describe("mapLighthouseAuditToFinding - scoreDisplayMode filtering", () => {
     expect(finding).toBeNull();
   });
 
-  it("returns null for metricSavings regardless of score", () => {
+  it.each([0, 0.5, 0.9])("produces a finding for metricSavings with score %s", (score) => {
     const finding = mapLighthouseAuditToFinding(
-      makeAudit({ score: null, scoreDisplayMode: "metricSavings" }),
+      makeAudit({ score, scoreDisplayMode: "metricSavings" }),
+      PAGE_URL,
+    );
+    expect(finding).not.toBeNull();
+  });
+
+  it("returns null for metricSavings with score 1", () => {
+    const finding = mapLighthouseAuditToFinding(
+      makeAudit({ score: 1, scoreDisplayMode: "metricSavings" }),
       PAGE_URL,
     );
     expect(finding).toBeNull();
@@ -113,8 +126,8 @@ describe("mapLighthouseAuditToFinding - scoreDisplayMode filtering", () => {
 
   it("returns null when scoreDisplayMode is absent", () => {
     const audit: LighthouseAudit = {
-      id: "render-blocking-resources",
-      title: "Eliminate render-blocking resources",
+      id: "render-blocking-insight",
+      title: "Render-blocking requests",
       description: "Resources are blocking the first paint of your page.",
       score: 0.3,
       displayValue: "Potential savings of 560 ms",
@@ -210,27 +223,31 @@ describe("mapLighthouseAuditToFinding - catalog miss fallback", () => {
 
 describe("mapLighthouseAuditToFinding - ID stability", () => {
   it("produces the same ID across two calls for the same audit on the same page", () => {
-    const audit = makeAudit({ id: "render-blocking-resources", score: 0.4 });
+    const audit = makeAudit({ id: "render-blocking-insight", score: 0.4 });
     const a = mapLighthouseAuditToFinding(audit, PAGE_URL);
     const b = mapLighthouseAuditToFinding(audit, PAGE_URL);
     expect(a?.id).toBe(b?.id);
   });
 
-  it("produces the same ID for a numeric audit even when displayValue changes between runs", () => {
-    const base = makeAudit({ scoreDisplayMode: "numeric", score: 0.4 });
-    const runA = mapLighthouseAuditToFinding(
-      { ...base, displayValue: "Potential savings of 480 ms" },
-      PAGE_URL,
-    );
-    const runB = mapLighthouseAuditToFinding(
-      { ...base, displayValue: "Potential savings of 560 ms" },
-      PAGE_URL,
-    );
-    expect(runA?.id).toBe(runB?.id);
-  });
+  it.each(["numeric", "metricSavings"])(
+    "produces the same ID for a %s audit even when displayValue changes between runs",
+    (scoreDisplayMode) => {
+      const base = makeAudit({ scoreDisplayMode, score: 0.4 });
+      const runA = mapLighthouseAuditToFinding(
+        { ...base, displayValue: "Potential savings of 480 ms" },
+        PAGE_URL,
+      );
+      const runB = mapLighthouseAuditToFinding(
+        { ...base, displayValue: "Potential savings of 560 ms" },
+        PAGE_URL,
+      );
+      expect(runA).not.toBeNull();
+      expect(runA?.id).toBe(runB?.id);
+    },
+  );
 
   it("produces different IDs for the same audit on different pages", () => {
-    const audit = makeAudit({ id: "render-blocking-resources", score: 0.4 });
+    const audit = makeAudit({ id: "render-blocking-insight", score: 0.4 });
     const a = mapLighthouseAuditToFinding(audit, "https://example.com/a");
     const b = mapLighthouseAuditToFinding(audit, "https://example.com/b");
     expect(a?.id).not.toBe(b?.id);
@@ -248,7 +265,7 @@ describe("buildAuditCategoryMap", () => {
     const categories: Record<string, LighthouseCategory> = {
       performance: {
         score: 0.71,
-        auditRefs: [{ id: "render-blocking-resources" }, { id: "unused-javascript" }],
+        auditRefs: [{ id: "render-blocking-insight" }, { id: "unused-javascript" }],
       },
       accessibility: {
         score: 1,
@@ -256,13 +273,13 @@ describe("buildAuditCategoryMap", () => {
       },
     };
     const map = buildAuditCategoryMap(categories);
-    expect(map.get("render-blocking-resources")).toBe("performance");
+    expect(map.get("render-blocking-insight")).toBe("performance");
     expect(map.get("unused-javascript")).toBe("performance");
   });
 
   it("maps accessibility audit ids to the accessibility category", () => {
     const categories: Record<string, LighthouseCategory> = {
-      performance: { score: 0.9, auditRefs: [{ id: "render-blocking-resources" }] },
+      performance: { score: 0.9, auditRefs: [{ id: "render-blocking-insight" }] },
       accessibility: {
         score: 0.8,
         auditRefs: [{ id: "aria-allowed-attr" }, { id: "frame-title" }],
@@ -275,7 +292,7 @@ describe("buildAuditCategoryMap", () => {
 
   it("accessibility audits do not map to performance (the category runLighthouse emits findings for)", () => {
     const categories: Record<string, LighthouseCategory> = {
-      performance: { score: 0.9, auditRefs: [{ id: "render-blocking-resources" }] },
+      performance: { score: 0.9, auditRefs: [{ id: "render-blocking-insight" }] },
       accessibility: { score: 0.8, auditRefs: [{ id: "aria-allowed-attr" }] },
     };
     const map = buildAuditCategoryMap(categories);
@@ -389,7 +406,7 @@ describe("fixture round-trip", () => {
     const map = buildAuditCategoryMap(categories);
     expect(map.get("aria-allowed-attr")).toBe("accessibility");
     expect(map.get("document-title")).toBe("accessibility");
-    expect(map.get("render-blocking-resources")).toBe("performance");
+    expect(map.get("render-blocking-insight")).toBe("performance");
   });
 });
 
@@ -494,5 +511,28 @@ describe("parseLighthouseResults", () => {
       categories: {},
     };
     expect(() => parseLighthouseResults(bad)).toThrow(RunnerError);
+  });
+});
+
+describe("runLighthouse", () => {
+  it("rejects with a RunnerError when Lighthouse reports a runtime error", async () => {
+    const { audits, categories } = loadFixture();
+    const runtimeError = { code: "NO_FCP", message: "The page did not paint any content." };
+    vi.mocked(lighthouse).mockResolvedValue({
+      lhr: { audits, categories, runtimeError },
+    } as never);
+
+    await expect(runLighthouse(PAGE_URL, 9222, "desktop")).rejects.toThrow(
+      new RunnerError("Lighthouse runtime error NO_FCP: The page did not paint any content."),
+    );
+  });
+
+  it("returns findings when Lighthouse reports no runtime error", async () => {
+    const { audits, categories } = loadFixture();
+    vi.mocked(lighthouse).mockResolvedValue({ lhr: { audits, categories } } as never);
+
+    const result = await runLighthouse(PAGE_URL, 9222, "desktop");
+
+    expect(result.findings.length).toBeGreaterThan(0);
   });
 });

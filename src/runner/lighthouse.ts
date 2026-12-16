@@ -1,4 +1,4 @@
-import lighthouse from "lighthouse";
+import lighthouse, { defaultConfig } from "lighthouse";
 import { z } from "zod";
 
 import { RunnerError } from "../errors.js";
@@ -93,6 +93,7 @@ const lighthouseCategoryEntrySchema = z.object({
 const lighthouseLhrPartsSchema = z.object({
   audits: z.record(z.string(), lighthouseAuditEntrySchema),
   categories: z.record(z.string(), lighthouseCategoryEntrySchema),
+  runtimeError: z.object({ code: z.string(), message: z.string() }).optional(),
 });
 
 function parseLighthouseResults(lhr: unknown): {
@@ -104,6 +105,11 @@ function parseLighthouseResults(lhr: unknown): {
     const issue = result.error.issues[0];
     const detail = issue ? `${issue.path.join(".") || "root"}: ${issue.message}` : "unknown";
     throw new RunnerError(`Unexpected Lighthouse result shape: ${detail}`);
+  }
+  // A failed load still yields audits, scored against an error page.
+  const { runtimeError } = result.data;
+  if (runtimeError) {
+    throw new RunnerError(`Lighthouse runtime error ${runtimeError.code}: ${runtimeError.message}`);
   }
   // Cast is safe: the Zod schema validates the shape; the mismatch is a TypeScript
   // exactOptionalPropertyTypes artefact (Zod infers `string | undefined` for optional
@@ -218,14 +224,20 @@ function describeAudit(
   };
 }
 
-function mapLighthouseAuditToFinding(audit: LighthouseAudit, pageUrl: string): Finding | null {
-  // Only binary and numeric audits are pass/fail signals. notApplicable, informative,
-  // manual, and metricSavings have null scores that do not indicate failure (ADR 2).
-  const { scoreDisplayMode } = audit;
-  if (scoreDisplayMode !== "binary" && scoreDisplayMode !== "numeric") return null;
+// Lighthouse marks a binary or numeric audit passed at 0.9; a metricSavings audit scores
+// 0, 0.5, or 1 and fails below 1 (lighthouse/core/audits/audit.js _normalizeAuditScore).
+const PASSING_SCORE = new Map([
+  ["binary", 0.9],
+  ["numeric", 0.9],
+  ["metricSavings", 1],
+]);
 
-  // Passing audits are not findings per the finding-normalization skill.
-  if (audit.score !== null && audit.score >= 0.9) return null;
+function mapLighthouseAuditToFinding(audit: LighthouseAudit, pageUrl: string): Finding | null {
+  // notApplicable, informative, and manual audits carry no pass/fail score (ADR 2).
+  const { scoreDisplayMode } = audit;
+  const passingScore = PASSING_SCORE.get(scoreDisplayMode ?? "");
+  if (passingScore === undefined) return null;
+  if (audit.score !== null && audit.score >= passingScore) return null;
 
   const ruleId = `perf/${audit.id}`;
   const { severity, effort, title, description, recommendation } = describeAudit(
@@ -233,10 +245,10 @@ function mapLighthouseAuditToFinding(audit: LighthouseAudit, pageUrl: string): F
     catalogLookup(ruleId),
   );
 
-  // For numeric audits the displayValue changes every run (e.g. "480 ms" vs "560 ms").
-  // Use the stable title so the ID does not change when the measured value shifts.
+  // Numeric and savings displayValues change every run ("480 ms" vs "560 ms"), so they
+  // fingerprint on the stable title.
   const fingerprintDetail =
-    scoreDisplayMode === "numeric" ? audit.title : (audit.displayValue ?? audit.title);
+    scoreDisplayMode === "binary" ? (audit.displayValue ?? audit.title) : audit.title;
   const textFingerprint = buildTextFingerprint({
     ruleId: audit.id,
     detail: fingerprintDetail,
@@ -294,6 +306,12 @@ async function runLighthouse(
   }
 }
 
+// Audit IDs the installed Lighthouse scores under performance, the only category the runner maps.
+function lighthousePerformanceAuditIds(): Set<string> {
+  const auditRefs = defaultConfig.categories?.performance?.auditRefs ?? [];
+  return new Set(auditRefs.map((ref) => ref.id));
+}
+
 export { runLighthouse };
 export type { LighthouseRunnerResult };
 /**
@@ -305,6 +323,7 @@ export {
   extractMetrics,
   buildAuditCategoryMap,
   buildLighthouseConfig,
+  lighthousePerformanceAuditIds,
 };
 /**
 @internal

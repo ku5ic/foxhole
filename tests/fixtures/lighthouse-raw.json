@@ -54,9 +54,9 @@
       "numericValue": 110,
       "displayValue": "110 ms"
     },
-    "render-blocking-resources": {
-      "id": "render-blocking-resources",
-      "title": "Eliminate render-blocking resources",
+    "render-blocking-insight": {
+      "id": "render-blocking-insight",
+      "title": "Render-blocking requests",
       "description": "Resources are blocking the first paint of your page.",
       "score": 0.48,
       "scoreDisplayMode": "numeric",
@@ -70,9 +70,9 @@
       "scoreDisplayMode": "numeric",
       "displayValue": "Potential savings of 84 KiB"
     },
-    "uses-text-compression": {
-      "id": "uses-text-compression",
-      "title": "Enable text compression",
+    "document-latency-insight": {
+      "id": "document-latency-insight",
+      "title": "Document request latency",
       "description": "Text-based resources should be served with compression to minimize total network bytes.",
       "score": 0.94,
       "scoreDisplayMode": "numeric"
@@ -110,9 +110,9 @@
         { "id": "server-response-time" },
         { "id": "total-blocking-time" },
         { "id": "max-potential-fid" },
-        { "id": "render-blocking-resources" },
+        { "id": "render-blocking-insight" },
         { "id": "unused-javascript" },
-        { "id": "uses-text-compression" },
+        { "id": "document-latency-insight" },
         { "id": "network-rtt" }
       ]
     },

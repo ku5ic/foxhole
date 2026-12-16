@@ -53,7 +53,7 @@ interface CatalogEntry {
 The stable identifier for this rule. Format: `{category}/{slug}`. Examples:
 
 - `a11y/image-alt`
-- `perf/render-blocking-resources`
+- `perf/render-blocking-insight`
 - `semantic/missing-h1`
 - `bundle/total-js-size`
 
@@ -65,7 +65,7 @@ Which runner produced the finding: `"axe"`, `"lighthouse"`, `"semantic"`, or `"b
 
 **`vendor_rule_id`**
 
-The upstream rule identifier as the vendor names it (e.g. the axe-core rule ID `"color-contrast"`, the Lighthouse audit ID `"render-blocking-resources"`). Set to `null` for custom checks (semantic, bundle) that have no upstream vendor rule. Used for linking to vendor documentation.
+The upstream rule identifier as the vendor names it (e.g. the axe-core rule ID `"color-contrast"`, the Lighthouse audit ID `"render-blocking-insight"`). Set to `null` for custom checks (semantic, bundle) that have no upstream vendor rule. Used for linking to vendor documentation.
 
 **`category`**
 
@@ -94,14 +94,14 @@ A rule with no catalog entry takes its severity from the engine. axe-core impact
 | `minor`         | `minor`          |
 | undefined/other | `major`          |
 
-Lighthouse score, for `binary` and `numeric` audits only (`src/runner/lighthouse.ts`):
+Lighthouse score, for `binary`, `numeric` and `metricSavings` audits only (`src/runner/lighthouse.ts`). A `metricSavings` audit scores 0, 0.5 or 1 and passes only at 1:
 
-| Score condition      | Foxhole severity |
-| -------------------- | ---------------- |
-| `score === null`     | `critical`       |
-| `score < 0.5`        | `critical`       |
-| `0.5 <= score < 0.9` | `major`          |
-| `score >= 0.9`       | omit (passing)   |
+| Score condition                                           | Foxhole severity |
+| --------------------------------------------------------- | ---------------- |
+| `score === null`                                          | `critical`       |
+| `score < 0.5`                                             | `critical`       |
+| `0.5 <= score < 0.9`, or `metricSavings` below 1          | `major`          |
+| `score >= 0.9` (`binary`, `numeric`), 1 (`metricSavings`) | omit (passing)   |
 
 **`default_effort`**
 
@@ -181,7 +181,7 @@ No separate test file for the catalog itself is required. Correctness is verifie
 - Prefix matches the check category: `a11y/`, `perf/`, `semantic/`, `bundle/`
 - Slug is lowercase kebab-case, under 40 characters
 - For axe-core rules: use the axe rule ID as the slug (e.g. `a11y/image-alt` from axe rule `image-alt`)
-- For Lighthouse audits: use the Lighthouse audit ID as the slug (e.g. `perf/render-blocking-resources`)
+- For Lighthouse audits: use the Lighthouse audit ID as the slug (e.g. `perf/render-blocking-insight`)
 - For custom checks: choose a slug that describes the violation, not the check mechanism
 
 ---

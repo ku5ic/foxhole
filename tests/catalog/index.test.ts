@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 
 import { catalog } from "../../src/catalog/index.js";
+import { lighthousePerformanceAuditIds } from "../../src/runner/lighthouse.js";
 
 const CHECK_CATEGORIES = ["a11y", "perf", "semantic", "bundle"] as const;
 const SEVERITIES = ["critical", "major", "minor"] as const;
@@ -90,6 +91,15 @@ describe("catalog coverage", () => {
     expect(catalog["a11y/image-alt"]).toBeDefined();
     expect(catalog["a11y/label"]).toBeDefined();
     expect(catalog["a11y/color-contrast"]).toBeDefined();
+  });
+
+  it("names only audits the installed Lighthouse scores under performance", () => {
+    const auditIds = lighthousePerformanceAuditIds();
+    const unknown = Object.values(catalog)
+      .filter((entry) => entry.source === "lighthouse")
+      .map((entry) => entry.vendor_rule_id)
+      .filter((id) => id === null || !auditIds.has(id));
+    expect(unknown).toEqual([]);
   });
 
   it("contains the seven semantic rules", () => {
