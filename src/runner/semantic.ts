@@ -153,5 +153,12 @@ async function runSemanticChecks(page: Page, pageUrl: string): Promise<SemanticR
   }
 }
 
-export { runSemanticChecks, mapSemanticResultToFindings, parseSemanticResults };
-export type { SemanticRunnerResult, SemanticCheckResult };
+export { runSemanticChecks };
+/**
+@internal
+*/
+export { mapSemanticResultToFindings, parseSemanticResults };
+/**
+@internal
+*/
+export type { SemanticCheckResult };

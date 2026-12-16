@@ -1,0 +1,9 @@
+{
+  "path": ["src", "tests"],
+  "format": ["typescript"],
+  "gitignore": true,
+  "minLines": 5,
+  "minTokens": 50,
+  "reporters": ["console"],
+  "threshold": 3.5
+}

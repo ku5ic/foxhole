@@ -160,9 +160,7 @@ export {
   categorySummarySchema,
   performanceMetricsSchema,
   pageResultSchema,
-  dependenciesSchema,
   runMetaSchema,
-  runMetaSnapshotSchema,
   auditReportSchema,
   runDiffSchema,
 };

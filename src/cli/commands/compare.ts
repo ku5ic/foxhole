@@ -1,6 +1,7 @@
 import type { Command } from "commander";
 
-import { ConfigError, FoxholeError, formatErrorChain } from "../../errors.js";
+import { ConfigError } from "../../errors.js";
+import { runAction } from "../action.js";
 import { readAuditReport } from "../../audit/read-report.js";
 import { diffReports } from "../../audit/diff.js";
 
@@ -37,19 +38,13 @@ function registerCompareCommand(program: Command): void {
       "exit with code 1 if score_delta is below this value",
       Number.parseFloat,
     )
-    .action(async (beforePath: string, afterPath: string, options: CompareOptions) => {
-      try {
-        const code = await handleCompare(beforePath, afterPath, options);
-        process.exit(code);
-      } catch (error) {
-        if (error instanceof FoxholeError) {
-          process.stderr.write(`Error: ${error.message}\n`);
-          process.exit(2);
-        }
-        process.stderr.write(`Unexpected error: ${formatErrorChain(error)}\n`);
-        process.exit(2);
-      }
-    });
+    .action((beforePath: string, afterPath: string, options: CompareOptions) =>
+      runAction(() => handleCompare(beforePath, afterPath, options)),
+    );
 }
 
-export { registerCompareCommand, handleCompare };
+export { registerCompareCommand };
+/**
+@internal
+*/
+export { handleCompare };

@@ -1,8 +1,7 @@
 import { z } from "zod";
 
 import { renderMarkdownReport } from "../../report/markdown.js";
-import { auditReportSchema } from "../../types/schema.js";
-import { ConfigError } from "../../errors.js";
+import { parseAuditReport } from "../../audit/read-report.js";
 
 const inputSchema = z.object({
   report_json: z.string(),
@@ -17,24 +16,9 @@ const generateReportTool = {
     "Generate a human-readable report from a serialized AuditReport JSON string. Supports JSON and Markdown output formats.",
   inputSchema,
   handler: (input: GenerateReportInput): string => {
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(input.report_json) as unknown;
-    } catch (cause) {
-      throw new ConfigError("report_json is not valid JSON", cause);
-    }
+    const report = parseAuditReport(input.report_json, "report_json");
 
-    const result = auditReportSchema.safeParse(parsed);
-    if (!result.success) {
-      const issues = result.error.issues
-        .map((issue) => `${issue.path.join(".")}: ${issue.message}`)
-        .join("; ");
-      throw new ConfigError(`Invalid AuditReport: ${issues}`);
-    }
-
-    return input.format === "json"
-      ? JSON.stringify(result.data, null, 2)
-      : renderMarkdownReport(result.data);
+    return input.format === "json" ? JSON.stringify(report, null, 2) : renderMarkdownReport(report);
   },
 };
 

@@ -342,4 +342,3 @@ const lighthouseCatalog: Record<string, LighthouseCatalogEntry> = {
 };
 
 export { lighthouseCatalog };
-export type { LighthouseCatalogEntry };

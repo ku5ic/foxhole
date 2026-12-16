@@ -94,5 +94,8 @@ async function waitForPageReady(page: Page): Promise<void> {
   }
 }
 
-export { findFreePort, createBrowser, createPage, waitForPageReady };
-export type { BrowserServer } from "playwright";
+export { createBrowser, createPage, waitForPageReady };
+/**
+@internal
+*/
+export { findFreePort };

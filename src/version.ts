@@ -22,4 +22,8 @@ function readDependencyVersion(name: string): string {
   return readPackageJsonVersion(path.resolve(dir, "..", "node_modules", name, "package.json"));
 }
 
-export { readPackageJsonVersion, readFoxholeVersion, readDependencyVersion };
+export { readFoxholeVersion, readDependencyVersion };
+/**
+@internal
+*/
+export { readPackageJsonVersion };

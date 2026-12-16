@@ -40,4 +40,3 @@ function buildTextFingerprint(input: { ruleId: string; detail: string }): string
 }
 
 export { computeFindingId, buildSemanticPath, buildTextFingerprint };
-export type { FindingIdInput };

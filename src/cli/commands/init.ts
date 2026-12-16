@@ -4,7 +4,7 @@ import readline from "node:readline";
 
 import type { Command } from "commander";
 
-import { formatErrorChain } from "../../errors.js";
+import { runAction } from "../action.js";
 import { foxholeConfigSchema } from "../../config/schema.js";
 
 // Base defaults come from the schema; threshold is set to a common starting value.
@@ -31,8 +31,8 @@ function registerInitCommand(program: Command): void {
   program
     .command("init")
     .description("Create a default foxhole.config.json in the current directory")
-    .action(async () => {
-      try {
+    .action(() =>
+      runAction(async () => {
         const filePath = path.resolve("foxhole.config.json");
 
         let exists = false;
@@ -53,11 +53,8 @@ function registerInitCommand(program: Command): void {
 
         await fs.writeFile(filePath, JSON.stringify(INIT_DEFAULTS, null, 2) + "\n", "utf8");
         process.stderr.write(`Created ${filePath}\n`);
-      } catch (error) {
-        process.stderr.write(`Unexpected error: ${formatErrorChain(error)}\n`);
-        process.exit(2);
-      }
-    });
+      }),
+    );
 }
 
 export { registerInitCommand };

@@ -2,7 +2,8 @@ import fs from "node:fs/promises";
 
 import type { Command } from "commander";
 
-import { ConfigError, FoxholeError, RunnerError, formatErrorChain } from "../../errors.js";
+import { ConfigError, RunnerError } from "../../errors.js";
+import { runAction } from "../action.js";
 import { discoverConfig } from "../../config/discover.js";
 import type { DiscoveredConfig } from "../../config/discover.js";
 import type { FoxholeConfig } from "../../config/schema.js";
@@ -113,19 +114,7 @@ Examples:
 
 Config file (foxhole.config.json) is auto-discovered in the current directory when --config is not set.`,
     )
-    .action(async (options: RunOptions) => {
-      try {
-        const code = await handleRun(options);
-        process.exit(code);
-      } catch (error) {
-        if (error instanceof FoxholeError) {
-          process.stderr.write(`Error: ${error.message}\n`);
-          process.exit(2);
-        }
-        process.stderr.write(`Unexpected error: ${formatErrorChain(error)}\n`);
-        process.exit(2);
-      }
-    });
+    .action((options: RunOptions) => runAction(() => handleRun(options)));
 }
 
 type AuditSettings = Pick<
@@ -200,4 +189,8 @@ async function handleRun(options: RunOptions): Promise<number> {
   return report.meta.passed ? 0 : 1;
 }
 
-export { registerRunCommand, handleRun };
+export { registerRunCommand };
+/**
+@internal
+*/
+export { handleRun };

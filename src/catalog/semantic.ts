@@ -101,4 +101,3 @@ const semanticCatalog: Record<string, SemanticCatalogEntry> = {
 };
 
 export { semanticCatalog };
-export type { SemanticCatalogEntry };

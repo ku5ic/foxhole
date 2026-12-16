@@ -83,4 +83,3 @@ function resolveRunOptions(
 }
 
 export { resolveRunOptions, resolveChecks, resolveThreshold, splitList };
-export type { ResolvedRunOptions };

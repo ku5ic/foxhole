@@ -175,5 +175,12 @@ async function runAxe(page: Page, pageUrl: string): Promise<AxeRunnerResult> {
   }
 }
 
-export { runAxe, mapAxeViolationToFindings, parseAxeViolations };
-export type { AxeRunnerResult, AxeViolation, AxeNode };
+export { runAxe };
+/**
+@internal
+*/
+export { mapAxeViolationToFindings, parseAxeViolations };
+/**
+@internal
+*/
+export type { AxeViolation };

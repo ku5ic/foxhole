@@ -93,4 +93,3 @@ async function buildAuditReport(options: BuildAuditOptions): Promise<AuditReport
 }
 
 export { buildAuditReport };
-export type { BuildAuditOptions };

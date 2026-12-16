@@ -66,4 +66,3 @@ const bundleCatalog: Record<string, BundleCatalogEntry> = {
 };
 
 export { bundleCatalog };
-export type { BundleCatalogEntry };

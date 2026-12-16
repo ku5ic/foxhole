@@ -327,4 +327,3 @@ const axeCatalog: Record<string, AxeCatalogEntry> = {
 };
 
 export { axeCatalog };
-export type { AxeCatalogEntry };

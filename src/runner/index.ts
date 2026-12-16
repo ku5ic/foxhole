@@ -275,7 +275,8 @@ async function runAudit(options: RunnerOptions): Promise<PageResult[]> {
   );
 }
 
-export { runAudit, runWithConcurrency };
-export type { RunnerOptions };
-
-export { type ThrottlingPreset } from "../types/index.js";
+export { runAudit };
+/**
+@internal
+*/
+export { runWithConcurrency };

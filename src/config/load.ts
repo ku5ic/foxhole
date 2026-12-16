@@ -1,6 +1,7 @@
 import fs from "node:fs/promises";
 
 import { ConfigError } from "../errors.js";
+import { parseJsonWithSchema } from "../parse-json.js";
 import { foxholeConfigSchema } from "./schema.js";
 import type { FoxholeConfig } from "./schema.js";
 
@@ -12,22 +13,10 @@ async function loadConfig(configPath: string): Promise<FoxholeConfig> {
     throw new ConfigError(`Configuration file not found: ${configPath}`, cause);
   }
 
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(raw) as unknown;
-  } catch (cause) {
-    throw new ConfigError(`Failed to parse config file: ${configPath}`, cause);
-  }
-
-  const result = foxholeConfigSchema.safeParse(parsed);
-  if (!result.success) {
-    const issues = result.error.issues
-      .map((issue) => `${issue.path.join(".")}: ${issue.message}`)
-      .join("; ");
-    throw new ConfigError(`Invalid configuration: ${issues}`);
-  }
-
-  return result.data;
+  return parseJsonWithSchema(raw, foxholeConfigSchema, {
+    notJson: `Failed to parse config file: ${configPath}`,
+    invalid: (issues) => `Invalid configuration: ${issues}`,
+  });
 }
 
 export { loadConfig };

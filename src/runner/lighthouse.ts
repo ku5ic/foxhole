@@ -294,12 +294,19 @@ async function runLighthouse(
   }
 }
 
+export { runLighthouse };
+export type { LighthouseRunnerResult };
+/**
+@internal
+*/
 export {
-  runLighthouse,
   mapLighthouseAuditToFinding,
   parseLighthouseResults,
   extractMetrics,
   buildAuditCategoryMap,
   buildLighthouseConfig,
 };
-export type { LighthouseRunnerResult, LighthouseAudit, LighthouseCategory };
+/**
+@internal
+*/
+export type { LighthouseAudit, LighthouseCategory };
