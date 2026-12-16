@@ -186,7 +186,7 @@ function extractMetrics(
 
 function mapLighthouseAuditToFinding(audit: LighthouseAudit, pageUrl: string): Finding | null {
   // Only binary and numeric audits are pass/fail signals. notApplicable, informative,
-  // manual, and metricSavings have null scores that do not indicate failure (ADR-009).
+  // manual, and metricSavings have null scores that do not indicate failure (ADR 2).
   const { scoreDisplayMode } = audit;
   if (scoreDisplayMode !== "binary" && scoreDisplayMode !== "numeric") return null;
 
@@ -259,7 +259,7 @@ async function runLighthouse(
 
     const findings: Finding[] = [];
     for (const [auditId, audit] of Object.entries(audits)) {
-      // Lighthouse accessibility audits are dropped: axe-core owns a11y (ADR-009).
+      // Lighthouse accessibility audits are dropped: axe-core owns a11y (ADR 2).
       // Best-practices and SEO are out of scope for v1.
       if (auditCategoryMap.get(auditId) !== "performance") continue;
       const finding = mapLighthouseAuditToFinding(audit, pageUrl);

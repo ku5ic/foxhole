@@ -41,6 +41,8 @@ dist/               Compiled output, gitignored
 
 `PHASES.md` is at the repository root by convention; it is the public roadmap.
 
+Architecture decisions are in `docs/adr/`, one ADR per release, written with `adr new` at the end of the release (ADR 1).
+
 ## Architecture rules
 
 These are non-negotiable and apply to every task.

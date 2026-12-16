@@ -427,7 +427,7 @@ A few relationships worth stating explicitly because they constrain implementati
 
 2. `Fix.pages_affected` is the unique set of `Finding.url` values across `Fix.finding_ids`. Always derivable from the finding ids; never authored separately.
 
-3. `PageResult.score` is computed from all findings on the page via a severity-weighted exponential decay curve (see ADR-010). The page scores zero only when there are no ok categories. The run-level `AuditReport.score` is the mean of ok-page scores.
+3. `PageResult.score` is computed from all findings on the page via a severity-weighted exponential decay curve (see ADR 2). The page scores zero only when there are no ok categories. The run-level `AuditReport.score` is the mean of ok-page scores.
 
 4. `RunMeta.passed` is `true` if and only if every page has `status: "ok"` and `AuditReport.score >= threshold` (or no threshold is set). A single errored page makes the run not passed, even if other pages scored well.
 

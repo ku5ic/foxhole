@@ -351,6 +351,12 @@ foxhole run --build ./dist --urls /login,/dashboard,/settings
 
 ---
 
+## Decisions
+
+The decisions that shaped foxhole are in [`docs/adr/`](./docs/adr/), one record per release.
+
+---
+
 ## License
 
 MIT

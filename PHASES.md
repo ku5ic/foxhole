@@ -37,8 +37,8 @@ Deferred items carried past v1.0.0:
 
 ### Relevant decisions
 
-- ADR-003: Error handling strategy
-- ADR-005: Lighthouse separate Chrome instance
+- ADR 2: Error handling strategy
+- ADR 2: Lighthouse separate Chrome instance
 
 ---
 
@@ -58,7 +58,7 @@ Deferred items carried past v1.0.0:
 - `audit/prioritize.ts` groups fixes by `rule_id` with catalog titles and stable sort
 - `audit/diff.ts` computes `comparable` from `perf_profile` and dependency major-version changes
 - `RunMeta.dependencies` populated from installed package versions at runtime
-- Framework bundle classification: `src/runner/bundle.ts` detects framework vs. application JS via URL patterns and content signatures; `PerformanceMetrics.framework_bundle_size` records the framework subset; `--exclude-framework` flag omits framework findings from scoring (`RunMeta.exclude_framework`). See ADR-011.
+- Framework bundle classification: `src/runner/bundle.ts` detects framework vs. application JS via URL patterns and content signatures; `PerformanceMetrics.framework_bundle_size` records the framework subset; `--exclude-framework` flag omits framework findings from scoring (`RunMeta.exclude_framework`). See ADR 2.
 
 ### Deferred from Phase 1
 
@@ -68,10 +68,10 @@ Deferred items carried past v1.0.0:
 
 ### Relevant decisions
 
-- ADR-001: axe-core and Lighthouse as complementary engines
-- ADR-002: Finding normalization schema and stable ID format
-- ADR-004: Playwright wait strategy
-- ADR-005: Lighthouse separate Chrome instance
+- ADR 2: axe-core and Lighthouse as complementary engines
+- ADR 2: Finding normalization schema and stable ID format
+- ADR 2: Playwright wait strategy
+- ADR 2: Lighthouse separate Chrome instance
 
 ---
 
@@ -96,7 +96,7 @@ Deferred items carried past v1.0.0:
 
 ### Relevant decisions
 
-- ADR-002: Finding normalization schema
+- ADR 2: Finding normalization schema
 
 ---
 
@@ -122,7 +122,7 @@ Deferred items carried past v1.0.0:
 
 ### Relevant decisions
 
-- ADR-002: Finding normalization (report consumes normalized findings, not raw engine output)
+- ADR 2: Finding normalization (report consumes normalized findings, not raw engine output)
 
 ---
 
@@ -148,8 +148,8 @@ Deferred items carried past v1.0.0:
 
 ### Relevant decisions
 
-- ADR-004: Playwright wait strategy
-- ADR-008: No crawling in v1
+- ADR 2: Playwright wait strategy
+- ADR 2: No crawling in v1
 
 ---
 
@@ -175,7 +175,7 @@ Deferred items carried past v1.0.0:
 
 ### Relevant decisions
 
-- ADR-002: Stable finding IDs (required for correct regression detection)
+- ADR 2: Stable finding IDs (required for correct regression detection)
 
 ---
 
@@ -201,7 +201,7 @@ Deferred items carried past v1.0.0:
 
 ### Relevant decisions
 
-- ADR-006: MCP stdio transport
+- ADR 2: MCP stdio transport
 
 ---
 
@@ -227,7 +227,7 @@ Deferred items carried past v1.0.0:
 
 ### Relevant decisions
 
-- ADR-007: Monetization boundary (confirm --push is absent from the published package)
+- ADR 2: Monetization boundary (confirm --push is absent from the published package)
 
 ---
 
@@ -235,7 +235,7 @@ Deferred items carried past v1.0.0:
 
 These items are explicitly deferred. Do not build toward them without a decision to begin a new phase.
 
-- Automatic SPA crawling (ADR-008)
-- `--push` flag and hosted layer (ADR-007)
-- Configurable wait buffer (currently fixed at 500ms per ADR-004)
+- Automatic SPA crawling (ADR 2)
+- `--push` flag and hosted layer (ADR 2)
+- Configurable wait buffer (currently fixed at 500ms per ADR 2)
 - Per-selector finding deduplication across multiple axe violations

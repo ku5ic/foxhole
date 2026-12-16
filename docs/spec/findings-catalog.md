@@ -141,7 +141,7 @@ Bad: `"The image element must include a non-empty alt attribute per WCAG Success
 
 ---
 
-## Fallback behavior (ADR-002)
+## Fallback behavior (ADR 2)
 
 Runners look up the catalog for each finding before constructing the `Finding` object:
 

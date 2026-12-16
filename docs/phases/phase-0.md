@@ -192,4 +192,4 @@ The second command should complete and produce a report with two `pages` entries
 
 ## 8. Open questions
 
-None. All decisions are resolved per ADR-003 (error handling strategy) and ADR-008 (no crawling). Proceed to `/flow:implement`.
+None. All decisions are resolved per ADR 2 (error handling strategy) and ADR 2 (no crawling). Proceed to `/flow:implement`.

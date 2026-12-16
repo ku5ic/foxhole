@@ -7,7 +7,7 @@ import type {
   PerformanceMetrics,
 } from "../types/index.js";
 
-// Severity weights for the exponential decay scoring model (see docs/decisions/ADR-010.md).
+// Severity weights for the exponential decay scoring model (see ADR 2 in docs/adr/).
 // Ratios are intentional: critical is 2.5x major and 10x minor.
 const SEVERITY_WEIGHTS = {
   critical: 10,
@@ -103,7 +103,7 @@ function scorePage(
   const hasAnyOkCategory = categories.some((c) => c.status === "ok");
   // Page score is computed from ALL findings on the page, not the mean of category scores.
   // This eliminates empty-category inflation: a page with one critical scores 78 regardless
-  // of how many categories ran clean. See ADR-010.
+  // of how many categories ran clean. See ADR 2.
   const score = hasAnyOkCategory ? scoreFromFindings(scoringFindings) : 0;
 
   return {
