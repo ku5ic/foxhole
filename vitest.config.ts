@@ -2,6 +2,13 @@ import { defineConfig } from "vitest/config";
 
 export default defineConfig({
   test: {
+    coverage: {
+      provider: "v8",
+      include: ["src/**/*.ts"],
+      reporter: ["text-summary"],
+      // The measured coverage when the floors were set; raise them as it grows, never lower them.
+      thresholds: { statements: 76, branches: 76, functions: 76, lines: 76 },
+    },
     projects: [
       {
         test: {
