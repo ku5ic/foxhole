@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 
-import { prioritizeFindings } from "../../src/audit/prioritize.js";
+import { filterFixes, prioritizeFindings } from "../../src/audit/prioritize.js";
 import type { Finding } from "../../src/types/index.js";
 
 function makeFinding(overrides: Partial<Finding> = {}): Finding {
@@ -89,5 +89,43 @@ describe("prioritizeFindings", () => {
     expect(fix?.pages_affected).toHaveLength(2);
     expect(fix?.pages_affected).toContain("https://example.com/a");
     expect(fix?.pages_affected).toContain("https://example.com/b");
+  });
+});
+
+describe("filterFixes", () => {
+  const fixes = prioritizeFindings([
+    makeFinding({
+      id: "a",
+      rule_id: "a11y/label",
+      severity: "critical",
+      url: "http://127.0.0.1:5000/a",
+    }),
+    makeFinding({
+      id: "b",
+      rule_id: "perf/x",
+      category: "perf",
+      severity: "major",
+      url: "http://127.0.0.1:5000/b",
+    }),
+    makeFinding({
+      id: "c",
+      rule_id: "a11y/image-alt",
+      severity: "minor",
+      url: "http://127.0.0.1:5000/b",
+    }),
+  ]);
+
+  it("keeps the fixes matching every filter given", () => {
+    const result = filterFixes(fixes, { severity: ["critical", "minor"], category: ["a11y"] });
+    expect(result.map((fix) => fix.rule_id)).toEqual(["a11y/label", "a11y/image-alt"]);
+  });
+
+  it("matches a page by path and query, whatever port served it", () => {
+    const result = filterFixes(fixes, { page: "http://127.0.0.1:6000/b" });
+    expect(result.map((fix) => fix.rule_id)).toEqual(["perf/x", "a11y/image-alt"]);
+  });
+
+  it("returns at most limit fixes, highest rank first", () => {
+    expect(filterFixes(fixes, { limit: 1 }).map((fix) => fix.rank)).toEqual([1]);
   });
 });

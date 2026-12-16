@@ -12,51 +12,29 @@ vi.mock("../../src/audit/index.js", () => ({
   buildAuditReport: vi.fn(),
 }));
 
-// These handlers now throw ConfigError on bad input rather than crashing with a
-// runtime type error. The MCP index catches and formats the error; here we verify
-// the throw itself, which is what the index wraps.
+// Bad references reject with ConfigError, which the MCP index turns into an isError result.
 
-describe("get_prioritized_fixes handler validation", () => {
-  it("throws ConfigError when report_json is not valid JSON", () => {
-    expect(() => prioritizedFixesTool.handler({ report_json: "not json" })).toThrow(ConfigError);
-  });
-
-  it("throws ConfigError when report_json is valid JSON but not an AuditReport", () => {
-    expect(() =>
-      prioritizedFixesTool.handler({ report_json: JSON.stringify({ wrong: "shape" }) }),
-    ).toThrow(ConfigError);
-  });
-});
-
-describe("compare_runs handler validation", () => {
-  it("throws ConfigError when before_json is not valid JSON", () => {
-    expect(() => compareRunsTool.handler({ before_json: "bad", after_json: "{}" })).toThrow(
-      ConfigError,
-    );
-  });
-
-  it("throws ConfigError when after_json is not a valid AuditReport", () => {
-    const validReport = JSON.stringify({ version: 1 });
-    expect(() => compareRunsTool.handler({ before_json: "bad", after_json: validReport })).toThrow(
-      ConfigError,
-    );
-  });
-});
-
-describe("generate_report handler validation", () => {
-  it("throws ConfigError when report_json is not valid JSON", () => {
-    expect(() =>
-      generateReportTool.handler({ report_json: "bad json", format: "markdown" }),
-    ).toThrow(ConfigError);
-  });
-
-  it("throws ConfigError when report_json is valid JSON but not an AuditReport", () => {
-    expect(() =>
-      generateReportTool.handler({
-        report_json: JSON.stringify({ not: "an audit report" }),
-        format: "markdown",
-      }),
-    ).toThrow(ConfigError);
+describe("report tools refuse a missing or unknown report", () => {
+  it.each([
+    [
+      "get_prioritized_fixes with neither id nor path",
+      (): Promise<unknown> => prioritizedFixesTool.handler({}),
+    ],
+    [
+      "get_prioritized_fixes with an unknown id",
+      (): Promise<unknown> => prioritizedFixesTool.handler({ report_id: "no-such-report" }),
+    ],
+    [
+      "compare_runs without an after report",
+      (): Promise<unknown> => compareRunsTool.handler({ before_report_id: "no-such-report" }),
+    ],
+    [
+      "generate_report with a path outside the working directory",
+      (): Promise<unknown> =>
+        generateReportTool.handler({ report_path: "../report.json", format: "markdown" }),
+    ],
+  ])("rejects %s", async (_case, call) => {
+    await expect(call()).rejects.toThrow(ConfigError);
   });
 });
 

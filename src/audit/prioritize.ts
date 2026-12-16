@@ -1,5 +1,6 @@
 import { catalog } from "../catalog/index.js";
-import type { Effort, Finding, Fix, Severity } from "../types/index.js";
+import { pageKey } from "../runner/finding-id.js";
+import type { CheckCategory, Effort, Finding, Fix, Severity } from "../types/index.js";
 
 const SEVERITY_RANK: Record<Severity, number> = {
   critical: 1,
@@ -60,4 +61,24 @@ function prioritizeFindings(findings: Finding[]): Fix[] {
   return fixes.toSorted(compareFixes).map((fix, index) => ({ ...fix, rank: index + 1 }));
 }
 
-export { prioritizeFindings };
+interface FixFilters {
+  severity?: Severity[] | undefined;
+  category?: CheckCategory[] | undefined;
+  // A page URL, matched by path and query so a --build run's port does not matter.
+  page?: string | undefined;
+  limit?: number | undefined;
+}
+
+// Fixes matching every filter given, in rank order, at most limit of them.
+function filterFixes(fixes: Fix[], filters: FixFilters): Fix[] {
+  const page = filters.page === undefined ? undefined : pageKey(filters.page);
+  const matching = fixes.filter(
+    (fix) =>
+      (filters.severity?.includes(fix.severity) ?? true) &&
+      (filters.category?.includes(fix.category) ?? true) &&
+      (page === undefined || fix.pages_affected.some((url) => pageKey(url) === page)),
+  );
+  return matching.slice(0, filters.limit);
+}
+
+export { filterFixes, prioritizeFindings };

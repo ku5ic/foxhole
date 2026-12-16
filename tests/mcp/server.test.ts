@@ -6,6 +6,22 @@ import { buildAuditReport } from "../../src/audit/index.js";
 import { RunnerError } from "../../src/errors.js";
 import { createMcpServer } from "../../src/mcp/index.js";
 import { emptyReport } from "../helpers/reports.js";
+import { readAuditReport } from "../../src/audit/read-report.js";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const sampleReport = await readAuditReport(
+  fileURLToPath(new URL("../fixtures/sample-report.json", import.meta.url)),
+);
+
+interface StructuredResult {
+  structuredContent?: Record<string, unknown>;
+  isError?: boolean;
+}
+
+async function call(name: string, args: Record<string, unknown>): Promise<StructuredResult> {
+  return (await client.callTool({ name, arguments: args })) as StructuredResult;
+}
 
 vi.mock("../../src/audit/index.js", () => ({ buildAuditReport: vi.fn() }));
 vi.mock("../../src/config/discover.js", () => ({
@@ -116,5 +132,58 @@ describe("tool calls", () => {
     );
 
     expect(progress).toEqual([1, 2]);
+  });
+});
+
+describe("follow-up tools by report_id", () => {
+  it("ranks and filters the fixes of an audit the server just ran", async () => {
+    vi.mocked(buildAuditReport).mockResolvedValue(sampleReport);
+    const audit = await call("run_full_audit", { url: "https://example.com" });
+    const reportId = audit.structuredContent?.report_id;
+
+    const fixes = await call("get_prioritized_fixes", {
+      report_id: reportId,
+      severity: ["critical"],
+    });
+
+    expect(typeof reportId).toBe("string");
+    expect(fixes.structuredContent?.fixes).toEqual([
+      expect.objectContaining({ rank: 1, severity: "critical" }),
+    ]);
+  });
+
+  it("compares two audits by their report ids", async () => {
+    vi.mocked(buildAuditReport).mockResolvedValue(sampleReport);
+    const before = await call("run_accessibility_audit", { url: "https://example.com" });
+    const after = await call("run_performance_audit", { url: "https://example.com" });
+
+    const diff = await call("compare_runs", {
+      before_report_id: before.structuredContent?.report_id,
+      after_report_id: after.structuredContent?.report_id,
+    });
+
+    expect(diff.isError).toBeFalsy();
+    expect(diff.structuredContent?.unchanged).toHaveLength(2);
+  });
+});
+
+describe("build input", () => {
+  it("serves a build inside the working directory and audits its paths", async () => {
+    await call("run_accessibility_audit", {
+      build: "tests/fixtures/static",
+      urls: ["/index.html"],
+    });
+
+    const [options] = vi.mocked(buildAuditReport).mock.calls[0] ?? [];
+    expect(options?.build).toBe(path.resolve("tests/fixtures/static"));
+    expect(options?.urls).toEqual(["/index.html"]);
+    expect(options?.inputMode).toBe("build");
+  });
+
+  it("refuses a build outside the working directory", async () => {
+    const result = await call("run_accessibility_audit", { build: "..", urls: ["/index.html"] });
+
+    expect(result.isError).toBe(true);
+    expect(buildAuditReport).not.toHaveBeenCalled();
   });
 });

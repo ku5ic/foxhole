@@ -1,12 +1,14 @@
 import { z } from "zod";
 
-import { parseAuditReport } from "../../audit/read-report.js";
+import { loadReport } from "../../audit/report-store.js";
 import { renderMarkdownReport } from "../../report/markdown.js";
+import { reportIdInput, reportPathInput } from "../audit-tool.js";
 import { REPORT_ANNOTATIONS } from "../tool.js";
 import type { McpTool } from "../tool.js";
 
 const inputSchema = z.object({
-  report_json: z.string().describe("A serialized AuditReport, as run_full_audit returns it."),
+  report_id: reportIdInput,
+  report_path: reportPathInput,
   format: z
     .enum(["json", "markdown"])
     .optional()
@@ -18,13 +20,12 @@ const outputSchema = z.object({ report: z.string() });
 
 const generateReportTool = {
   name: "generate_report",
-  description:
-    "Generate a human-readable report from a serialized AuditReport JSON string. Supports JSON and Markdown output formats.",
+  description: "Render an audit report, named by report_id or report_path, as Markdown or JSON.",
   inputSchema,
   outputSchema,
   annotations: REPORT_ANNOTATIONS,
-  handler: (input: z.infer<typeof inputSchema>): z.infer<typeof outputSchema> => {
-    const report = parseAuditReport(input.report_json, "report_json");
+  handler: async (input: z.infer<typeof inputSchema>): Promise<z.infer<typeof outputSchema>> => {
+    const report = await loadReport(input, "report");
     return {
       report:
         input.format === "json" ? JSON.stringify(report, null, 2) : renderMarkdownReport(report),

@@ -275,16 +275,18 @@ Add the following to your MCP client's server config:
 
 ### Available tools
 
-| Tool                      | Description                                                                 |
-| ------------------------- | --------------------------------------------------------------------------- |
-| `run_full_audit`          | Full audit against one or more URLs. Returns a complete AuditReport.        |
-| `run_accessibility_audit` | axe-core pass. Returns each page's status, error and a11y findings.         |
-| `run_performance_audit`   | Lighthouse pass. Returns each page's status, error, metrics and findings.   |
-| `get_prioritized_fixes`   | Takes a serialized AuditReport and returns a ranked fix plan.               |
-| `compare_runs`            | Diffs two AuditReports. Returns regressions, improvements, and score delta. |
-| `generate_report`         | Renders an AuditReport as JSON or markdown.                                 |
+| Tool                      | Description                                                                |
+| ------------------------- | -------------------------------------------------------------------------- |
+| `run_full_audit`          | Full audit against one or more URLs. Returns a complete AuditReport.       |
+| `run_accessibility_audit` | axe-core pass. Returns each page's status, error and a11y findings.        |
+| `run_performance_audit`   | Lighthouse pass. Returns each page's status, error, metrics and findings.  |
+| `get_prioritized_fixes`   | Ranked fix plan for a report, filtered by severity, category, page, limit. |
+| `compare_runs`            | Diffs two reports. Returns regressions, improvements, and score delta.     |
+| `generate_report`         | Renders a report as JSON or markdown.                                      |
 
-The three audit tools (`run_full_audit`, `run_accessibility_audit`, `run_performance_audit`) load `foxhole.config.json` from the server's working directory on each invocation. Pass a `config` input to use a different file. Tool input takes precedence over config, which takes precedence over built-in defaults. `urls` and `checks` are JSON arrays (`["https://example.com/", "https://example.com/about"]`, `["a11y", "perf"]`).
+The three audit tools (`run_full_audit`, `run_accessibility_audit`, `run_performance_audit`) load `foxhole.config.json` from the server's working directory on each invocation. Pass a `config` input to use a different file. Tool input takes precedence over config, which takes precedence over built-in defaults. `urls` and `checks` are JSON arrays (`["https://example.com/", "https://example.com/about"]`, `["a11y", "perf"]`). A `build` input names a static build directory inside the working directory to serve; `urls` are then paths in it, such as `["/index.html"]`.
+
+Each audit returns a `report_id`. The server keeps its last 20 reports, so `get_prioritized_fixes`, `compare_runs` and `generate_report` take a `report_id`, or a `report_path` to a JSON report inside the working directory, instead of the whole report.
 
 Every tool declares an output schema and returns its result as `structuredContent` as well as text. A failed call comes back with `isError: true` and an `error` message. Audit tools send a progress notification as each page finishes when the client passes a progress token.
 

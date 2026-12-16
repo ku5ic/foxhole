@@ -1,9 +1,10 @@
-import fs from "node:fs";
 import path from "node:path";
 import url from "node:url";
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { readAuditReport } from "../../src/audit/read-report.js";
+import { cacheReport } from "../../src/audit/report-store.js";
 import { compareRunsTool } from "../../src/mcp/tools/compare_runs.js";
 import { generateReportTool } from "../../src/mcp/tools/generate_report.js";
 import { prioritizedFixesTool } from "../../src/mcp/tools/get_prioritized_fixes.js";
@@ -26,71 +27,54 @@ vi.mock("../../src/audit/index.js", () => ({
 }));
 
 const __dirname = path.dirname(url.fileURLToPath(import.meta.url));
-const sampleReport = JSON.parse(
-  fs.readFileSync(path.resolve(__dirname, "../fixtures/sample-report.json"), "utf8"),
-) as unknown;
+const sampleReport = await readAuditReport(
+  path.resolve(__dirname, "../fixtures/sample-report.json"),
+);
 
-describe("stdout cleanliness: sync tool handlers", () => {
-  let captured: Buffer[];
-  let originalWrite: typeof process.stdout.write;
+let captured: Buffer[];
+let originalWrite: typeof process.stdout.write;
 
-  beforeEach(() => {
-    captured = [];
-    originalWrite = process.stdout.write.bind(process.stdout);
-    vi.spyOn(process.stdout, "write").mockImplementation((chunk) => {
-      captured.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk)));
-      return true;
-    });
+beforeEach(() => {
+  captured = [];
+  originalWrite = process.stdout.write.bind(process.stdout);
+  vi.spyOn(process.stdout, "write").mockImplementation((chunk) => {
+    captured.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk)));
+    return true;
   });
+});
 
-  afterEach(() => {
-    process.stdout.write = originalWrite;
-    vi.restoreAllMocks();
-  });
+afterEach(() => {
+  process.stdout.write = originalWrite;
+  vi.restoreAllMocks();
+});
 
-  it("get_prioritized_fixes writes nothing to stdout on valid input", () => {
-    prioritizedFixesTool.handler({ report_json: JSON.stringify(sampleReport) });
+describe("stdout cleanliness: report tool handlers", () => {
+  it("get_prioritized_fixes writes nothing to stdout on valid input", async () => {
+    await prioritizedFixesTool.handler({ report_id: cacheReport(sampleReport) });
     expect(captured).toHaveLength(0);
   });
 
-  it("get_prioritized_fixes writes nothing to stdout on invalid input (throws, not prints)", () => {
-    expect(() => prioritizedFixesTool.handler({ report_json: "bad json" })).toThrow();
+  it("get_prioritized_fixes writes nothing to stdout on invalid input (throws, not prints)", async () => {
+    await expect(prioritizedFixesTool.handler({ report_id: "no-such-report" })).rejects.toThrow();
     expect(captured).toHaveLength(0);
   });
 
-  it("compare_runs writes nothing to stdout on valid input", () => {
-    const json = JSON.stringify(sampleReport);
-    compareRunsTool.handler({ before_json: json, after_json: json });
+  it("compare_runs writes nothing to stdout on valid input", async () => {
+    const reportId = cacheReport(sampleReport);
+    await compareRunsTool.handler({ before_report_id: reportId, after_report_id: reportId });
     expect(captured).toHaveLength(0);
   });
 
-  it("generate_report writes nothing to stdout on valid input", () => {
-    generateReportTool.handler({ report_json: JSON.stringify(sampleReport), format: "json" });
+  it("generate_report writes nothing to stdout on valid input", async () => {
+    await generateReportTool.handler({ report_id: cacheReport(sampleReport), format: "json" });
     expect(captured).toHaveLength(0);
   });
 });
 
 describe("stdout cleanliness: audit-launching tool handlers (buildAuditReport mocked)", () => {
-  let captured: Buffer[];
-  let originalWrite: typeof process.stdout.write;
-
   beforeEach(async () => {
-    captured = [];
-    originalWrite = process.stdout.write.bind(process.stdout);
-    vi.spyOn(process.stdout, "write").mockImplementation((chunk) => {
-      captured.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk)));
-      return true;
-    });
-
     const { buildAuditReport } = await import("../../src/audit/index.js");
-    vi.mocked(buildAuditReport).mockResolvedValue(
-      sampleReport as Awaited<ReturnType<typeof buildAuditReport>>,
-    );
-  });
-
-  afterEach(() => {
-    process.stdout.write = originalWrite;
-    vi.restoreAllMocks();
+    vi.mocked(buildAuditReport).mockResolvedValue(sampleReport);
   });
 
   it("run_full_audit writes nothing to stdout", async () => {

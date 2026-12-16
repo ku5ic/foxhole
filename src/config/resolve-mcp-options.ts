@@ -1,6 +1,6 @@
-import fs from "node:fs/promises";
 import path from "node:path";
 
+import { resolvePathInsideCwd } from "./cwd-path.js";
 import { discoverConfig } from "./discover.js";
 import type { DiscoveredConfig } from "./discover.js";
 import { resolveChecks, resolveThreshold, sandboxAllowedByEnv } from "./resolve-options.js";
@@ -18,6 +18,7 @@ interface McpAuditInput {
   threshold?: number | undefined;
   config?: string | undefined;
   perf_runs?: number | undefined;
+  build?: string | undefined;
 }
 
 interface ResolvedMcpAudit {
@@ -31,6 +32,8 @@ interface ResolvedMcpAudit {
   excludeFramework: boolean;
   sandbox: boolean;
   blockPrivateNetwork: boolean;
+  // A build directory inside the working directory to serve; urls are then paths in it.
+  build: string | undefined;
 }
 
 function resolveMcpUrls(
@@ -53,27 +56,11 @@ function resolveMcpUrls(
 
 const MCP_CONFIG_NAME = "foxhole.config.json";
 
-function isInside(directory: string, target: string): boolean {
-  const relative = path.relative(directory, target);
-  return relative !== "" && !relative.startsWith("..") && !path.isAbsolute(relative);
-}
-
-// An agent chooses this path, so it may only name a foxhole.config.json inside the working
-// directory, checked again after symlinks resolve.
 async function resolveMcpConfigPath(configPath: string): Promise<string> {
-  const cwd = process.cwd();
-  const resolved = path.resolve(cwd, configPath);
-  const rejection = new ConfigError(`config must be a ${MCP_CONFIG_NAME} inside ${cwd}`);
-  if (path.basename(resolved) !== MCP_CONFIG_NAME || !isInside(cwd, resolved)) throw rejection;
-
-  let real: string;
-  try {
-    real = await fs.realpath(resolved);
-  } catch (cause) {
-    throw new ConfigError(`Configuration file not found: ${configPath}`, cause);
+  if (path.basename(configPath) !== MCP_CONFIG_NAME) {
+    throw new ConfigError(`config must be a ${MCP_CONFIG_NAME} inside ${process.cwd()}`);
   }
-  if (!isInside(await fs.realpath(cwd), real)) throw rejection;
-  return resolved;
+  return resolvePathInsideCwd(configPath, "config");
 }
 
 type ConfiguredSettings = Pick<
@@ -107,10 +94,15 @@ async function resolveMcpAuditOptions(
     input.config === undefined ? undefined : await resolveMcpConfigPath(input.config);
   const discovered = await discoverConfig(configPath);
   const config = discovered?.config;
+  const build =
+    input.build === undefined ? undefined : await resolvePathInsideCwd(input.build, "build");
+  const { urls, inputMode } = resolveMcpUrls(input, discovered);
 
   return {
-    ...resolveMcpUrls(input, discovered),
     ...configuredSettings(input, config ?? {}),
+    urls,
+    inputMode: build === undefined ? inputMode : "build",
+    build,
     checks: forcedChecks ?? input.checks ?? resolveChecks(undefined, config),
     threshold: resolveThreshold(input.threshold, config),
     sandbox: sandboxAllowedByEnv(),
@@ -118,4 +110,4 @@ async function resolveMcpAuditOptions(
 }
 
 export { resolveMcpAuditOptions };
-export type { ResolvedMcpAudit };
+export type { McpAuditInput, ResolvedMcpAudit };
