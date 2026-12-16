@@ -170,7 +170,7 @@ A catalog gap is a bug. Every rule a runner can produce must have a catalog entr
 2. Verify the `rule_id` matches exactly what the runner uses. Check the runner source before writing the entry.
 3. Write the entry following the field rules above.
 4. Add a test in the corresponding runner test file that asserts the `title` field matches the `title_template`. The runner tests already do this for existing rules - see `tests/runner/bundle.test.ts` for examples.
-5. Run `npm run typecheck` and `npm run lint`. The spread in `catalog/index.ts` verifies structural compatibility at compile time.
+5. Run `pnpm run typecheck` and `pnpm run lint`. The spread in `catalog/index.ts` verifies structural compatibility at compile time.
 
 No separate test file for the catalog itself is required. Correctness is verified by runner tests that assert on specific field values produced from catalog lookups.
 

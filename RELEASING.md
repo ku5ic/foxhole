@@ -4,10 +4,10 @@
 
 Releases use [Changesets](https://github.com/changesets/changesets). The release workflow in `.github/workflows/release.yml` runs on every push to `main`:
 
-- If changesets are present: creates or updates a "Version Packages" pull request that bumps the version, updates `CHANGELOG.md`, and regenerates `package-lock.json`.
+- If changesets are present: creates or updates a "Version Packages" pull request that bumps the version, updates `CHANGELOG.md`, and regenerates `pnpm-lock.yaml`.
 - If no changesets are present (i.e., the version PR was merged): publishes the package to npm using OIDC trusted publishing.
 
-The version step runs the `version` script (`changeset version && npm install --package-lock-only`) rather than `changeset version` alone. The lockfile regeneration is the reason: `changeset version` rewrites `package.json` but not `package-lock.json`, which otherwise leaves the lockfile a version behind every release.
+The version step runs the `version` script (`changeset version && pnpm install --lockfile-only`) rather than `changeset version` alone. The lockfile regeneration is the reason: `changeset version` rewrites `package.json` but not `pnpm-lock.yaml`, which otherwise leaves the lockfile a version behind every release.
 
 ---
 
@@ -46,7 +46,7 @@ After this, pushing a version bump to `main` will trigger the workflow and publi
 1. **Work on a branch.** When a feature or fix is ready to ship, add a changeset:
 
    ```bash
-   npx changeset
+   pnpm changeset
    ```
 
    Follow the prompts. Choose `patch`, `minor`, or `major` based on the change. Commit the generated file in `.changeset/`.
@@ -66,12 +66,12 @@ After this, pushing a version bump to `main` will trigger the workflow and publi
 To verify the tarball without publishing:
 
 ```bash
-npm run build
-npm pack
-npm publish --dry-run
+pnpm run build
+pnpm pack
+pnpm publish --dry-run
 ```
 
-`npm pack` produces a `.tgz` file. Inspect it with:
+`pnpm pack` produces a `.tgz` file. Inspect it with:
 
 ```bash
 tar -tf ku5ic-foxhole-*.tgz
@@ -93,6 +93,6 @@ Specifically, do not run `npm version`. The `version` script shares its name wit
 
 **Publish step fails with 401 or 403:** The trusted publisher on npmjs.com is not configured, or the workflow file name does not match what is registered. Re-check Step 2 above.
 
-**"Version Packages" PR is not created:** The workflow did not find any changesets. Run `npx changeset status` to verify.
+**"Version Packages" PR is not created:** The workflow did not find any changesets. Run `pnpm changeset status` to verify.
 
-**`npm publish --dry-run` shows unexpected files:** Check `package.json` `files` array. Only `dist` and `bin` are included; npm auto-includes `README.md`, `LICENSE`, `CHANGELOG.md`, and `package.json`.
+**`pnpm publish --dry-run` shows unexpected files:** Check `package.json` `files` array. Only `dist` and `bin` are included; npm auto-includes `README.md`, `LICENSE`, `CHANGELOG.md`, and `package.json`.

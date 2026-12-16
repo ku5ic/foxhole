@@ -17,27 +17,31 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      # The pnpm version lives here, not in a packageManager field. A pinned
+      # pnpm 12 writes a two-document lockfile that Dependabot alerts can't read.
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 12.29.0
+
       - uses: actions/setup-node@v6
         with:
           node-version: 20
-          cache: npm
+          cache: pnpm
 
-      - run: npm ci
+      - run: pnpm install --frozen-lockfile
 
-      - run: npm run clean
-      - run: npm run build
+      - run: pnpm run clean
+      - run: pnpm run build
 
+      # The tarball goes in with npm, as most consumers install it.
       - name: Pack and install globally
         run: |
-          npm pack
+          pnpm pack
           VERSION=$(node -e "process.stdout.write(require('./package.json').version)")
           npm install -g "ku5ic-foxhole-${VERSION}.tgz"
 
       - name: Install Chromium for global foxhole
-        run: $(npm root -g)/@ku5ic/foxhole/node_modules/.bin/playwright install chromium
-
-      - name: Install Chromium system dependencies
-        run: $(npm root -g)/@ku5ic/foxhole/node_modules/.bin/playwright install-deps chromium
+        run: '"$(npm root -g)/@ku5ic/foxhole/node_modules/.bin/playwright" install --with-deps chromium'
 
       - name: Run audit
         # Default threshold is 80. Raise it above ~82 to force exit 1 and demo the gate.

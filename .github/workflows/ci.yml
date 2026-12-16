@@ -16,20 +16,23 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
+      # The pnpm version lives here, not in a packageManager field. A pinned
+      # pnpm 12 writes a two-document lockfile that Dependabot alerts can't read.
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 12.29.0
+
       - uses: actions/setup-node@v6
         with:
           node-version: ${{ matrix.node-version }}
-          cache: npm
+          cache: pnpm
 
-      - run: npm ci
+      - run: pnpm install --frozen-lockfile
 
       - name: Install Chromium
-        run: npx playwright install chromium
+        run: pnpm exec playwright install --with-deps chromium
 
-      - name: Install Chromium system dependencies
-        run: npx playwright install-deps chromium
-
-      - run: npm run typecheck
-      - run: npm run lint
-      - run: npm run build
-      - run: npm test
+      - run: pnpm run typecheck
+      - run: pnpm run lint
+      - run: pnpm run build
+      - run: pnpm test
