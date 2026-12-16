@@ -32,6 +32,7 @@ tests/
   audit/            Audit logic unit tests
   report/           Renderer snapshot and unit tests
   fixtures/         JSON fixtures for complex test inputs
+  integration/      Real-browser tests against the built binary (pnpm run test:integration)
 
 bin/
   foxhole.js        Executable shim
