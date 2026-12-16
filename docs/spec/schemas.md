@@ -241,7 +241,7 @@ export interface RunDiff {
 Four changes from the v1 spec draft:
 
 1. `before_meta` and `after_meta` are added. The diff needs to surface what configurations were compared.
-2. `comparable` and `comparability_notes` are added. The diff is not comparable when the two runs differ in perf profile, checks run, framework exclusion, input mode, or the set of audited pages, or when an engine's major version changed. The flag lets consumers decide what to do; the notes explain why. Findings on a page or category that errored in either run count as neither regressions nor improvements.
+2. `comparable` and `comparability_notes` are added. The diff is not comparable when the two runs differ in perf profile, checks run, framework exclusion, input mode, or the set of audited pages (compared by path and query, so `--build` runs on different ports match), or when foxhole's or an engine's major version changed. Finding IDs changed in foxhole 2.0, so a 1.x report never compares with a 2.x one. The flag lets consumers decide what to do; the notes explain why. Findings on a page or category that errored in either run count as neither regressions nor improvements.
 3. `audited_at` is referenced here via `Pick` and defined in section 1.8.
 4. `metrics_delta` is `Partial<PerformanceMetrics>` with null entries omitted. Only metrics that changed appear.
 
@@ -262,7 +262,7 @@ The ID must:
 
 ```
 finding_id = sha256(
-  page_url || "\0" ||
+  page_path || "\0" ||
   rule_id || "\0" ||
   semantic_path || "\0" ||
   text_fingerprint
@@ -271,15 +271,15 @@ finding_id = sha256(
 
 Where:
 
-- `page_url` is the canonical URL of the page (the `url` field of `PageResult`)
+- `page_path` is the path and query of the page's URL (the `url` field of `PageResult`), without the origin, so a `--build` run on a new port, or the same site on another host, keeps its IDs
 - `rule_id` is the catalog rule id (e.g. `"a11y/color-contrast"`)
 - `semantic_path` is the chain of ancestor landmarks and headings from the document root to the offending element, joined by `/`. See 2.3.
-- `text_fingerprint` is the first 64 characters of the finding's primary text content. See 2.4.
+- `text_fingerprint` is the finding's primary text content, in full. See 2.4.
 - `\0` is a NUL byte separator. Prevents fingerprint collisions where field boundaries are ambiguous.
 
 The hash is truncated to 16 hex characters (64 bits). Collision probability within a single page is negligible.
 
-**Scope:** IDs are globally unique within a single `AuditReport`. The hash inputs include `page_url`, so two findings on different pages cannot share the same ID. `Fix.finding_ids` is a flat list of unambiguous references, and `Fix.pages_affected` provides the corresponding URLs for context.
+**Scope:** IDs are globally unique within a single `AuditReport`. Two findings can hash alike: the same rule on two identical elements of one page, or on the same path of two origins. Each repeat, in report order (pages in input order, findings in runner order), gets `sha256(finding_id || "\0" || n).slice(0, 16)`, where `n` is its occurrence index; the first occurrence keeps its ID. `Fix.finding_ids` is a flat list of unambiguous references, and `Fix.pages_affected` provides the corresponding URLs for context.
 
 ### 2.3 Semantic path
 
@@ -297,14 +297,14 @@ For network-based findings (perf, bundle), the semantic path is the bundle URL o
 
 ### 2.4 Text fingerprint
 
-The first 64 characters of the most identifying text:
+The most identifying text, in full:
 
 - For a11y: the violation message from axe combined with a short selector tail (`color-contrast: 3.1:1 on .btn-secondary`)
 - For semantic: the issue title and the offending text (`heading-skip: h2 -> h4`)
 - For perf: the audit id and the offending resource (`render-blocking: /css/main.css`)
 - For bundle: the rule id and the resource path (`oversized-js: /assets/main-a8f3.js`)
 
-64 characters is enough to disambiguate within a page while staying short enough to be insensitive to trivial whitespace changes.
+The text is not truncated, since two selectors sharing a long prefix would otherwise hash alike. It carries no counts (such as the number of h1 elements), which change between runs without the issue changing.
 
 ### 2.5 Stability across builds
 

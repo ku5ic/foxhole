@@ -1,5 +1,7 @@
 import { createHash } from "node:crypto";
 
+import type { PageResult } from "../types/index.js";
+
 interface FindingIdInput {
   pageUrl: string;
   ruleId: string;
@@ -7,14 +9,41 @@ interface FindingIdInput {
   textFingerprint: string;
 }
 
-// Finding IDs are page-scoped 64-bit hashes (16 hex chars). They are stable across runs for the
-// same finding on the same page, but not globally unique -- two findings on different pages can
-// share an ID. Callers must not use IDs as global keys; use (page_url, id) pairs instead.
-// semantic_path is derived from HTML structure and may change if the page markup changes,
-// causing the ID to change even when the underlying issue is the same.
-function computeFindingId(input: FindingIdInput): string {
-  const raw = `${input.pageUrl}\0${input.ruleId}\0${input.semanticPath}\0${input.textFingerprint}`;
+function hashId(raw: string): string {
   return createHash("sha256").update(raw).digest("hex").slice(0, 16);
+}
+
+// A page's path and query. The origin is left out, so a --build run on a new port, or the same
+// site on another host, keeps its finding IDs.
+function pageKey(pageUrl: string): string {
+  if (!URL.canParse(pageUrl)) return pageUrl;
+  const { pathname, search } = new URL(pageUrl);
+  return `${pathname}${search}`;
+}
+
+// 64-bit hashes (16 hex chars), stable across runs for the same finding on the same path.
+// semantic_path comes from the element's markup, so a markup change can change the ID.
+// disambiguateFindingIds makes them unique within a report.
+function computeFindingId(input: FindingIdInput): string {
+  return hashId(
+    `${pageKey(input.pageUrl)}\0${input.ruleId}\0${input.semanticPath}\0${input.textFingerprint}`,
+  );
+}
+
+// Identical findings, on one page or on the same path of two origins, share an ID. Each repeat
+// in report order gets that ID hashed with its occurrence index, so the first keeps its ID.
+function disambiguateFindingIds(pages: PageResult[]): PageResult[] {
+  const seen = new Map<string, number>();
+  return pages.map((page) => ({
+    ...page,
+    findings: page.findings.map((finding) => {
+      const occurrence = seen.get(finding.id) ?? 0;
+      seen.set(finding.id, occurrence + 1);
+      return occurrence === 0
+        ? finding
+        : { ...finding, id: hashId(`${finding.id}\0${String(occurrence)}`) };
+    }),
+  }));
 }
 
 function buildSemanticPath(html: string): string {
@@ -36,7 +65,13 @@ function buildSemanticPath(html: string): string {
 }
 
 function buildTextFingerprint(input: { ruleId: string; detail: string }): string {
-  return `${input.ruleId}: ${input.detail}`.slice(0, 64);
+  return `${input.ruleId}: ${input.detail}`;
 }
 
-export { computeFindingId, buildSemanticPath, buildTextFingerprint };
+export {
+  computeFindingId,
+  buildSemanticPath,
+  buildTextFingerprint,
+  disambiguateFindingIds,
+  pageKey,
+};

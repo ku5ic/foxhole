@@ -1,4 +1,5 @@
 import type { AuditReport, Finding, PerformanceMetrics, RunDiff, RunMeta } from "../types/index.js";
+import { pageKey } from "../runner/finding-id.js";
 import { ALL_CATEGORIES } from "./score.js";
 
 type RunMetaSnapshot = Pick<
@@ -6,15 +7,16 @@ type RunMetaSnapshot = Pick<
   "foxhole_version" | "audited_at" | "perf_profile" | "dependencies"
 >;
 
-// "<page url> <category>" for each check that did not run cleanly. Its findings neither regress
-// nor resolve, since a crashed check says nothing about whether an issue was fixed.
+// "<page path> <category>" for each check that did not run cleanly. Its findings neither regress
+// nor resolve, since a crashed check says nothing about whether an issue was fixed. Paths, not
+// URLs, so two --build runs on different ports match.
 function erroredChecks(report: AuditReport): Set<string> {
   const errored = new Set<string>();
   for (const page of report.pages) {
     for (const category of ALL_CATEGORIES) {
       const summary = page.categories.find((c) => c.category === category);
       if (page.status === "errored" || summary?.status === "errored") {
-        errored.add(`${page.url} ${category}`);
+        errored.add(`${pageKey(page.url)} ${category}`);
       }
     }
   }
@@ -25,7 +27,7 @@ function collectFindings(report: AuditReport, skip: Set<string>): Map<string, Fi
   const map = new Map<string, Finding>();
   const findings = report.pages.flatMap((page) => page.findings);
   for (const finding of findings) {
-    if (!skip.has(`${finding.url} ${finding.category}`)) map.set(finding.id, finding);
+    if (!skip.has(`${pageKey(finding.url)} ${finding.category}`)) map.set(finding.id, finding);
   }
   return map;
 }
@@ -80,7 +82,7 @@ function settingNotes(before: AuditReport, after: AuditReport): string[] {
       "Audited pages",
       (report): string =>
         sortedText(
-          report.pages.map((page) => page.url),
+          report.pages.map((page) => pageKey(page.url)),
           " ",
         ),
     ],
@@ -90,23 +92,35 @@ function settingNotes(before: AuditReport, after: AuditReport): string[] {
     .map(([label, read]) => `${label} changed from "${read(before)}" to "${read(after)}".`);
 }
 
+// Versions whose major change makes two runs incomparable. foxhole's own changes how finding
+// IDs are computed (2.0 dropped the origin); an engine's changes what it reports.
+const VERSIONED: [string, (report: AuditReport) => string][] = [
+  ["foxhole", (report): string => report.meta.foxhole_version],
+  ["axe_core", (report): string => report.meta.dependencies.axe_core],
+  ["lighthouse", (report): string => report.meta.dependencies.lighthouse],
+  ["playwright", (report): string => report.meta.dependencies.playwright],
+];
+
+function versionNotes(before: AuditReport, after: AuditReport): string[] {
+  return VERSIONED.map(
+    ([name, read]) =>
+      [name, parseMajorVersion(read(before)), parseMajorVersion(read(after))] as const,
+  )
+    .filter(
+      ([, beforeMajor, afterMajor]) =>
+        beforeMajor !== afterMajor && !Number.isNaN(beforeMajor) && !Number.isNaN(afterMajor),
+    )
+    .map(
+      ([name, beforeMajor, afterMajor]) =>
+        `${name} major version changed from ${String(beforeMajor)} to ${String(afterMajor)}.`,
+    );
+}
+
 function computeComparability(
   before: AuditReport,
   after: AuditReport,
 ): { comparable: boolean; notes: string[] } {
-  const notes = settingNotes(before, after);
-
-  const deps = ["axe_core", "lighthouse", "playwright"] as const;
-  for (const dep of deps) {
-    const beforeMajor = parseMajorVersion(before.meta.dependencies[dep]);
-    const afterMajor = parseMajorVersion(after.meta.dependencies[dep]);
-    if (beforeMajor !== afterMajor && !Number.isNaN(beforeMajor) && !Number.isNaN(afterMajor)) {
-      notes.push(
-        `${dep} major version changed from ${String(beforeMajor)} to ${String(afterMajor)}.`,
-      );
-    }
-  }
-
+  const notes = [...settingNotes(before, after), ...versionNotes(before, after)];
   return { comparable: notes.length === 0, notes };
 }
 

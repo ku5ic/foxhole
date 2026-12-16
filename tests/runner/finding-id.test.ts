@@ -4,7 +4,11 @@ import {
   computeFindingId,
   buildSemanticPath,
   buildTextFingerprint,
+  disambiguateFindingIds,
 } from "../../src/runner/finding-id.js";
+import { makeFinding } from "../../src/runner/make-finding.js";
+import type { Finding, PageResult } from "../../src/types/index.js";
+import { emptyMetrics } from "../helpers/reports.js";
 
 const BASE_INPUT = {
   pageUrl: "https://example.com/page",
@@ -41,6 +45,21 @@ describe("computeFindingId", () => {
   it("different page URLs produce different IDs", () => {
     const a = computeFindingId({ ...BASE_INPUT, pageUrl: "https://example.com/page" });
     const b = computeFindingId({ ...BASE_INPUT, pageUrl: "https://example.com/other" });
+    expect(a).not.toBe(b);
+  });
+
+  it.each([
+    ["port", "http://127.0.0.1:51234/page", "http://127.0.0.1:60123/page"],
+    ["origin", "https://staging.example.com/page", "https://example.com/page"],
+  ])("ignores the %s, so the same page keeps its IDs", (_case, first, second) => {
+    const a = computeFindingId({ ...BASE_INPUT, pageUrl: first });
+    const b = computeFindingId({ ...BASE_INPUT, pageUrl: second });
+    expect(a).toBe(b);
+  });
+
+  it("different queries produce different IDs", () => {
+    const a = computeFindingId({ ...BASE_INPUT, pageUrl: "https://example.com/page?tab=1" });
+    const b = computeFindingId({ ...BASE_INPUT, pageUrl: "https://example.com/page?tab=2" });
     expect(a).not.toBe(b);
   });
 
@@ -110,21 +129,76 @@ describe("buildTextFingerprint", () => {
     expect(result).toBe("a11y/label: input has no label");
   });
 
-  it("truncates to 64 characters", () => {
-    const long = "x".repeat(100);
-    const result = buildTextFingerprint({ ruleId: "a11y/label", detail: long });
-    expect(result).toHaveLength(64);
-  });
-
-  it("does not truncate strings under 64 characters", () => {
-    const result = buildTextFingerprint({ ruleId: "a11y/label", detail: "short" });
-    expect(result.length).toBeLessThan(64);
-    expect(result).toBe("a11y/label: short");
+  it("keeps details that differ only past the 64th character apart", () => {
+    const shared = "main > section.pricing > div.card-grid > div.card:nth-child";
+    const a = buildTextFingerprint({ ruleId: "a11y/label", detail: `${shared}(1) > input` });
+    const b = buildTextFingerprint({ ruleId: "a11y/label", detail: `${shared}(2) > input` });
+    expect(a).not.toBe(b);
   });
 
   it("preserves internal whitespace without normalization", () => {
     const a = buildTextFingerprint({ ruleId: "a11y/label", detail: "two  spaces" });
     const b = buildTextFingerprint({ ruleId: "a11y/label", detail: "two spaces" });
     expect(a).not.toBe(b);
+  });
+});
+
+function altlessImage(pageUrl: string): Finding {
+  return makeFinding({
+    category: "semantic",
+    ruleId: "semantic/img-no-alt",
+    pageUrl,
+    title: "Image has no alt attribute",
+    description: "Image has no alt attribute",
+    recommendation: "Add an alt attribute.",
+    severity: "major",
+    effort: "low",
+    semanticPath: "img",
+    textFingerprint: buildTextFingerprint({ ruleId: "img-no-alt", detail: "Image has no alt" }),
+  });
+}
+
+function page(url: string, findings: Finding[]): PageResult {
+  return {
+    url,
+    status: "ok",
+    error: null,
+    score: 100,
+    audited_at: "2026-12-16T00:00:00.000Z",
+    duration_ms: 0,
+    findings,
+    metrics: emptyMetrics(),
+    categories: [],
+  };
+}
+
+function ids(pages: PageResult[]): string[] {
+  return pages.flatMap((p) => p.findings.map((finding) => finding.id));
+}
+
+describe("disambiguateFindingIds", () => {
+  it("gives two alt-less images on one page distinct IDs", () => {
+    const url = "https://example.com/";
+    const [result] = disambiguateFindingIds([page(url, [altlessImage(url), altlessImage(url)])]);
+
+    expect(new Set(result?.findings.map((finding) => finding.id)).size).toBe(2);
+  });
+
+  it("gives the same path on two origins distinct IDs", () => {
+    const pages = disambiguateFindingIds([
+      page("https://a.example/", [altlessImage("https://a.example/")]),
+      page("https://b.example/", [altlessImage("https://b.example/")]),
+    ]);
+
+    expect(new Set(ids(pages)).size).toBe(2);
+  });
+
+  it("keeps the first occurrence's ID and is stable across runs", () => {
+    const url = "https://example.com/";
+    const first = altlessImage(url);
+    const run = (): PageResult[] => disambiguateFindingIds([page(url, [first, altlessImage(url)])]);
+
+    expect(ids(run())[0]).toBe(first.id);
+    expect(ids(run())).toEqual(ids(run()));
   });
 });

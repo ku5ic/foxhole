@@ -31,6 +31,10 @@ async function auditBuildPage(page: string, checks: string): Promise<AuditReport
   return auditReportSchema.parse(JSON.parse(stdout));
 }
 
+function findingIds(report: AuditReport): string[] {
+  return report.pages.flatMap((page) => page.findings.map((finding) => finding.id));
+}
+
 describe("foxhole run --build", () => {
   it("audits a static fixture page in a real browser", async () => {
     const report = await auditBuildPage("/index.html", "a11y,semantic");
@@ -46,6 +50,15 @@ describe("foxhole run --build", () => {
     const page = report.pages[0];
     expect(page?.categories.find((c) => c.category === "a11y")?.status).toBe("ok");
     expect(page?.findings.map((f) => f.rule_id)).toContain("a11y/image-alt");
+  });
+
+  it("gives the same findings the same IDs across runs on different ports", async () => {
+    const first = await auditBuildPage("/strict-csp.html", "a11y,semantic");
+    const second = await auditBuildPage("/strict-csp.html", "a11y,semantic");
+
+    expect(first.pages[0]?.url).not.toBe(second.pages[0]?.url);
+    expect(findingIds(first).length).toBeGreaterThan(0);
+    expect(findingIds(second)).toEqual(findingIds(first));
   });
 
   it("matches a label to an input whose id contains a quote", async () => {

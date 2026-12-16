@@ -1,28 +1,8 @@
 import { describe, it, expect } from "vitest";
 
 import { renderMarkdownReport } from "../../src/report/markdown.js";
-import type {
-  AuditReport,
-  CategorySummary,
-  Finding,
-  PageResult,
-  PerformanceMetrics,
-} from "../../src/types/index.js";
-
-function emptyMetrics(): PerformanceMetrics {
-  return {
-    lcp: null,
-    fid: null,
-    cls: null,
-    fcp: null,
-    ttfb: null,
-    tbt: null,
-    performance_score: null,
-    accessibility_score: null,
-    bundle_size: null,
-    framework_bundle_size: null,
-  };
-}
+import type { AuditReport, CategorySummary, Finding, PageResult } from "../../src/types/index.js";
+import { emptyMetrics } from "../helpers/reports.js";
 
 function okCategory(overrides: Partial<CategorySummary> = {}): CategorySummary {
   return {

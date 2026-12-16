@@ -1,12 +1,8 @@
 import { describe, it, expect } from "vitest";
 
 import { diffReports } from "../../src/audit/diff.js";
-import type {
-  AuditReport,
-  Finding,
-  PageResult,
-  PerformanceMetrics,
-} from "../../src/types/index.js";
+import type { AuditReport, Finding, PageResult } from "../../src/types/index.js";
+import { emptyMetrics } from "../helpers/reports.js";
 
 function makeFinding(overrides: Partial<Finding> = {}): Finding {
   return {
@@ -25,21 +21,6 @@ function makeFinding(overrides: Partial<Finding> = {}): Finding {
     source: null,
     url: "https://example.com",
     ...overrides,
-  };
-}
-
-function emptyMetrics(): PerformanceMetrics {
-  return {
-    lcp: null,
-    fid: null,
-    cls: null,
-    fcp: null,
-    ttfb: null,
-    tbt: null,
-    performance_score: null,
-    accessibility_score: null,
-    bundle_size: null,
-    framework_bundle_size: null,
   };
 }
 
@@ -269,6 +250,22 @@ describe("diffReports with errored pages and categories", () => {
 
     expect(diffReports(before, after).regressions).toHaveLength(0);
   });
+
+  it("skips an errored page's findings when the two runs served it on different ports", () => {
+    const before = makeReport({
+      pages: [
+        basePage({
+          url: "http://127.0.0.1:51234/index.html",
+          status: "errored",
+          error: { message: "navigation failed" },
+        }),
+      ],
+    });
+    const url = "http://127.0.0.1:60123/index.html";
+    const after = makeReport({ pages: [basePage({ url, findings: [makeFinding({ url })] })] });
+
+    expect(diffReports(before, after).regressions).toHaveLength(0);
+  });
 });
 
 describe("diffReports comparability", () => {
@@ -284,6 +281,24 @@ describe("diffReports comparability", () => {
 
     expect(diff.comparable).toBe(false);
     expect(diff.comparability_notes.length).toBeGreaterThan(0);
+  });
+
+  it("keeps runs comparable when the same pages were served on different ports", () => {
+    const before = makeReport({ pages: [basePage({ url: "http://127.0.0.1:51234/index.html" })] });
+    const after = makeReport({ pages: [basePage({ url: "http://127.0.0.1:60123/index.html" })] });
+
+    expect(diffReports(before, after).comparability_notes).toEqual([]);
+  });
+
+  it("marks runs from different foxhole major versions not comparable", () => {
+    const before = makeReport();
+    const after = makeReport({ meta: { ...before.meta, foxhole_version: "2.0.0" } });
+    before.meta.foxhole_version = "1.0.8";
+
+    const diff = diffReports(before, after);
+
+    expect(diff.comparable).toBe(false);
+    expect(diff.comparability_notes.join(" ")).toContain("foxhole");
   });
 
   it("marks runs over a different set of pages not comparable", () => {

@@ -52,7 +52,7 @@ const SEMANTIC_CHECKS_SCRIPT = `(() => {
       check: "multiple-h1",
       issues: Array.from(h1s).slice(1).map(el => ({
         selector: el.tagName.toLowerCase(),
-        detail: "Page has " + h1s.length + " h1 elements",
+        detail: "Page has more than one h1 element",
         outerHTML: el.outerHTML.slice(0, 500)
       }))
     });

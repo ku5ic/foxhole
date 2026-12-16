@@ -2,6 +2,7 @@ import type { Browser, Page, Response } from "playwright";
 
 import { RunnerError, formatErrorChain } from "../errors.js";
 import { createBrowser, createPage, waitForPageReady } from "./browser.js";
+import { disambiguateFindingIds } from "./finding-id.js";
 import { BLOCKED_HEADER, startNetworkGuard } from "./network-guard.js";
 import { runAxe } from "./axe.js";
 import { runLighthouse } from "./lighthouse.js";
@@ -308,9 +309,10 @@ async function runAudit(options: RunnerOptions): Promise<PageResult[]> {
     );
   }
 
-  return runWithConcurrency(options.urls, options.concurrency, (url) =>
+  const pages = await runWithConcurrency(options.urls, options.concurrency, (url) =>
     auditSinglePage(url, options),
   );
+  return disambiguateFindingIds(pages);
 }
 
 export { runAudit };
