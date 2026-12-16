@@ -5,9 +5,11 @@ import { ConfigError } from "../../src/errors.js";
 import { handleRun } from "../../src/cli/commands/run.js";
 import { loadConfig } from "../../src/config/load.js";
 import { buildAuditReport } from "../../src/audit/index.js";
-import type { AuditReport } from "../../src/types/index.js";
+import { emptyReport } from "../helpers/reports.js";
+import type { FoxholeConfig } from "../../src/config/schema.js";
 
-vi.mock("../../src/audit/index.js", () => ({
+vi.mock(import("../../src/audit/index.js"), async (importOriginal) => ({
+  ...(await importOriginal()),
   buildAuditReport: vi.fn(),
 }));
 
@@ -30,34 +32,6 @@ vi.mock("node:fs/promises", () => ({
   writeFile: vi.fn().mockResolvedValue(null),
 }));
 
-function makeReport(): AuditReport {
-  return {
-    version: 1,
-    summary: "test",
-    score: 100,
-    pages: [],
-    prioritized_fixes: [],
-    meta: {
-      foxhole_version: "test",
-      node_version: "test",
-      platform: "test-arm64",
-      audited_at: "2026-04-07T00:00:00.000Z",
-      input_mode: "url",
-      checks_run: [],
-      page_count: 0,
-      duration_ms: 0,
-      threshold: null,
-      passed: true,
-      concurrency: 1,
-      perf_runs: 1,
-      exclude_framework: false,
-      perf_profile: "none",
-      source_maps: "auto",
-      dependencies: { axe_core: "0.0.0", lighthouse: "0.0.0", playwright: "0.0.0" },
-    },
-  };
-}
-
 let stderrSpy: MockInstance;
 
 beforeEach(() => {
@@ -73,9 +47,20 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
+// Loads a config holding fields on top of the defaults, and resolves the audit with an empty report.
+function useConfig(fields: Partial<FoxholeConfig>): void {
+  vi.mocked(loadConfig).mockResolvedValue({
+    checks: ["a11y", "perf", "semantic", "bundle"],
+    output: "markdown",
+    exclude_framework: false,
+    ...fields,
+  });
+  vi.mocked(buildAuditReport).mockResolvedValue(emptyReport());
+}
+
 describe("handleRun config auto-discovery", () => {
   it("picks up foxhole.config.json in cwd when --config is not set", async () => {
-    vi.mocked(buildAuditReport).mockResolvedValue(makeReport());
+    vi.mocked(buildAuditReport).mockResolvedValue(emptyReport());
 
     await handleRun({ url: "https://example.com" });
 
@@ -87,13 +72,7 @@ describe("handleRun config auto-discovery", () => {
 
 describe("handleRun config-supplied URLs", () => {
   it("uses urls array from config when --urls is not passed", async () => {
-    vi.mocked(loadConfig).mockResolvedValue({
-      urls: ["https://example.com/", "https://example.com/about"],
-      checks: ["a11y", "perf", "semantic", "bundle"],
-      output: "markdown",
-      exclude_framework: false,
-    });
-    vi.mocked(buildAuditReport).mockResolvedValue(makeReport());
+    useConfig({ urls: ["https://example.com/", "https://example.com/about"] });
 
     await handleRun({ config: "/fake/foxhole.config.json" });
 
@@ -106,13 +85,7 @@ describe("handleRun config-supplied URLs", () => {
   });
 
   it("uses url from config when --url is not passed", async () => {
-    vi.mocked(loadConfig).mockResolvedValue({
-      url: "https://example.com/",
-      checks: ["a11y", "perf", "semantic", "bundle"],
-      output: "markdown",
-      exclude_framework: false,
-    });
-    vi.mocked(buildAuditReport).mockResolvedValue(makeReport());
+    useConfig({ url: "https://example.com/" });
 
     await handleRun({ config: "/fake/foxhole.config.json" });
 
@@ -125,13 +98,7 @@ describe("handleRun config-supplied URLs", () => {
   });
 
   it("CLI --url overrides url from config", async () => {
-    vi.mocked(loadConfig).mockResolvedValue({
-      url: "https://config.example.com/",
-      checks: ["a11y", "perf", "semantic", "bundle"],
-      output: "markdown",
-      exclude_framework: false,
-    });
-    vi.mocked(buildAuditReport).mockResolvedValue(makeReport());
+    useConfig({ url: "https://config.example.com/" });
 
     await handleRun({ url: "https://cli.example.com/", config: "/fake/foxhole.config.json" });
 
@@ -155,13 +122,7 @@ describe("handleRun config-supplied URLs", () => {
   });
 
   it("writes Using config to stderr when a config file is loaded", async () => {
-    vi.mocked(loadConfig).mockResolvedValue({
-      url: "https://example.com/",
-      checks: ["a11y", "perf", "semantic", "bundle"],
-      output: "markdown",
-      exclude_framework: false,
-    });
-    vi.mocked(buildAuditReport).mockResolvedValue(makeReport());
+    useConfig({ url: "https://example.com/" });
 
     await handleRun({ config: "/fake/foxhole.config.json" });
 
@@ -177,13 +138,7 @@ describe("handleRun config-supplied URLs", () => {
   });
 
   it("suppresses Using config line under --quiet", async () => {
-    vi.mocked(loadConfig).mockResolvedValue({
-      url: "https://example.com/",
-      checks: ["a11y", "perf", "semantic", "bundle"],
-      output: "markdown",
-      exclude_framework: false,
-    });
-    vi.mocked(buildAuditReport).mockResolvedValue(makeReport());
+    useConfig({ url: "https://example.com/" });
 
     await handleRun({ config: "/fake/foxhole.config.json", quiet: true });
 

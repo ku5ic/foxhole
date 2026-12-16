@@ -5,5 +5,5 @@
   "minLines": 5,
   "minTokens": 50,
   "reporters": ["console"],
-  "threshold": 2.9
+  "threshold": 2.2
 }

@@ -3,9 +3,10 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { ConfigError } from "../../src/errors.js";
 import { handleRun } from "../../src/cli/commands/run.js";
 import { buildAuditReport } from "../../src/audit/index.js";
-import type { AuditReport } from "../../src/types/index.js";
+import { emptyReport } from "../helpers/reports.js";
 
-vi.mock("../../src/audit/index.js", () => ({
+vi.mock(import("../../src/audit/index.js"), async (importOriginal) => ({
+  ...(await importOriginal()),
   buildAuditReport: vi.fn(),
 }));
 
@@ -16,34 +17,6 @@ vi.mock("node:fs/promises", () => ({
     writeFile: vi.fn().mockResolvedValue(null),
   },
 }));
-
-function makeReport(passed = true): AuditReport {
-  return {
-    version: 1,
-    summary: "test",
-    score: 100,
-    pages: [],
-    prioritized_fixes: [],
-    meta: {
-      foxhole_version: "test",
-      node_version: "test",
-      platform: "test-arm64",
-      audited_at: "2026-04-07T00:00:00.000Z",
-      input_mode: "url",
-      checks_run: [],
-      page_count: 0,
-      duration_ms: 0,
-      threshold: null,
-      passed,
-      concurrency: 1,
-      perf_runs: 1,
-      exclude_framework: false,
-      perf_profile: "none",
-      source_maps: "auto",
-      dependencies: { axe_core: "0.0.0", lighthouse: "0.0.0", playwright: "0.0.0" },
-    },
-  };
-}
 
 beforeEach(() => {
   vi.spyOn(process.stdout, "write").mockImplementation(() => true);
@@ -84,7 +57,7 @@ describe("handleRun input validation", () => {
 
 describe("handleRun --build", () => {
   it("passes the build directory and the raw --urls to the audit layer", async () => {
-    vi.mocked(buildAuditReport).mockResolvedValue(makeReport());
+    vi.mocked(buildAuditReport).mockResolvedValue(emptyReport());
 
     await handleRun({
       build: "./tests/fixtures/static",
@@ -100,7 +73,7 @@ describe("handleRun --build", () => {
   });
 
   it("passes no build directory when --build is not set", async () => {
-    vi.mocked(buildAuditReport).mockResolvedValue(makeReport());
+    vi.mocked(buildAuditReport).mockResolvedValue(emptyReport());
 
     await handleRun({ urls: "https://example.com" });
 
@@ -110,7 +83,7 @@ describe("handleRun --build", () => {
 
 describe("handleRun inputMode", () => {
   it("passes inputMode: 'build' to buildAuditReport when --build is set", async () => {
-    vi.mocked(buildAuditReport).mockResolvedValue(makeReport());
+    vi.mocked(buildAuditReport).mockResolvedValue(emptyReport());
 
     await handleRun({ build: "./dist", urls: "/index.html" });
 
@@ -118,7 +91,7 @@ describe("handleRun inputMode", () => {
   });
 
   it("passes inputMode: 'url' to buildAuditReport when --url is set", async () => {
-    vi.mocked(buildAuditReport).mockResolvedValue(makeReport());
+    vi.mocked(buildAuditReport).mockResolvedValue(emptyReport());
 
     await handleRun({ url: "https://example.com" });
 
@@ -126,7 +99,7 @@ describe("handleRun inputMode", () => {
   });
 
   it("passes inputMode: 'urls' to buildAuditReport when --urls is set without --build", async () => {
-    vi.mocked(buildAuditReport).mockResolvedValue(makeReport());
+    vi.mocked(buildAuditReport).mockResolvedValue(emptyReport());
 
     await handleRun({ urls: "https://example.com,https://example.com/about" });
 
@@ -136,7 +109,7 @@ describe("handleRun inputMode", () => {
 
 describe("handleRun --throttling", () => {
   it("passes desktop throttling preset to buildAuditReport", async () => {
-    vi.mocked(buildAuditReport).mockResolvedValue(makeReport());
+    vi.mocked(buildAuditReport).mockResolvedValue(emptyReport());
 
     await handleRun({ url: "https://example.com", throttling: "desktop" });
 
@@ -146,7 +119,7 @@ describe("handleRun --throttling", () => {
   });
 
   it("passes mobile throttling preset to buildAuditReport", async () => {
-    vi.mocked(buildAuditReport).mockResolvedValue(makeReport());
+    vi.mocked(buildAuditReport).mockResolvedValue(emptyReport());
 
     await handleRun({ url: "https://example.com", throttling: "mobile" });
 
@@ -156,7 +129,7 @@ describe("handleRun --throttling", () => {
   });
 
   it("defaults to none when --throttling is not given", async () => {
-    vi.mocked(buildAuditReport).mockResolvedValue(makeReport());
+    vi.mocked(buildAuditReport).mockResolvedValue(emptyReport());
 
     await handleRun({ url: "https://example.com" });
 
@@ -190,7 +163,7 @@ describe("handleRun resolver validation", () => {
   });
 
   it("passes checks from --checks flag to buildAuditReport", async () => {
-    vi.mocked(buildAuditReport).mockResolvedValue(makeReport());
+    vi.mocked(buildAuditReport).mockResolvedValue(emptyReport());
 
     await handleRun({ url: "https://example.com", checks: "a11y,perf" });
 
@@ -202,14 +175,57 @@ describe("handleRun resolver validation", () => {
 
 describe("handleRun exit code", () => {
   it("resolves to 0 when the audit passes", async () => {
-    vi.mocked(buildAuditReport).mockResolvedValue(makeReport(true));
+    vi.mocked(buildAuditReport).mockResolvedValue(emptyReport(true));
 
     await expect(handleRun({ url: "https://example.com" })).resolves.toBe(0);
   });
 
   it("resolves to 1 when the audit is below threshold", async () => {
-    vi.mocked(buildAuditReport).mockResolvedValue(makeReport(false));
+    vi.mocked(buildAuditReport).mockResolvedValue(emptyReport(false));
 
     await expect(handleRun({ url: "https://example.com" })).resolves.toBe(1);
+  });
+});
+
+describe("handleRun partial runs", () => {
+  it("writes the report, then fails with a RunnerError when one page errored", async () => {
+    const okPage = {
+      url: "https://example.com/a",
+      status: "ok" as const,
+      error: null,
+      score: 100,
+      categories: [],
+      findings: [],
+      metrics: {
+        lcp: null,
+        fid: null,
+        cls: null,
+        fcp: null,
+        ttfb: null,
+        tbt: null,
+        performance_score: null,
+        accessibility_score: null,
+        bundle_size: null,
+        framework_bundle_size: null,
+      },
+      audited_at: "2026-04-07T00:00:00.000Z",
+      duration_ms: 0,
+    };
+    const erroredPage = {
+      ...okPage,
+      url: "https://example.com/b",
+      status: "errored" as const,
+      error: { message: "navigation failed" },
+    };
+    vi.mocked(buildAuditReport).mockResolvedValue({
+      ...emptyReport(false),
+      pages: [okPage, erroredPage],
+    });
+    const write = vi.spyOn(process.stdout, "write").mockImplementation(() => true);
+
+    await expect(
+      handleRun({ urls: "https://example.com/a,https://example.com/b" }),
+    ).rejects.toThrow("1 of 2 pages");
+    expect(write).toHaveBeenCalled();
   });
 });
