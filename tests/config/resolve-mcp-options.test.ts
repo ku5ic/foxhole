@@ -25,7 +25,7 @@ function makeDiscovered(overrides: Partial<FoxholeConfig> = {}): DiscoveredConfi
 
 beforeEach(() => {
   vi.clearAllMocks();
-  vi.mocked(discoverConfig).mockResolvedValue(undefined as never);
+  vi.mocked(discoverConfig).mockResolvedValue();
 });
 
 describe("resolveMcpAuditOptions -- URL resolution", () => {

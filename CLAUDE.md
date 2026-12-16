@@ -4,7 +4,7 @@ Frontend audit CLI and MCP server. Audits URLs, local builds, and SPA route list
 
 ## Stack
 
-- Runtime: Node.js 20+
+- Runtime: Node.js 24+
 - Language: TypeScript (strict)
 - Browser automation: Playwright
 - Accessibility: axe-core

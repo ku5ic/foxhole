@@ -60,7 +60,7 @@ On Linux, also install system dependencies:
 npx playwright install-deps chromium
 ```
 
-Requires Node.js 20 or later.
+Requires Node.js 24 or later.
 
 ---
 
@@ -335,7 +335,7 @@ foxhole run --build ./dist --urls /login,/dashboard,/settings
 
 ## Requirements
 
-- Node.js 20 or later
+- Node.js 24 or later
 - Chromium: `npx playwright install chromium` after installing foxhole (Linux also needs `npx playwright install-deps chromium`)
 
 ---
