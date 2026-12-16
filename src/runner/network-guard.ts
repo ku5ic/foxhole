@@ -1,6 +1,7 @@
 import dns from "node:dns/promises";
 import http from "node:http";
 import net from "node:net";
+import { pipeline } from "node:stream";
 
 import { RunnerError } from "../errors.js";
 
@@ -48,15 +49,31 @@ function isBlockedAddress(address: string): boolean {
   return BLOCKED.check(address, net.isIPv6(address) ? "ipv6" : "ipv4");
 }
 
+const LOOPBACK_NAMES = new Set(["localhost", "127.0.0.1", "::1"]);
+
+function isLoopbackAddress(address: string): boolean {
+  return address === "::1" || address.startsWith("127.") || address.startsWith("::ffff:127.");
+}
+
+// Loopback is reachable only when it was asked for by name or literal address. A public name
+// that resolves to loopback is DNS rebinding toward local services, so it is refused.
+function isAllowedDestination(hostname: string, address: string): boolean {
+  const name = hostname.toLowerCase().replace(/\.$/, "");
+  const askedForLoopback =
+    LOOPBACK_NAMES.has(name) || (net.isIPv4(name) && name.startsWith("127."));
+  return !isBlockedAddress(address) && (!isLoopbackAddress(address) || askedForLoopback);
+}
+
 // Resolves once and returns the address to connect to, so the address checked is the one used.
-// "blocked" for a private address, null when the host can't be parsed or resolved.
+// "blocked" for a refused destination, null when the host can't be parsed or resolved.
 async function resolveAllowed(
   raw: string,
 ): Promise<"blocked" | null | { target: URL; address: string }> {
   try {
     const target = new URL(raw, "http://invalid");
-    const { address } = await dns.lookup(target.hostname.replaceAll(/^\[|\]$/g, ""));
-    return isBlockedAddress(address) ? "blocked" : { target, address };
+    const hostname = target.hostname.replaceAll(/^\[|\]$/g, "");
+    const { address } = await dns.lookup(hostname);
+    return isAllowedDestination(hostname, address) ? { target, address } : "blocked";
   } catch {
     return null;
   }
@@ -86,11 +103,20 @@ async function forwardRequest(
     },
     (upstreamResponse) => {
       response.writeHead(upstreamResponse.statusCode ?? 502, upstreamResponse.headers);
-      upstreamResponse.pipe(response);
+      pipeline(upstreamResponse, response, () => {
+        response.destroy();
+      });
     },
   );
-  upstream.on("error", () => response.writeHead(502).end());
-  request.pipe(upstream);
+  const fail = (): void => {
+    if (response.headersSent) response.destroy();
+    else response.writeHead(502).end();
+  };
+  // The upstream can fail after the request body is through, when no pipeline is watching it.
+  upstream.on("error", fail);
+  pipeline(request, upstream, (error) => {
+    if (error) fail();
+  });
 }
 
 async function openTunnel(
@@ -111,11 +137,10 @@ async function openTunnel(
   const upstream = net.connect(Number(target.port || 443), address, () => {
     client.write("HTTP/1.1 200 Connection Established\r\n\r\n");
     upstream.write(head);
-    upstream.pipe(client);
-    client.pipe(upstream);
+    pipeline(upstream, client, () => upstream.destroy());
+    pipeline(client, upstream, () => client.destroy());
   });
   upstream.on("error", () => client.destroy());
-  client.on("error", () => upstream.destroy());
 }
 
 // A forward proxy Chromium is launched with, refusing private destinations for every tab,
@@ -156,4 +181,4 @@ export { startNetworkGuard, BLOCKED_HEADER };
 /**
 @internal
 */
-export { isBlockedAddress };
+export { isBlockedAddress, isAllowedDestination };

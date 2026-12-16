@@ -64,7 +64,14 @@ async function createBrowser(options: { sandbox: boolean; proxyServer?: string }
       host: "127.0.0.1",
       chromiumSandbox: options.sandbox,
       ...(options.proxyServer !== undefined && { proxy: { server: options.proxyServer } }),
-      args: ["--disable-dev-shm-usage", `--remote-debugging-port=${String(cdpPort)}`],
+      args: [
+        "--disable-dev-shm-usage",
+        `--remote-debugging-port=${String(cdpPort)}`,
+        // WebRTC can send UDP around a proxy; with a guard proxy, nothing may bypass it.
+        ...(options.proxyServer === undefined
+          ? []
+          : ["--force-webrtc-ip-handling-policy=disable_non_proxied_udp"]),
+      ],
     });
     const browser = await chromium.connect(server.wsEndpoint());
     return { browser, server, cdpPort };
