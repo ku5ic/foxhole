@@ -81,8 +81,9 @@ export interface Fix {
   finding_ids: string[]; // ids of findings this fix resolves
   rule_id: string; // the catalog rule id all member findings share
   title: string; // from catalog
-  description: string; // from catalog
-  effort: Effort; // from catalog
+  description: string; // count and severity of the member findings
+  recommendation: string; // from catalog: what to do
+  effort: Effort; // highest effort across member findings
   severity: Severity; // worst severity across member findings
   category: CheckCategory;
   pages_affected: string[]; // unique URLs from member findings
@@ -93,6 +94,9 @@ Two changes from the v1 spec draft:
 
 1. `rule_id` is added for the same reason as on `Finding`.
 2. `pages_affected` is the denormalized view promised by the architecture spec. It is the union of `url` values from all `finding_ids`. Required for the top-fixes table in the markdown report.
+3. `recommendation` (2.0) carries the catalog's recommendation, so the fix list says what to do without a lookup per finding.
+
+Fixes are ranked by severity (critical first), then effort (low first, so cheap fixes surface within a severity), then the number of findings resolved, then `rule_id`.
 
 A `Fix` represents a single rule that fires on one or more pages. Two findings of the same rule on different pages collapse into one fix. Two findings of different rules with similar root causes (e.g. low contrast on two different selectors) are separate fixes.
 
@@ -532,6 +536,7 @@ The full catalog content is out of scope for this spec; it lives in its own docu
       "rule_id": "a11y/label-missing",
       "title": "Form input missing associated label",
       "description": "The card number input has no associated label.",
+      "recommendation": "Add a label element with for matching the input id, or wrap the input in a label.",
       "effort": "low",
       "severity": "major",
       "category": "a11y",

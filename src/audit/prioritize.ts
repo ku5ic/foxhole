@@ -8,10 +8,10 @@ const SEVERITY_RANK: Record<Severity, number> = {
   minor: 3,
 };
 
-const EFFORT_RANK: Record<Effort, number> = {
-  high: 1,
+const EFFORT_COST: Record<Effort, number> = {
+  low: 1,
   medium: 2,
-  low: 3,
+  high: 3,
 };
 
 // The most severe finding's severity, and the highest effort, so a fix reflects the worst case
@@ -20,7 +20,7 @@ function worstCase(findings: [Finding, ...Finding[]]): { severity: Severity; eff
   let { severity, effort } = findings[0];
   for (const finding of findings) {
     if (SEVERITY_RANK[finding.severity] < SEVERITY_RANK[severity]) severity = finding.severity;
-    if (EFFORT_RANK[finding.effort] < EFFORT_RANK[effort]) effort = finding.effort;
+    if (EFFORT_COST[finding.effort] > EFFORT_COST[effort]) effort = finding.effort;
   }
   return { severity, effort };
 }
@@ -36,6 +36,7 @@ function buildFix(findings: [Finding, ...Finding[]]): Fix {
     rule_id: first.rule_id,
     title: catalog[first.rule_id]?.title_template ?? first.title,
     description: `${String(count)} ${severity} ${categoryLabel} ${count === 1 ? "finding" : "findings"} that should be addressed.`,
+    recommendation: catalog[first.rule_id]?.recommendation ?? first.recommendation,
     effort,
     severity,
     category: first.category,
@@ -43,8 +44,10 @@ function buildFix(findings: [Finding, ...Finding[]]): Fix {
   };
 }
 
+// Most severe first, then the cheapest to fix, then the one resolving the most findings.
 function compareFixes(a: Fix, b: Fix): number {
   if (a.rank !== b.rank) return a.rank - b.rank;
+  if (a.effort !== b.effort) return EFFORT_COST[a.effort] - EFFORT_COST[b.effort];
   if (b.finding_ids.length !== a.finding_ids.length) {
     return b.finding_ids.length - a.finding_ids.length;
   }

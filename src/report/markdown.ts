@@ -28,7 +28,7 @@ function sanitizeMarkdownText(text: string): string {
 }
 
 function formatMs(ms: number): string {
-  return `${ms.toLocaleString("en-US")}ms`;
+  return `${Math.round(ms).toLocaleString("en-US")}ms`;
 }
 
 function formatKb(bytes: number): string {
@@ -153,6 +153,8 @@ function renderFixes(fixes: Fix[]): string {
       "",
       fix.description,
       "",
+      `**Fix:** ${sanitizeMarkdownText(fix.recommendation)}`,
+      "",
       `Resolves: ${fix.finding_ids.join(", ")}`,
       "",
       "---",
@@ -168,6 +170,7 @@ function renderFinding(finding: Finding): string[] {
   const severityLabel = `${finding.severity.charAt(0).toUpperCase()}${finding.severity.slice(1)}`;
   const lines = [`#### [${severityLabel}] ${sanitizeMarkdownText(finding.title)}${kindTag}`, ""];
   if (finding.description) lines.push(sanitizeMarkdownText(finding.description), "");
+  lines.push(`**Page:** ${sanitizeMarkdownText(finding.url)}`);
   if (finding.selector) lines.push(`**Selector:** \`${finding.selector}\``);
   if (finding.wcag) lines.push(`**WCAG:** ${finding.wcag}`);
   if (finding.source) {
@@ -193,11 +196,12 @@ function renderFindings(findings: Finding[]): string {
   return lines.join("\n");
 }
 
-function renderMetrics(metrics: PerformanceMetrics): string {
-  const lines = ["## Performance metrics", "", "| Metric | Value |", "| --- | --- |"];
+function metricsTable(metrics: PerformanceMetrics): string[] {
+  const lines = ["| Metric | Value |", "| --- | --- |"];
 
   if (metrics.lcp !== null) lines.push(`| LCP | ${formatMs(metrics.lcp)} |`);
-  if (metrics.fid !== null) lines.push(`| FID | ${formatMs(metrics.fid)} |`);
+  // Lighthouse lab runs have no real input, so this is max-potential-fid, not field FID.
+  if (metrics.fid !== null) lines.push(`| Max Potential FID | ${formatMs(metrics.fid)} |`);
   if (metrics.fcp !== null) lines.push(`| FCP | ${formatMs(metrics.fcp)} |`);
   if (metrics.tbt !== null) lines.push(`| TBT | ${formatMs(metrics.tbt)} |`);
   if (metrics.cls !== null) lines.push(`| CLS | ${String(metrics.cls)} |`);
@@ -217,7 +221,19 @@ function renderMetrics(metrics: PerformanceMetrics): string {
     }
   }
 
-  lines.push("");
+  return lines;
+}
+
+// One table for a single page; with several, one table under each page's URL.
+function renderMetrics(pages: PageResult[]): string {
+  const [onlyPage] = pages;
+  if (onlyPage !== undefined && pages.length === 1) {
+    return ["## Performance metrics", "", ...metricsTable(onlyPage.metrics), ""].join("\n");
+  }
+  const lines = ["## Performance metrics", ""];
+  for (const page of pages) {
+    lines.push(`### ${sanitizeMarkdownText(page.url)}`, "", ...metricsTable(page.metrics), "");
+  }
   return lines.join("\n");
 }
 
@@ -242,7 +258,6 @@ function renderMeta(report: AuditReport): string {
 function renderMarkdownReport(report: AuditReport): string {
   const allFindings = report.pages.flatMap((p) => p.findings);
   const hasPerf = report.meta.checks_run.includes("perf");
-  const firstPage = report.pages[0];
   const isMultiPage = report.pages.length > 1;
 
   const categoriesSection = isMultiPage
@@ -258,8 +273,8 @@ function renderMarkdownReport(report: AuditReport): string {
     renderFindings(allFindings),
   ];
 
-  if (hasPerf && firstPage) {
-    sections.push(renderMetrics(firstPage.metrics));
+  if (hasPerf && report.pages.length > 0) {
+    sections.push(renderMetrics(report.pages));
   }
 
   sections.push(renderMeta(report));

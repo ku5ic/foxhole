@@ -37,6 +37,7 @@ const fixSchema = z.object({
   rule_id: z.string(),
   title: z.string(),
   description: z.string(),
+  recommendation: z.string(),
   effort: effortSchema,
   severity: severitySchema,
   category: checkCategorySchema,

@@ -24,7 +24,7 @@ Foxhole audits any URL, local build, or SPA route list for accessibility violati
 
 ### Performance (`perf`)
 
-Runs Lighthouse against the target page. Reports Core Web Vitals (LCP, FID, CLS, FCP, TTFB, TBT) alongside prioritized opportunities such as render-blocking resources, oversized images, and unused CSS.
+Runs Lighthouse against the target page. Reports lab metrics (LCP, CLS, FCP, TTFB, TBT, and Max Potential FID) alongside prioritized opportunities such as render-blocking resources, oversized images, and unused CSS.
 
 ### Accessibility (`a11y`)
 
@@ -156,8 +156,7 @@ Store project settings in `foxhole.config.json`. CLI flags always take precedenc
 
 ```json
 {
-  "url": "https://example.com",
-  "urls": ["/login", "/dashboard", "/settings"],
+  "urls": ["https://example.com/login", "https://example.com/dashboard"],
   "checks": ["perf", "a11y", "semantic"],
   "output": "json",
   "out": "./audit.json",
@@ -169,7 +168,7 @@ Store project settings in `foxhole.config.json`. CLI flags always take precedenc
 }
 ```
 
-All fields are optional. Unknown fields cause a validation error.
+All fields are optional. Unknown fields cause a validation error. Set `url` or `urls`, not both. A `--url` or `--urls` flag, or an MCP tool's `url` or `urls` input, replaces both config fields.
 
 ```bash
 foxhole run --config foxhole.config.json

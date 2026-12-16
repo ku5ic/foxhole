@@ -286,8 +286,7 @@ describe("renderMarkdownReport metrics section", () => {
       },
     };
     const output = renderMarkdownReport(report);
-    expect(output).toContain("| FID |");
-    expect(output).toContain("110ms");
+    expect(output).toContain("| Max Potential FID | 110ms |");
   });
 
   it("omits FID row when null", () => {
@@ -303,7 +302,70 @@ describe("renderMarkdownReport metrics section", () => {
       },
     };
     const output = renderMarkdownReport(report);
-    expect(output).not.toContain("| FID |");
+    expect(output).not.toContain("FID");
+  });
+
+  it("rounds lab timings to whole milliseconds", () => {
+    const report = makeReport([
+      { ...makePage([okCategory()]), metrics: { ...emptyMetrics(), lcp: 20.822 } },
+    ]);
+    report.meta.checks_run = ["perf"];
+
+    expect(renderMarkdownReport(report)).toContain("| LCP | 21ms |");
+  });
+
+  it("shows each page's metrics under its URL", () => {
+    const pages = [
+      {
+        ...makePage([okCategory()]),
+        url: "https://example.com/a",
+        metrics: { ...emptyMetrics(), lcp: 1000 },
+      },
+      {
+        ...makePage([okCategory()]),
+        url: "https://example.com/b",
+        metrics: { ...emptyMetrics(), lcp: 2000 },
+      },
+    ];
+    const report = makeReport(pages);
+    report.meta.checks_run = ["perf"];
+
+    const output = renderMarkdownReport(report);
+    const metrics = output.slice(output.indexOf("## Performance metrics"));
+
+    expect(metrics).toMatch(/### https:\/\/example\.com\/a[\s\S]*\| LCP \| 1,000ms \|/);
+    expect(metrics).toMatch(/### https:\/\/example\.com\/b[\s\S]*\| LCP \| 2,000ms \|/);
+  });
+});
+
+describe("renderMarkdownReport - what to do", () => {
+  it("prints each fix's recommendation", () => {
+    const report = makeReport([makePage([okCategory()])]);
+    report.prioritized_fixes = [
+      {
+        rank: 1,
+        finding_ids: ["abc123"],
+        rule_id: "a11y/image-alt",
+        title: "Images must have alternative text",
+        description: "1 minor accessibility finding that should be addressed.",
+        recommendation: "Add a descriptive alt attribute to each image.",
+        effort: "low",
+        severity: "minor",
+        category: "a11y",
+        pages_affected: ["https://example.com"],
+      },
+    ];
+
+    expect(renderMarkdownReport(report)).toContain(
+      "**Fix:** Add a descriptive alt attribute to each image.",
+    );
+  });
+
+  it("names the page of each finding", () => {
+    const finding = makeFinding({ url: "https://example.com/pricing" });
+    const report = makeReport([makePage([okCategory()], [finding])]);
+
+    expect(renderMarkdownReport(report)).toContain("**Page:** https://example.com/pricing");
   });
 });
 
@@ -505,6 +567,7 @@ describe("renderMarkdownReport escaping", () => {
         rule_id: "a11y/test",
         title: payload,
         description: "1 minor accessibility finding that should be addressed.",
+        recommendation: "Fix it.",
         effort: "low",
         severity: "minor",
         category: "a11y",

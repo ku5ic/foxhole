@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 
 import { filterFixes, prioritizeFindings } from "../../src/audit/prioritize.js";
+import { catalog } from "../../src/catalog/index.js";
 import type { Finding } from "../../src/types/index.js";
 
 function makeFinding(overrides: Partial<Finding> = {}): Finding {
@@ -77,6 +78,20 @@ describe("prioritizeFindings", () => {
     const fixes = prioritizeFindings(findings);
     expect(fixes[0]?.severity).toBe("critical");
     expect(fixes[1]?.severity).toBe("minor");
+  });
+
+  it("ranks a cheaper fix first within a severity, before the finding count", () => {
+    const fixes = prioritizeFindings([
+      makeFinding({ id: "h1", rule_id: "a11y/region", effort: "high" }),
+      makeFinding({ id: "h2", rule_id: "a11y/region", effort: "high" }),
+      makeFinding({ id: "l1", rule_id: "a11y/image-alt", effort: "low" }),
+    ]);
+    expect(fixes.map((fix) => fix.rule_id)).toEqual(["a11y/image-alt", "a11y/region"]);
+  });
+
+  it("says what to do, from the catalog", () => {
+    const [fix] = prioritizeFindings([makeFinding({ rule_id: "a11y/image-alt" })]);
+    expect(fix?.recommendation).toBe(catalog["a11y/image-alt"]?.recommendation);
   });
 
   it("collects pages_affected across all findings in the group", () => {

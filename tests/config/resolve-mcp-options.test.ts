@@ -41,6 +41,13 @@ describe("resolveMcpAuditOptions -- URL resolution", () => {
     expect(result.inputMode).toBe("urls");
   });
 
+  it("refuses a config that sets both url and urls, as the CLI does", async () => {
+    vi.mocked(discoverConfig).mockResolvedValue(
+      makeDiscovered({ url: "https://a.com/", urls: ["https://b.com/"] }),
+    );
+    await expect(resolveMcpAuditOptions({})).rejects.toThrow(ConfigError);
+  });
+
   it("falls back to url from config when input has no url", async () => {
     vi.mocked(discoverConfig).mockResolvedValue(makeDiscovered({ url: "https://config.com/" }));
     const result = await resolveMcpAuditOptions({});

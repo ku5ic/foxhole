@@ -2,79 +2,32 @@ import fs from "node:fs/promises";
 
 import type { Command } from "commander";
 
-import { ConfigError, RunnerError } from "../../errors.js";
+import { RunnerError } from "../../errors.js";
 import { runAction } from "../action.js";
 import { discoverConfig } from "../../config/discover.js";
 import type { DiscoveredConfig } from "../../config/discover.js";
-import type { FoxholeConfig } from "../../config/schema.js";
-import { resolveRunOptions } from "../../config/resolve-options.js";
+import { resolveRunOptions, splitList } from "../../config/resolve-options.js";
+import { resolveTargets } from "../../config/resolve-targets.js";
 import { buildAuditReport, countAuditErrors } from "../../audit/index.js";
 import { renderMarkdownReport } from "../../report/markdown.js";
 import type { RunOptions } from "../options.js";
-import type { AuditReport } from "../../types/index.js";
+import type { AuditReport, InputMode } from "../../types/index.js";
 
-type InputMode = "url" | "urls" | "build";
+const CLI_TARGET_NAMES = { url: "--url", urls: "--urls", build: "--build" };
 
-interface Targets {
-  hasUrl: boolean;
-  hasUrls: boolean;
-  hasBuild: boolean;
-}
-
-function detectTargets(options: RunOptions, config: FoxholeConfig | undefined): Targets {
-  const fromConfig: Partial<FoxholeConfig> = config ?? {};
-  return {
-    hasUrl: options.url !== undefined || fromConfig.url !== undefined,
-    hasUrls: options.urls !== undefined || (fromConfig.urls?.length ?? 0) > 0,
-    hasBuild: options.build !== undefined,
-  };
-}
-
-const TARGET_CONFLICTS: { conflicts: (targets: Targets) => boolean; message: string }[] = [
-  {
-    conflicts: (targets) => targets.hasUrl && targets.hasUrls,
-    message: "--url and --urls are mutually exclusive",
-  },
-  {
-    conflicts: (targets) => targets.hasUrl && targets.hasBuild,
-    message: "--url and --build are mutually exclusive",
-  },
-  {
-    conflicts: (targets) => targets.hasBuild && !targets.hasUrls,
-    message: "--build requires --urls",
-  },
-];
-
-function validateInputMode(
+function resolveCliTargets(
   options: RunOptions,
   discovered: DiscoveredConfig | undefined,
-): InputMode {
-  const targets = detectTargets(options, discovered?.config);
-
-  if (!targets.hasUrl && !targets.hasUrls && !targets.hasBuild) {
-    throw new ConfigError(
-      discovered === undefined
-        ? "one of --url, --urls, or --build is required\nRun 'foxhole run --help' for usage."
-        : `${discovered.path} does not specify url or urls, and no --url, --urls, or --build flag was given`,
-    );
-  }
-
-  for (const { conflicts, message } of TARGET_CONFLICTS) {
-    if (conflicts(targets)) throw new ConfigError(message);
-  }
-
-  if (targets.hasBuild) return "build";
-  return targets.hasUrl ? "url" : "urls";
-}
-
-function resolveUrls(options: RunOptions, config: FoxholeConfig | undefined): string[] {
-  // CLI flags win; config fields are the fallback.
-  const effectiveUrl = options.url ?? config?.url;
-  if (effectiveUrl !== undefined) return [effectiveUrl];
-
-  return options.urls === undefined
-    ? (config?.urls ?? [])
-    : options.urls.split(",").map((s) => s.trim());
+): { urls: string[]; inputMode: InputMode } {
+  return resolveTargets(
+    { url: options.url, urls: options.urls === undefined ? undefined : splitList(options.urls) },
+    discovered?.config,
+    options.build !== undefined,
+    CLI_TARGET_NAMES,
+    discovered === undefined
+      ? "one of --url, --urls, or --build is required\nRun 'foxhole run --help' for usage."
+      : `${discovered.path} does not specify url or urls, and no --url, --urls, or --build flag was given`,
+  );
 }
 
 function registerRunCommand(program: Command): void {
@@ -128,17 +81,15 @@ type AuditSettings = Pick<
 >;
 
 function auditTargets(
-  mode: InputMode,
+  targets: { urls: string[]; inputMode: InputMode },
   options: RunOptions,
-  config: FoxholeConfig | undefined,
   settings: AuditSettings,
 ): Promise<AuditReport> {
   return buildAuditReport({
     ...settings,
-    urls: resolveUrls(options, config),
-    inputMode: mode,
+    ...targets,
     sourceMaps: "auto",
-    build: mode === "build" ? options.build : undefined,
+    build: targets.inputMode === "build" ? options.build : undefined,
   });
 }
 
@@ -174,11 +125,11 @@ async function handleRun(options: RunOptions): Promise<number> {
     process.stderr.write(`Using config: ${discovered.path}\n`);
   }
 
-  const mode = validateInputMode(options, discovered);
+  const targets = resolveCliTargets(options, discovered);
 
   const { outputFormat, out, ...settings } = resolveRunOptions(options, discovered?.config);
 
-  const report = await auditTargets(mode, options, discovered?.config, { ...settings, quiet });
+  const report = await auditTargets(targets, options, { ...settings, quiet });
   await writeReport(report, outputFormat, out);
 
   const errors = countAuditErrors(report.pages);

@@ -2,7 +2,7 @@ import path from "node:path";
 
 import { resolvePathInsideCwd } from "./cwd-path.js";
 import { discoverConfig } from "./discover.js";
-import type { DiscoveredConfig } from "./discover.js";
+import { resolveTargets } from "./resolve-targets.js";
 import { resolveChecks, resolveThreshold, sandboxAllowedByEnv } from "./resolve-options.js";
 import { DEFAULT_CONCURRENCY, DEFAULT_PERF_RUNS, DEFAULT_THROTTLING } from "./defaults.js";
 import { validatePerfRuns } from "./validate.js";
@@ -34,24 +34,6 @@ interface ResolvedMcpAudit {
   blockPrivateNetwork: boolean;
   // A build directory inside the working directory to serve; urls are then paths in it.
   build: string | undefined;
-}
-
-function resolveMcpUrls(
-  input: McpAuditInput,
-  discovered: DiscoveredConfig | undefined,
-): { urls: string[]; inputMode: InputMode } {
-  if (input.url !== undefined) return { urls: [input.url], inputMode: "url" };
-  if (input.urls !== undefined) return { urls: input.urls, inputMode: "urls" };
-  const config = discovered?.config;
-  if (config?.url !== undefined) return { urls: [config.url], inputMode: "url" };
-  if (config?.urls !== undefined && config.urls.length > 0) {
-    return { urls: config.urls, inputMode: "urls" };
-  }
-  throw new ConfigError(
-    discovered === undefined
-      ? "No URL provided. Pass url or urls, or set one in foxhole.config.json."
-      : `${discovered.path} does not specify url or urls, and no url or urls were passed`,
-  );
 }
 
 const MCP_CONFIG_NAME = "foxhole.config.json";
@@ -86,22 +68,25 @@ async function resolveMcpAuditOptions(
   input: McpAuditInput,
   forcedChecks?: CheckCategory[],
 ): Promise<ResolvedMcpAudit> {
-  if (input.url !== undefined && input.urls !== undefined) {
-    throw new ConfigError("url and urls are mutually exclusive");
-  }
-
   const configPath =
     input.config === undefined ? undefined : await resolveMcpConfigPath(input.config);
   const discovered = await discoverConfig(configPath);
   const config = discovered?.config;
   const build =
     input.build === undefined ? undefined : await resolvePathInsideCwd(input.build, "build");
-  const { urls, inputMode } = resolveMcpUrls(input, discovered);
+  const targets = resolveTargets(
+    input,
+    config,
+    build !== undefined,
+    { url: "url", urls: "urls", build: "build" },
+    discovered === undefined
+      ? "No URL provided. Pass url or urls, or set one in foxhole.config.json."
+      : `${discovered.path} does not specify url or urls, and no url or urls were passed`,
+  );
 
   return {
     ...configuredSettings(input, config ?? {}),
-    urls,
-    inputMode: build === undefined ? inputMode : "build",
+    ...targets,
     build,
     checks: forcedChecks ?? input.checks ?? resolveChecks(undefined, config),
     threshold: resolveThreshold(input.threshold, config),

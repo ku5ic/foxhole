@@ -84,6 +84,16 @@ describe("handleRun config-supplied URLs", () => {
     );
   });
 
+  it("lets --url win over the config's urls, as MCP input does", async () => {
+    useConfig({ urls: ["https://config.example/"] });
+
+    await handleRun({ config: "/fake/foxhole.config.json", url: "https://flag.example/" });
+
+    expect(buildAuditReport).toHaveBeenCalledWith(
+      expect.objectContaining({ urls: ["https://flag.example/"], inputMode: "url" }),
+    );
+  });
+
   it("uses url from config when --url is not passed", async () => {
     useConfig({ url: "https://example.com/" });
 

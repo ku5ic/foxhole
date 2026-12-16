@@ -99,4 +99,4 @@ function resolveRunOptions(
   };
 }
 
-export { resolveRunOptions, resolveChecks, resolveThreshold, sandboxAllowedByEnv };
+export { resolveRunOptions, resolveChecks, resolveThreshold, sandboxAllowedByEnv, splitList };
