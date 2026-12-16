@@ -7,6 +7,8 @@ import {
   createPage,
   waitForPageReady,
 } from "../../src/runner/browser.js";
+import { errors } from "playwright";
+
 import { RunnerError } from "../../src/errors.js";
 
 const { mockLaunchServer, mockConnect, mockExecPath, mockAccess } = vi.hoisted(() => ({
@@ -22,6 +24,7 @@ vi.mock("playwright", () => ({
     connect: mockConnect,
     executablePath: mockExecPath,
   },
+  errors: { TimeoutError: class TimeoutError extends Error {} },
 }));
 
 vi.mock("node:fs/promises", () => ({
@@ -138,6 +141,19 @@ describe("createPage", () => {
 });
 
 describe("waitForPageReady", () => {
+  it("warns and keeps the loaded DOM when the network never goes idle", async () => {
+    const stderr = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+    const page = {
+      waitForLoadState: vi.fn().mockRejectedValue(new errors.TimeoutError("timed out")),
+      waitForTimeout: vi.fn(() => Promise.resolve()),
+      url: (): string => "https://example.com/live",
+    } as unknown as Page;
+
+    await expect(waitForPageReady(page)).resolves.toBeUndefined();
+    expect(String(stderr.mock.calls[0]?.[0])).toContain("network did not go idle");
+    stderr.mockRestore();
+  });
+
   it("throws RunnerError with the original cause when waitForLoadState rejects", async () => {
     const cause = new Error("networkidle timeout");
     const page = {

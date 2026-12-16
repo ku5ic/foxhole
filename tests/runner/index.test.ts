@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { runAudit, runWithConcurrency } from "../../src/runner/index.js";
 import { createBrowser, createPage } from "../../src/runner/browser.js";
@@ -40,11 +40,10 @@ vi.mock("../../src/runner/semantic.js", () => ({
 }));
 
 vi.mock("../../src/runner/bundle.js", () => ({
-  watchBundleResources: vi.fn((): (() => CollectedResources) => (): CollectedResources => ({
-    js: [],
-    css: [],
-    http: [],
-  })),
+  watchBundleResources: vi.fn(
+    (): (() => Promise<CollectedResources>) => (): Promise<CollectedResources> =>
+      Promise.resolve({ js: [], css: [], http: [] }),
+  ),
   analyzeBundle: vi.fn().mockResolvedValue({
     findings: [],
     bundle_size: null,
@@ -422,8 +421,9 @@ describe("runAudit - one browser per worker", () => {
     const pages = [makeFakePage(), makeFakePage(), makeFakePage()];
     for (const page of pages) vi.mocked(createPage).mockResolvedValueOnce(page as never);
 
-    await runAudit({ urls, checks: ["a11y", "bundle"], ...RUNNER_DEFAULTS });
+    const results = await runAudit({ urls, checks: ["a11y", "bundle"], ...RUNNER_DEFAULTS });
 
+    expect(results.every((result) => result.categories.length === 0)).toBe(true);
     expect(createPage).toHaveBeenCalledTimes(3);
     for (const page of pages) {
       expect(page.goto).toHaveBeenCalledTimes(1);
@@ -448,6 +448,78 @@ describe("runAudit - one browser per worker", () => {
 
     expect(createBrowser).toHaveBeenCalledTimes(2);
     expect(results.every((result) => result.status === "ok")).toBe(true);
+  });
+});
+
+describe("runAudit - hung runners and failed cleanup", () => {
+  beforeEach(() => {
+    vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+    vi.mocked(createBrowser).mockImplementation(() =>
+      Promise.resolve({
+        browser: makeFakeBrowser() as never,
+        server: makeFakeBrowserServer() as never,
+        cdpPort: 9222,
+      }),
+    );
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("errors a check whose runner never settles and runs the next one", async () => {
+    vi.useFakeTimers();
+    vi.mocked(runAxe).mockReturnValueOnce(new Promise(() => undefined));
+
+    const pending = runAudit({
+      urls: ["https://example.com"],
+      checks: ["a11y", "semantic"],
+      ...RUNNER_DEFAULTS,
+    });
+    await vi.advanceTimersByTimeAsync(10 * 60_000);
+    const [page] = await pending;
+
+    const a11y = page?.categories.find((c) => c.category === "a11y");
+    expect(a11y?.status).toBe("errored");
+    expect(a11y?.error?.message).toContain("did not finish");
+    expect(runSemanticChecks).toHaveBeenCalledTimes(1);
+  });
+
+  it("frees the Lighthouse queue when one run never settles", async () => {
+    vi.useFakeTimers();
+    vi.mocked(runLighthouse).mockReturnValueOnce(new Promise(() => undefined));
+
+    const pending = runAudit({
+      urls: ["https://example.com/1", "https://example.com/2"],
+      checks: ["perf"],
+      ...RUNNER_DEFAULTS,
+      concurrency: 2,
+    });
+    await vi.advanceTimersByTimeAsync(10 * 60_000);
+    const pages = await pending;
+
+    expect(runLighthouse).toHaveBeenCalledTimes(2);
+    expect(pages.map((p) => p.categories.length)).toEqual([1, 0]);
+  });
+
+  it("closes the server and returns the results when browser.close throws", async () => {
+    const browser = makeFakeBrowser();
+    browser.close.mockRejectedValue(new Error("browser already gone"));
+    const server = makeFakeBrowserServer();
+    vi.mocked(createBrowser).mockResolvedValue({
+      browser: browser as never,
+      server: server as never,
+      cdpPort: 9222,
+    });
+
+    const pages = await runAudit({
+      urls: ["https://example.com"],
+      checks: ["a11y"],
+      ...RUNNER_DEFAULTS,
+    });
+
+    expect(server.close).toHaveBeenCalledTimes(1);
+    expect(pages[0]?.status).toBe("ok");
   });
 });
 

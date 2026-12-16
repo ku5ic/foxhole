@@ -9,7 +9,7 @@ import { runLighthouse } from "./lighthouse.js";
 import type { LighthouseRunnerResult } from "./lighthouse.js";
 import { runSemanticChecks } from "./semantic.js";
 import { analyzeBundle, watchBundleResources } from "./bundle.js";
-import type { CollectedResources } from "./bundle.js";
+import type { BundleRunnerResult, CollectedResources } from "./bundle.js";
 import type {
   CategorySummary,
   CheckCategory,
@@ -113,14 +113,39 @@ function createSerialQueue(): <T>(task: () => Promise<T>) => Promise<T> {
   };
 }
 
+// How long each engine may run before its check errors, so one hung call cannot stall the
+// page, or with Lighthouse the queue every page shares. Lighthouse's allowance covers its own
+// page load (45 s by default) plus a throttled run.
+const AXE_TIMEOUT_MS = 60_000;
+const LIGHTHOUSE_TIMEOUT_MS = 180_000;
+const SEMANTIC_TIMEOUT_MS = 30_000;
+const BUNDLE_TIMEOUT_MS = 60_000;
+
+async function withTimeout<T>(work: Promise<T>, timeoutMs: number, engine: string): Promise<T> {
+  let timer: NodeJS.Timeout | undefined;
+  const timeout = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(() => {
+      reject(new RunnerError(`${engine} did not finish within ${String(timeoutMs / 1000)} s`));
+    }, timeoutMs);
+  });
+  try {
+    return await Promise.race([work, timeout]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 const enqueueLighthouse = createSerialQueue();
 
+// The timeout sits inside the queue, so it measures the run and not the wait for a turn.
 function runLighthouseQueued(
   url: string,
   cdpPort: number,
   throttling: ThrottlingPreset,
 ): Promise<LighthouseRunnerResult> {
-  return enqueueLighthouse(() => runLighthouse(url, cdpPort, throttling));
+  return enqueueLighthouse(() =>
+    withTimeout(runLighthouse(url, cdpPort, throttling), LIGHTHOUSE_TIMEOUT_MS, "Lighthouse"),
+  );
 }
 
 interface PageContext {
@@ -129,12 +154,12 @@ interface PageContext {
   cdpPort: number;
   options: RunnerOptions;
   // What the page loaded, recorded during its one navigation; empty unless bundle runs.
-  bundleResources: CollectedResources;
+  bundleResources: Promise<CollectedResources>;
 }
 
 const CHECK_RUNNERS: Record<CheckCategory, (context: PageContext) => Promise<CheckOutcome>> = {
   a11y: async ({ page, url }) => {
-    const { findings } = await runAxe(page, url);
+    const { findings } = await withTimeout(runAxe(page, url), AXE_TIMEOUT_MS, "axe-core");
     return { findings };
   },
   perf: async ({ url, cdpPort, options }) => {
@@ -142,11 +167,17 @@ const CHECK_RUNNERS: Record<CheckCategory, (context: PageContext) => Promise<Che
     return { findings: result.findings, metricsPatch: result.metrics };
   },
   semantic: async ({ page, url }) => {
-    const { findings } = await runSemanticChecks(page, url);
+    const { findings } = await withTimeout(
+      runSemanticChecks(page, url),
+      SEMANTIC_TIMEOUT_MS,
+      "Semantic checks",
+    );
     return { findings };
   },
   bundle: async ({ page, url, bundleResources }) => {
-    const result = await analyzeBundle(page, url, bundleResources);
+    const analyze = async (): Promise<BundleRunnerResult> =>
+      analyzeBundle(page, url, await bundleResources);
+    const result = await withTimeout(analyze(), BUNDLE_TIMEOUT_MS, "Bundle analysis");
     return {
       findings: result.findings,
       metricsPatch: {
@@ -247,11 +278,12 @@ interface SessionPool {
   closeAll: () => Promise<void>;
 }
 
-async function closeCrashedSession(session: BrowserSession): Promise<void> {
+// A failed cleanup is reported and does not discard the pages already audited.
+async function closeSession(session: BrowserSession): Promise<void> {
   try {
     await session.close();
-  } catch {
-    // A crashed browser's cleanup can fail; the relaunch that follows is what matters.
+  } catch (error) {
+    process.stderr.write(`[foxhole] warning: browser cleanup failed: ${formatErrorChain(error)}\n`);
   }
 }
 
@@ -264,13 +296,13 @@ function createSessionPool(options: RunnerOptions): SessionPool {
       const current = sessions.get(worker);
       if (current?.browser.isConnected()) return current;
       sessions.delete(worker);
-      if (current !== undefined) await closeCrashedSession(current);
+      if (current !== undefined) await closeSession(current);
       const session = await openSession(options);
       sessions.set(worker, session);
       return session;
     },
     closeAll: async (): Promise<void> => {
-      await Promise.all(sessions.values().map((session) => session.close()));
+      await Promise.all(sessions.values().map(closeSession));
     },
   };
 }
@@ -287,7 +319,7 @@ async function auditPage(
       ? watchBundleResources(page, options.quiet)
       : undefined;
     await navigate(page, url);
-    const bundleResources = stopBundleWatch?.() ?? { js: [], css: [], http: [] };
+    const bundleResources = stopBundleWatch?.() ?? Promise.resolve({ js: [], css: [], http: [] });
     const { findings, metrics, errored } = await runChecks({
       url,
       page,

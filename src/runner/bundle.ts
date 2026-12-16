@@ -415,11 +415,13 @@ async function recordResponse(
 }
 
 // Records the page's responses from before its one navigation, so bundle analysis needs no
-// second load. The returned function stops recording and hands back what was seen.
-function watchBundleResources(page: Page, quiet: boolean): () => CollectedResources {
+// second load. The returned function stops recording and resolves once every response already
+// seen has been measured.
+function watchBundleResources(page: Page, quiet: boolean): () => Promise<CollectedResources> {
   const collected: CollectedResources = { js: [], css: [], http: [] };
+  const measuring: Promise<void>[] = [];
 
-  const responseHandler = async (response: PlaywrightResponse): Promise<void> => {
+  const measure = async (response: PlaywrightResponse): Promise<void> => {
     try {
       await recordResponse(response, collected);
     } catch (err) {
@@ -431,10 +433,14 @@ function watchBundleResources(page: Page, quiet: boolean): () => CollectedResour
       }
     }
   };
+  const responseHandler = (response: PlaywrightResponse): void => {
+    measuring.push(measure(response));
+  };
 
   page.on("response", responseHandler);
-  return () => {
+  return async () => {
     page.off("response", responseHandler);
+    await Promise.allSettled(measuring);
     return collected;
   };
 }
@@ -463,7 +469,7 @@ async function analyzeBundle(
 }
 
 export { watchBundleResources, analyzeBundle, MAX_TOTAL_JS_BYTES };
-export type { CollectedResources };
+export type { BundleRunnerResult, CollectedResources };
 /**
 @internal
 */

@@ -11,6 +11,7 @@ import {
   measureResourceSize,
   measureJsWithClassification,
   sanitizeResourceUrl,
+  watchBundleResources,
   type ResourceInfo,
 } from "../../src/runner/bundle.js";
 import type { Finding } from "../../src/types/index.js";
@@ -879,5 +880,42 @@ describe("all four rules produce well-formed findings", () => {
     );
     const f = findings.find((x) => x.rule_id === "bundle/large-javascript-chunk");
     expect(f?.kind).toBe("application");
+  });
+});
+
+type ResponseHandler = (response: unknown) => void;
+
+// A page whose response listener the test calls by hand.
+function pageWithResponses(): { page: { on: Mock; off: Mock }; emit: ResponseHandler } {
+  const handlers: ResponseHandler[] = [];
+  const page = {
+    on: vi.fn((_event: string, handler: ResponseHandler): void => {
+      handlers.push(handler);
+    }),
+    off: vi.fn(),
+  };
+  const emit = (response: unknown): void => {
+    for (const handler of handlers) handler(response);
+  };
+  return { page, emit };
+}
+
+describe("watchBundleResources", () => {
+  it("waits for responses still being measured when it stops", async () => {
+    const { page, emit } = pageWithResponses();
+    const body = Promise.withResolvers<Buffer>();
+    const stop = watchBundleResources(page as never, true);
+    emit({
+      url: (): string => "https://example.com/app.js",
+      status: (): number => 200,
+      headers: (): Record<string, string> => ({ "content-type": "application/javascript" }),
+      body: (): Promise<Buffer> => body.promise,
+    });
+
+    const stopped = stop();
+    body.resolve(Buffer.from("console.log(1)"));
+    const collected = await stopped;
+
+    expect(collected.js).toHaveLength(1);
   });
 });
