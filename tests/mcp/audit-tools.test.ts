@@ -37,6 +37,7 @@ function makeReport(): AuditReport {
       passed: true,
       concurrency: 1,
       perf_runs: 1,
+      exclude_framework: false,
       perf_profile: "none",
       source_maps: "auto",
       dependencies: { axe_core: "0.0.0", lighthouse: "0.0.0", playwright: "0.0.0" },
@@ -58,7 +59,7 @@ function makeDiscovered(overrides: Partial<FoxholeConfig> = {}): DiscoveredConfi
 
 beforeEach(() => {
   vi.clearAllMocks();
-  vi.mocked(discoverConfig).mockResolvedValue();
+  vi.mocked(discoverConfig).mockResolvedValue(undefined);
   vi.mocked(buildAuditReport).mockResolvedValue(makeReport());
 });
 

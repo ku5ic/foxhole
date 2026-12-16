@@ -52,6 +52,8 @@ export default defineConfig([
       // Booleans mirror report fields and CLI flags (`passed`, `quiet`); renaming them
       // here would split one name across the schema and the code.
       "unicorn/consistent-boolean-name": "off",
+      // A typed mock resolving to nothing must still pass `undefined`.
+      "unicorn/no-useless-undefined": ["error", { checkArguments: false }],
       "@typescript-eslint/consistent-type-imports": ["error", { prefer: "type-imports" }],
       "@typescript-eslint/explicit-function-return-type": "error",
       "@typescript-eslint/no-unused-vars": ["error", { argsIgnorePattern: "^_" }],

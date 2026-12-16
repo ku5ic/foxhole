@@ -326,8 +326,8 @@ describe("extractMetrics", () => {
     const metrics = extractMetrics(
       {},
       {
-        performance: { score: 0.714, auditRefs: [] },
-        accessibility: { score: 0.876, auditRefs: [] },
+        performance: { score: 0.714 },
+        accessibility: { score: 0.876 },
       },
     );
     expect(metrics.performance_score).toBe(71);

@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 
 import { resolveRunOptions } from "../../src/config/resolve-options.js";
+import { foxholeConfigSchema } from "../../src/config/schema.js";
 import { ConfigError } from "../../src/errors.js";
 
 describe("resolveRunOptions - concurrency", () => {
@@ -15,12 +16,15 @@ describe("resolveRunOptions - concurrency", () => {
   });
 
   it("uses the config value when the flag is absent", () => {
-    const result = resolveRunOptions({}, { concurrency: 3 });
+    const result = resolveRunOptions({}, foxholeConfigSchema.parse({ concurrency: 3 }));
     expect(result.concurrency).toBe(3);
   });
 
   it("flag takes priority over the config value", () => {
-    const result = resolveRunOptions({ concurrency: 2 }, { concurrency: 5 });
+    const result = resolveRunOptions(
+      { concurrency: 2 },
+      foxholeConfigSchema.parse({ concurrency: 5 }),
+    );
     expect(result.concurrency).toBe(2);
   });
 
@@ -49,12 +53,15 @@ describe("resolveRunOptions - excludeFramework", () => {
   });
 
   it("uses the config value when the flag is absent", () => {
-    const result = resolveRunOptions({}, { exclude_framework: true });
+    const result = resolveRunOptions({}, foxholeConfigSchema.parse({ exclude_framework: true }));
     expect(result.excludeFramework).toBe(true);
   });
 
   it("flag takes priority over the config value", () => {
-    const result = resolveRunOptions({ excludeFramework: false }, { exclude_framework: true });
+    const result = resolveRunOptions(
+      { excludeFramework: false },
+      foxholeConfigSchema.parse({ exclude_framework: true }),
+    );
     expect(result.excludeFramework).toBe(false);
   });
 });

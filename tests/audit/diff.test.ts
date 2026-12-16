@@ -11,6 +11,7 @@ import type {
 function makeFinding(overrides: Partial<Finding> = {}): Finding {
   return {
     id: "test-finding",
+    kind: null,
     category: "a11y",
     severity: "minor",
     effort: "low",
@@ -38,6 +39,7 @@ function emptyMetrics(): PerformanceMetrics {
     performance_score: null,
     accessibility_score: null,
     bundle_size: null,
+    framework_bundle_size: null,
   };
 }
 
@@ -76,6 +78,7 @@ function makeReport(overrides: Partial<AuditReport> = {}): AuditReport {
       passed: true,
       concurrency: 1,
       perf_runs: 1,
+      exclude_framework: false,
       perf_profile: "none",
       source_maps: "auto",
       dependencies: { axe_core: "0.0.0", lighthouse: "0.0.0", playwright: "0.0.0" },

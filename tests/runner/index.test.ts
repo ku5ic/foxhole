@@ -90,6 +90,7 @@ describe("runAudit - navigation failure", () => {
       urls: ["https://example.com/a"],
       checks: ["a11y", "perf"],
       quiet: true,
+      throttling: "none",
       concurrency: 1,
     });
 
@@ -126,6 +127,7 @@ describe("runAudit - navigation failure", () => {
       urls: ["https://example.com/a", "https://example.com/b"],
       checks: ["a11y"],
       quiet: true,
+      throttling: "none",
       concurrency: 1,
     });
 
@@ -144,6 +146,7 @@ describe("runAudit - navigation failure", () => {
       urls: ["a", "b", "c"],
       checks: ["semantic"],
       quiet: true,
+      throttling: "none",
       concurrency: 1,
     });
 
@@ -160,6 +163,7 @@ describe("runAudit - navigation failure", () => {
         urls: ["https://example.com/a"],
         checks: ["a11y"],
         quiet: true,
+        throttling: "none",
         concurrency: 1,
       }),
     ).rejects.toBeInstanceOf(TypeError);
@@ -183,6 +187,7 @@ describe("runAudit - per-category error isolation", () => {
       urls: ["https://example.com"],
       checks: ["a11y", "semantic"],
       quiet: true,
+      throttling: "none",
       concurrency: 1,
     });
 
@@ -202,6 +207,7 @@ describe("runAudit - per-category error isolation", () => {
       findings: [
         {
           id: "abcdef1234567890",
+          kind: null,
           category: "semantic",
           severity: "minor",
           effort: "low",
@@ -222,6 +228,7 @@ describe("runAudit - per-category error isolation", () => {
       urls: ["https://example.com"],
       checks: ["a11y", "semantic"],
       quiet: true,
+      throttling: "none",
       concurrency: 1,
     });
 
@@ -238,6 +245,7 @@ describe("runAudit - per-category error isolation", () => {
       urls: ["https://example.com"],
       checks: ["a11y", "semantic"],
       quiet: true,
+      throttling: "none",
       concurrency: 1,
     });
 
@@ -261,6 +269,7 @@ describe("runAudit - duration_ms", () => {
       urls: ["https://example.com"],
       checks: ["a11y"],
       quiet: true,
+      throttling: "none",
       concurrency: 1,
     });
 
@@ -276,6 +285,7 @@ describe("runAudit - duration_ms", () => {
       urls: ["https://example.com"],
       checks: ["a11y"],
       quiet: true,
+      throttling: "none",
       concurrency: 1,
     });
 
@@ -300,6 +310,7 @@ describe("runAudit - perf-noise warning", () => {
       urls: ["https://example.com/a", "https://example.com/b"],
       checks: ["perf", "a11y"],
       quiet: true,
+      throttling: "none",
       concurrency: 2,
     });
 
@@ -315,6 +326,7 @@ describe("runAudit - perf-noise warning", () => {
       urls: ["https://example.com"],
       checks: ["perf"],
       quiet: true,
+      throttling: "none",
       concurrency: 1,
     });
 
@@ -331,6 +343,7 @@ describe("runAudit - perf-noise warning", () => {
       urls: ["https://example.com/a", "https://example.com/b"],
       checks: ["a11y"],
       quiet: true,
+      throttling: "none",
       concurrency: 2,
     });
 

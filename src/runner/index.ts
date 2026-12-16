@@ -239,13 +239,13 @@ async function auditSinglePage(url: string, options: RunnerOptions): Promise<Pag
 
 // Runs fn on each URL with at most concurrency calls in flight simultaneously.
 // Result order matches input order.
-async function runWithConcurrency(
+async function runWithConcurrency<T>(
   urls: string[],
   concurrency: number,
-  fn: (url: string) => Promise<PageResult>,
-): Promise<PageResult[]> {
+  fn: (url: string) => Promise<T>,
+): Promise<T[]> {
   if (urls.length === 0) return [];
-  const results = Array.from<PageResult>({ length: urls.length });
+  const results = Array.from<T>({ length: urls.length });
   let nextIndex = 0;
 
   const worker = async (): Promise<void> => {

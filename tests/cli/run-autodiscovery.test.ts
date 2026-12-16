@@ -15,6 +15,7 @@ vi.mock("../../src/config/load.js", () => ({
   loadConfig: vi.fn().mockResolvedValue({
     checks: ["a11y"],
     output: "markdown",
+    exclude_framework: false,
   }),
 }));
 
@@ -49,6 +50,7 @@ function makeReport(): AuditReport {
       passed: true,
       concurrency: 1,
       perf_runs: 1,
+      exclude_framework: false,
       perf_profile: "none",
       source_maps: "auto",
       dependencies: { axe_core: "0.0.0", lighthouse: "0.0.0", playwright: "0.0.0" },
@@ -89,6 +91,7 @@ describe("handleRun config-supplied URLs", () => {
       urls: ["https://example.com/", "https://example.com/about"],
       checks: ["a11y", "perf", "semantic", "bundle"],
       output: "markdown",
+      exclude_framework: false,
     });
     vi.mocked(buildAuditReport).mockResolvedValue(makeReport());
 
@@ -107,6 +110,7 @@ describe("handleRun config-supplied URLs", () => {
       url: "https://example.com/",
       checks: ["a11y", "perf", "semantic", "bundle"],
       output: "markdown",
+      exclude_framework: false,
     });
     vi.mocked(buildAuditReport).mockResolvedValue(makeReport());
 
@@ -125,6 +129,7 @@ describe("handleRun config-supplied URLs", () => {
       url: "https://config.example.com/",
       checks: ["a11y", "perf", "semantic", "bundle"],
       output: "markdown",
+      exclude_framework: false,
     });
     vi.mocked(buildAuditReport).mockResolvedValue(makeReport());
 
@@ -139,6 +144,7 @@ describe("handleRun config-supplied URLs", () => {
     vi.mocked(loadConfig).mockResolvedValue({
       checks: ["a11y"],
       output: "markdown",
+      exclude_framework: false,
     });
 
     const p = handleRun({ config: "/fake/foxhole.config.json" });
@@ -153,6 +159,7 @@ describe("handleRun config-supplied URLs", () => {
       url: "https://example.com/",
       checks: ["a11y", "perf", "semantic", "bundle"],
       output: "markdown",
+      exclude_framework: false,
     });
     vi.mocked(buildAuditReport).mockResolvedValue(makeReport());
 
@@ -174,6 +181,7 @@ describe("handleRun config-supplied URLs", () => {
       url: "https://example.com/",
       checks: ["a11y", "perf", "semantic", "bundle"],
       output: "markdown",
+      exclude_framework: false,
     });
     vi.mocked(buildAuditReport).mockResolvedValue(makeReport());
 

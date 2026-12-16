@@ -6,6 +6,7 @@ import type { Finding } from "../../src/types/index.js";
 function makeFinding(overrides: Partial<Finding> = {}): Finding {
   return {
     id: "f1",
+    kind: null,
     category: "a11y",
     severity: "minor",
     effort: "low",
