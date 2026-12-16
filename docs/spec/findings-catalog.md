@@ -82,13 +82,32 @@ Bad: `"Images must have alternative text (WCAG 1.1.1)."` (WCAG jargon in title, 
 
 One of: `"critical"`, `"major"`, `"minor"`.
 
-Use the severity table from the finding-normalization skill. When in doubt: a user-facing defect that blocks assistive technology is critical; a structural problem that degrades experience is major; a polish or warning-level issue is minor.
+When in doubt: a user-facing defect that blocks assistive technology is critical; a structural problem that degrades experience is major; a polish or warning-level issue is minor.
+
+A rule with no catalog entry takes its severity from the engine. axe-core impact (`src/runner/axe.ts`):
+
+| axe-core impact | Foxhole severity |
+| --------------- | ---------------- |
+| `critical`      | `critical`       |
+| `serious`       | `critical`       |
+| `moderate`      | `major`          |
+| `minor`         | `minor`          |
+| undefined/other | `major`          |
+
+Lighthouse score, for `binary` and `numeric` audits only (`src/runner/lighthouse.ts`):
+
+| Score condition      | Foxhole severity |
+| -------------------- | ---------------- |
+| `score === null`     | `critical`       |
+| `score < 0.5`        | `critical`       |
+| `0.5 <= score < 0.9` | `major`          |
+| `score >= 0.9`       | omit (passing)   |
 
 **`default_effort`**
 
 One of: `"low"`, `"medium"`, `"high"`.
 
-Effort is implementation complexity, not time. Use the effort table from the finding-normalization skill. When in doubt, err toward higher effort. Underestimating breaks trust.
+Effort is implementation complexity, not time. When in doubt, err toward higher effort. Underestimating breaks trust.
 
 | Finding type                                        | Effort |
 | --------------------------------------------------- | ------ |

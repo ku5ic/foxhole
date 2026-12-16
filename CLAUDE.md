@@ -41,22 +41,6 @@ dist/               Compiled output, gitignored
 
 `PHASES.md` is at the repository root by convention; it is the public roadmap.
 
-## Skills
-
-Load the relevant skill before working in each area. Skills contain the decisions that must be consistent across every session.
-
-| Area                                              | Skill                 |
-| ------------------------------------------------- | --------------------- |
-| Any new or modified module                        | typescript-module     |
-| Any runner file in src/runner/                    | finding-normalization |
-| Any file in src/catalog/                          | finding-normalization |
-| Any function that can fail                        | error-handling        |
-| Any file in src/cli/commands/                     | cli-command           |
-| Any file in src/mcp/tools/                        | mcp-tool              |
-| Any test file                                     | foxhole-test-patterns |
-| Any code touching URLs, file paths, or user input | security              |
-| src/report/markdown.ts                            | report-renderer       |
-
 ## Architecture rules
 
 These are non-negotiable and apply to every task.
