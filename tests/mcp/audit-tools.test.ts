@@ -13,16 +13,34 @@ import { discoverConfig } from "../../src/config/discover.js";
 import { runFullAuditTool } from "../../src/mcp/tools/run_full_audit.js";
 import { runAccessibilityAuditTool } from "../../src/mcp/tools/run_accessibility_audit.js";
 import { runPerformanceAuditTool } from "../../src/mcp/tools/run_performance_audit.js";
-import type { AuditReport } from "../../src/types/index.js";
+import type { ToolContext } from "../../src/mcp/tool.js";
+import { emptyMetrics } from "../../src/runner/index.js";
+import type { AuditReport, PageResult } from "../../src/types/index.js";
 import type { FoxholeConfig } from "../../src/config/schema.js";
 import type { DiscoveredConfig } from "../../src/config/discover.js";
 
-function makeReport(): AuditReport {
+const NO_PROGRESS: ToolContext = { reportProgress: () => undefined };
+
+function makePage(url: string, error: { message: string } | null = null): PageResult {
+  return {
+    url,
+    status: error === null ? "ok" : "errored",
+    error,
+    score: 100,
+    categories: [],
+    findings: [],
+    metrics: emptyMetrics(),
+    audited_at: "2026-06-01T00:00:00.000Z",
+    duration_ms: 0,
+  };
+}
+
+function makeReport(pages: PageResult[] = []): AuditReport {
   return {
     version: 1,
     summary: "test",
     score: 100,
-    pages: [],
+    pages,
     prioritized_fixes: [],
     meta: {
       foxhole_version: "test",
@@ -65,7 +83,7 @@ beforeEach(() => {
 
 describe("run_full_audit handler", () => {
   it("calls buildAuditReport with resolved url and returns report JSON", async () => {
-    const result = await runFullAuditTool.handler({ url: "https://example.com" });
+    const result = await runFullAuditTool.handler({ url: "https://example.com" }, NO_PROGRESS);
     expect(buildAuditReport).toHaveBeenCalledWith(
       expect.objectContaining({
         urls: ["https://example.com"],
@@ -73,14 +91,12 @@ describe("run_full_audit handler", () => {
         quiet: true,
       }),
     );
-    expect((): void => {
-      JSON.parse(result);
-    }).not.toThrow();
+    expect(result.version).toBe(1);
   });
 
   it("uses config url when no url is provided in input", async () => {
     vi.mocked(discoverConfig).mockResolvedValue(makeDiscovered({ url: "https://config.com/" }));
-    await runFullAuditTool.handler({});
+    await runFullAuditTool.handler({}, NO_PROGRESS);
     expect(buildAuditReport).toHaveBeenCalledWith(
       expect.objectContaining({ urls: ["https://config.com/"] }),
     );
@@ -88,12 +104,12 @@ describe("run_full_audit handler", () => {
 
   it("applies config threshold when not in input", async () => {
     vi.mocked(discoverConfig).mockResolvedValue(makeDiscovered({ threshold: 85 }));
-    await runFullAuditTool.handler({ url: "https://example.com" });
+    await runFullAuditTool.handler({ url: "https://example.com" }, NO_PROGRESS);
     expect(buildAuditReport).toHaveBeenCalledWith(expect.objectContaining({ threshold: 85 }));
   });
 
-  it("resolves comma-separated urls input into a list with inputMode urls", async () => {
-    await runFullAuditTool.handler({ urls: "https://a.com, https://b.com" });
+  it("passes the urls list with inputMode urls", async () => {
+    await runFullAuditTool.handler({ urls: ["https://a.com", "https://b.com"] }, NO_PROGRESS);
     expect(buildAuditReport).toHaveBeenCalledWith(
       expect.objectContaining({
         urls: ["https://a.com", "https://b.com"],
@@ -103,13 +119,22 @@ describe("run_full_audit handler", () => {
   });
 
   it("throws when no url is provided and no config is present", async () => {
-    await expect(runFullAuditTool.handler({})).rejects.toThrow();
+    await expect(runFullAuditTool.handler({}, NO_PROGRESS)).rejects.toThrow();
   });
 });
 
 describe("run_accessibility_audit handler", () => {
-  it("calls buildAuditReport with a11y check and returns findings JSON", async () => {
-    const result = await runAccessibilityAuditTool.handler({ url: "https://example.com" });
+  it("returns each page's status and error with its a11y findings", async () => {
+    vi.mocked(buildAuditReport).mockResolvedValue(
+      makeReport([
+        makePage("https://example.com/ok"),
+        makePage("https://example.com/down", { message: "Page answered with HTTP 503" }),
+      ]),
+    );
+    const result = await runAccessibilityAuditTool.handler(
+      { url: "https://example.com" },
+      NO_PROGRESS,
+    );
     expect(buildAuditReport).toHaveBeenCalledWith(
       expect.objectContaining({
         urls: ["https://example.com"],
@@ -117,41 +142,51 @@ describe("run_accessibility_audit handler", () => {
         quiet: true,
       }),
     );
-    expect(JSON.parse(result)).toEqual([]);
+    expect(result.pages.map((page) => [page.url, page.status, page.error])).toEqual([
+      ["https://example.com/ok", "ok", null],
+      ["https://example.com/down", "errored", { message: "Page answered with HTTP 503" }],
+    ]);
   });
 
   it("uses config url when no url is provided in input", async () => {
     vi.mocked(discoverConfig).mockResolvedValue(makeDiscovered({ url: "https://config.com/" }));
-    await runAccessibilityAuditTool.handler({});
+    await runAccessibilityAuditTool.handler({}, NO_PROGRESS);
     expect(buildAuditReport).toHaveBeenCalledWith(
       expect.objectContaining({ urls: ["https://config.com/"], checks: ["a11y"] }),
     );
   });
 
   it("throws when no url is provided and no config is present", async () => {
-    await expect(runAccessibilityAuditTool.handler({})).rejects.toThrow();
+    await expect(runAccessibilityAuditTool.handler({}, NO_PROGRESS)).rejects.toThrow();
   });
 });
 
 describe("run_performance_audit handler", () => {
-  it("calls buildAuditReport with perf check and returns result shape", async () => {
-    const result = await runPerformanceAuditTool.handler({ url: "https://example.com" });
+  it("returns every page's categories, findings and metrics", async () => {
+    vi.mocked(buildAuditReport).mockResolvedValue(
+      makeReport([makePage("https://example.com/1"), makePage("https://example.com/2")]),
+    );
+    const result = await runPerformanceAuditTool.handler(
+      { urls: ["https://example.com/1", "https://example.com/2"] },
+      NO_PROGRESS,
+    );
     expect(buildAuditReport).toHaveBeenCalledWith(
       expect.objectContaining({
-        urls: ["https://example.com"],
+        urls: ["https://example.com/1", "https://example.com/2"],
         checks: ["perf"],
         quiet: true,
       }),
     );
-    const parsed = JSON.parse(result) as Record<string, unknown>;
-    expect(parsed).toHaveProperty("categories");
-    expect(parsed).toHaveProperty("findings");
-    expect(parsed).toHaveProperty("metrics");
+    expect(result.pages.map((page) => page.url)).toEqual([
+      "https://example.com/1",
+      "https://example.com/2",
+    ]);
+    expect(result.pages[1]).toHaveProperty("metrics");
   });
 
   it("uses config url when no url is provided in input", async () => {
     vi.mocked(discoverConfig).mockResolvedValue(makeDiscovered({ url: "https://config.com/" }));
-    await runPerformanceAuditTool.handler({});
+    await runPerformanceAuditTool.handler({}, NO_PROGRESS);
     expect(buildAuditReport).toHaveBeenCalledWith(
       expect.objectContaining({ urls: ["https://config.com/"], checks: ["perf"] }),
     );
@@ -159,13 +194,13 @@ describe("run_performance_audit handler", () => {
 
   it("passes excludeFramework from config to buildAuditReport", async () => {
     vi.mocked(discoverConfig).mockResolvedValue(makeDiscovered({ exclude_framework: true }));
-    await runPerformanceAuditTool.handler({ url: "https://example.com" });
+    await runPerformanceAuditTool.handler({ url: "https://example.com" }, NO_PROGRESS);
     expect(buildAuditReport).toHaveBeenCalledWith(
       expect.objectContaining({ excludeFramework: true }),
     );
   });
 
   it("throws when no url is provided and no config is present", async () => {
-    await expect(runPerformanceAuditTool.handler({})).rejects.toThrow();
+    await expect(runPerformanceAuditTool.handler({}, NO_PROGRESS)).rejects.toThrow();
   });
 });

@@ -30,6 +30,8 @@ interface RunnerOptions {
   sandbox: boolean;
   // Route Chromium through the network guard, refusing private and link-local addresses.
   blockPrivateNetwork: boolean;
+  // Called as each page finishes, with how many are done out of how many.
+  onPageAudited?: ((done: number, total: number, url: string) => void) | undefined;
 }
 
 interface CheckOutcome {
@@ -401,9 +403,17 @@ async function runAudit(options: RunnerOptions): Promise<PageResult[]> {
   }
 
   const sessions = createSessionPool(options);
+  let done = 0;
   try {
-    const pages = await runWithConcurrency(options.urls, options.concurrency, (url, worker) =>
-      auditSinglePage(url, options, () => sessions.acquire(worker)),
+    const pages = await runWithConcurrency(
+      options.urls,
+      options.concurrency,
+      async (url, worker) => {
+        const page = await auditSinglePage(url, options, () => sessions.acquire(worker));
+        done++;
+        options.onPageAudited?.(done, options.urls.length, url);
+        return page;
+      },
     );
     return disambiguateFindingIds(pages);
   } finally {

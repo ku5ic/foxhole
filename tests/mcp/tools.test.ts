@@ -6,6 +6,9 @@ import { generateReportTool } from "../../src/mcp/tools/generate_report.js";
 import { prioritizedFixesTool } from "../../src/mcp/tools/get_prioritized_fixes.js";
 import { runAccessibilityAuditTool } from "../../src/mcp/tools/run_accessibility_audit.js";
 import { runFullAuditTool } from "../../src/mcp/tools/run_full_audit.js";
+import type { ToolContext } from "../../src/mcp/tool.js";
+
+const NO_PROGRESS: ToolContext = { reportProgress: () => undefined };
 
 vi.mock("../../src/audit/index.js", () => ({
   buildAuditReport: vi.fn(),
@@ -67,9 +70,9 @@ describe("run_full_audit handler: audit-layer errors propagate", () => {
   it("rejects when buildAuditReport throws a RunnerError", async () => {
     const { buildAuditReport } = await import("../../src/audit/index.js");
     vi.mocked(buildAuditReport).mockRejectedValue(new RunnerError("browser failed"));
-    await expect(runFullAuditTool.handler({ url: "https://example.com" })).rejects.toThrow(
-      RunnerError,
-    );
+    await expect(
+      runFullAuditTool.handler({ url: "https://example.com" }, NO_PROGRESS),
+    ).rejects.toThrow(RunnerError);
   });
 });
 
@@ -77,8 +80,8 @@ describe("run_accessibility_audit handler: audit-layer errors propagate", () => 
   it("rejects when buildAuditReport throws a RunnerError", async () => {
     const { buildAuditReport } = await import("../../src/audit/index.js");
     vi.mocked(buildAuditReport).mockRejectedValue(new RunnerError("browser failed"));
-    await expect(runAccessibilityAuditTool.handler({ url: "https://example.com" })).rejects.toThrow(
-      RunnerError,
-    );
+    await expect(
+      runAccessibilityAuditTool.handler({ url: "https://example.com" }, NO_PROGRESS),
+    ).rejects.toThrow(RunnerError);
   });
 });

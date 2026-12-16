@@ -35,8 +35,8 @@ describe("resolveMcpAuditOptions -- URL resolution", () => {
     expect(result.inputMode).toBe("url");
   });
 
-  it("uses urls from input as comma-separated list", async () => {
-    const result = await resolveMcpAuditOptions({ urls: "https://a.com, https://b.com" });
+  it("uses the urls list from input", async () => {
+    const result = await resolveMcpAuditOptions({ urls: ["https://a.com", "https://b.com"] });
     expect(result.urls).toEqual(["https://a.com", "https://b.com"]);
     expect(result.inputMode).toBe("urls");
   });
@@ -65,7 +65,7 @@ describe("resolveMcpAuditOptions -- URL resolution", () => {
 
   it("throws ConfigError when both url and urls are in input", async () => {
     await expect(
-      resolveMcpAuditOptions({ url: "https://a.com", urls: "https://b.com" }),
+      resolveMcpAuditOptions({ url: "https://a.com", urls: ["https://b.com"] }),
     ).rejects.toBeInstanceOf(ConfigError);
   });
 
@@ -86,7 +86,7 @@ describe("resolveMcpAuditOptions -- URL resolution", () => {
 describe("resolveMcpAuditOptions -- checks resolution", () => {
   it("uses forcedChecks when provided, ignoring input checks", async () => {
     const result = await resolveMcpAuditOptions(
-      { url: "https://example.com", checks: "perf,bundle" },
+      { url: "https://example.com", checks: ["perf", "bundle"] },
       ["a11y"],
     );
     expect(result.checks).toEqual(["a11y"]);
@@ -95,7 +95,7 @@ describe("resolveMcpAuditOptions -- checks resolution", () => {
   it("uses input checks when no forcedChecks", async () => {
     const result = await resolveMcpAuditOptions({
       url: "https://example.com",
-      checks: "perf,a11y",
+      checks: ["perf", "a11y"],
     });
     expect(result.checks).toEqual(["perf", "a11y"]);
   });
@@ -104,12 +104,6 @@ describe("resolveMcpAuditOptions -- checks resolution", () => {
     vi.mocked(discoverConfig).mockResolvedValue(makeDiscovered({ checks: ["semantic"] }));
     const result = await resolveMcpAuditOptions({ url: "https://example.com" });
     expect(result.checks).toEqual(["semantic"]);
-  });
-
-  it("throws ConfigError for an invalid check category in input.checks", async () => {
-    await expect(
-      resolveMcpAuditOptions({ url: "https://example.com", checks: "a11y,notacheck" }),
-    ).rejects.toBeInstanceOf(ConfigError);
   });
 });
 

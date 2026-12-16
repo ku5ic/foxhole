@@ -9,6 +9,9 @@ import { generateReportTool } from "../../src/mcp/tools/generate_report.js";
 import { prioritizedFixesTool } from "../../src/mcp/tools/get_prioritized_fixes.js";
 import { runAccessibilityAuditTool } from "../../src/mcp/tools/run_accessibility_audit.js";
 import { runFullAuditTool } from "../../src/mcp/tools/run_full_audit.js";
+import type { ToolContext } from "../../src/mcp/tool.js";
+
+const NO_PROGRESS: ToolContext = { reportProgress: () => undefined };
 
 // Scope: prove that no code path owned by Foxhole writes to process.stdout during
 // a tool invocation. Stdout belongs exclusively to the MCP protocol wire.
@@ -93,12 +96,12 @@ describe("stdout cleanliness: audit-launching tool handlers (buildAuditReport mo
   });
 
   it("run_full_audit writes nothing to stdout", async () => {
-    await runFullAuditTool.handler({ url: "https://example.com" });
+    await runFullAuditTool.handler({ url: "https://example.com" }, NO_PROGRESS);
     expect(captured).toHaveLength(0);
   });
 
   it("run_accessibility_audit writes nothing to stdout", async () => {
-    await runAccessibilityAuditTool.handler({ url: "https://example.com" });
+    await runAccessibilityAuditTool.handler({ url: "https://example.com" }, NO_PROGRESS);
     expect(captured).toHaveLength(0);
   });
 });

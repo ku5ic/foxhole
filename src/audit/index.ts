@@ -29,6 +29,8 @@ interface BuildAuditOptions {
   blockPrivateNetwork?: boolean;
   // A local build directory to serve; root-relative urls ("/about.html") resolve against it.
   build?: string | undefined;
+  // Called as each page finishes, with how many are done out of how many.
+  onPageAudited?: ((done: number, total: number, url: string) => void) | undefined;
 }
 
 async function buildAuditReport(options: BuildAuditOptions): Promise<AuditReport> {
@@ -68,6 +70,7 @@ async function auditUrls(options: BuildAuditOptions, urls: string[]): Promise<Au
     concurrency: options.concurrency,
     perfRuns: options.perfRuns,
     sandbox: options.sandbox,
+    onPageAudited: options.onPageAudited,
     blockPrivateNetwork: options.blockPrivateNetwork ?? false,
   });
 

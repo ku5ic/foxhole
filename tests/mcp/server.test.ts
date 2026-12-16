@@ -1,0 +1,120 @@
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { buildAuditReport } from "../../src/audit/index.js";
+import { RunnerError } from "../../src/errors.js";
+import { createMcpServer } from "../../src/mcp/index.js";
+import { emptyReport } from "../helpers/reports.js";
+
+vi.mock("../../src/audit/index.js", () => ({ buildAuditReport: vi.fn() }));
+vi.mock("../../src/config/discover.js", () => ({
+  discoverConfig: vi.fn(() => Promise.resolve(undefined)),
+}));
+
+const AUDIT_TOOLS = new Set(["run_full_audit", "run_accessibility_audit", "run_performance_audit"]);
+
+let client: Client;
+
+beforeEach(async () => {
+  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+  await createMcpServer().connect(serverTransport);
+  client = new Client({ name: "test", version: "0.0.0" });
+  await client.connect(clientTransport);
+  vi.mocked(buildAuditReport).mockResolvedValue(emptyReport());
+});
+
+afterEach(async () => {
+  await client.close();
+});
+
+describe("tool listing", () => {
+  it("describes every input, declares an output schema and marks every tool read-only", async () => {
+    const { tools } = await client.listTools();
+
+    expect(tools).toHaveLength(6);
+    for (const tool of tools) {
+      const properties = Object.entries(tool.inputSchema.properties ?? {});
+      for (const [name, property] of properties) {
+        expect(
+          (property as { description?: string }).description,
+          `${tool.name}.${name}`,
+        ).toBeTruthy();
+      }
+      expect(tool.outputSchema, tool.name).toBeDefined();
+      expect(tool.annotations?.readOnlyHint, tool.name).toBe(true);
+      expect(tool.annotations?.openWorldHint, tool.name).toBe(AUDIT_TOOLS.has(tool.name));
+    }
+  });
+
+  it("takes checks and urls as lists, checks limited to the known categories", async () => {
+    const { tools } = await client.listTools();
+    const fullAudit = tools.find((tool) => tool.name === "run_full_audit");
+    const properties = fullAudit?.inputSchema.properties as Record<
+      string,
+      { type?: string; items?: { enum?: string[] } }
+    >;
+
+    expect(properties.urls?.type).toBe("array");
+    expect(properties.checks?.items?.enum).toEqual(["perf", "a11y", "semantic", "bundle"]);
+  });
+});
+
+describe("tool calls", () => {
+  it("returns the report as structured content as well as text", async () => {
+    const result = await client.callTool({
+      name: "run_full_audit",
+      arguments: { url: "https://example.com" },
+    });
+
+    expect(result.isError).toBeFalsy();
+    const [content] = result.content as { text: string }[];
+    expect(result.structuredContent).toEqual(JSON.parse(content?.text ?? ""));
+  });
+
+  it("marks a failed audit with isError", async () => {
+    vi.mocked(buildAuditReport).mockRejectedValue(new RunnerError("browser failed"));
+
+    const result = await client.callTool({
+      name: "run_full_audit",
+      arguments: { url: "https://example.com" },
+    });
+
+    expect(result.isError).toBe(true);
+    expect(JSON.stringify(result.content)).toContain("browser failed");
+  });
+
+  it("refuses a check outside the known categories", async () => {
+    const result = await client.callTool({
+      name: "run_full_audit",
+      arguments: { url: "https://example.com", checks: ["notacheck"] },
+    });
+
+    expect(result.isError).toBe(true);
+    expect(buildAuditReport).not.toHaveBeenCalled();
+  });
+
+  it("sends a progress notification per audited page", async () => {
+    vi.mocked(buildAuditReport).mockImplementation((options) => {
+      options.onPageAudited?.(1, 2, "https://example.com/a");
+      options.onPageAudited?.(2, 2, "https://example.com/b");
+      return Promise.resolve(emptyReport());
+    });
+    const progress: number[] = [];
+
+    await client.callTool(
+      {
+        name: "run_full_audit",
+        arguments: { urls: ["https://example.com/a", "https://example.com/b"] },
+      },
+      undefined,
+      {
+        onprogress: (update): void => {
+          progress.push(update.progress);
+        },
+      },
+    );
+
+    expect(progress).toEqual([1, 2]);
+  });
+});

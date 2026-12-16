@@ -3,12 +3,7 @@ import path from "node:path";
 
 import { discoverConfig } from "./discover.js";
 import type { DiscoveredConfig } from "./discover.js";
-import {
-  resolveChecks,
-  resolveThreshold,
-  sandboxAllowedByEnv,
-  splitList,
-} from "./resolve-options.js";
+import { resolveChecks, resolveThreshold, sandboxAllowedByEnv } from "./resolve-options.js";
 import { DEFAULT_CONCURRENCY, DEFAULT_PERF_RUNS, DEFAULT_THROTTLING } from "./defaults.js";
 import { validatePerfRuns } from "./validate.js";
 import { ConfigError } from "../errors.js";
@@ -18,8 +13,8 @@ import type { ThrottlingPreset } from "../types/index.js";
 
 interface McpAuditInput {
   url?: string | undefined;
-  urls?: string | undefined;
-  checks?: string | undefined;
+  urls?: string[] | undefined;
+  checks?: CheckCategory[] | undefined;
   threshold?: number | undefined;
   config?: string | undefined;
   perf_runs?: number | undefined;
@@ -43,7 +38,7 @@ function resolveMcpUrls(
   discovered: DiscoveredConfig | undefined,
 ): { urls: string[]; inputMode: InputMode } {
   if (input.url !== undefined) return { urls: [input.url], inputMode: "url" };
-  if (input.urls !== undefined) return { urls: splitList(input.urls), inputMode: "urls" };
+  if (input.urls !== undefined) return { urls: input.urls, inputMode: "urls" };
   const config = discovered?.config;
   if (config?.url !== undefined) return { urls: [config.url], inputMode: "url" };
   if (config?.urls !== undefined && config.urls.length > 0) {
@@ -116,7 +111,7 @@ async function resolveMcpAuditOptions(
   return {
     ...resolveMcpUrls(input, discovered),
     ...configuredSettings(input, config ?? {}),
-    checks: forcedChecks ?? resolveChecks(input.checks, config),
+    checks: forcedChecks ?? input.checks ?? resolveChecks(undefined, config),
     threshold: resolveThreshold(input.threshold, config),
     sandbox: sandboxAllowedByEnv(),
   };
