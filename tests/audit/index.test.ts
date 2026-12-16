@@ -66,3 +66,51 @@ describe("buildAuditReport with a build directory", () => {
     expect(serveStaticBuild).not.toHaveBeenCalled();
   });
 });
+
+describe("buildAuditReport passed", () => {
+  it("is false when a requested check errored, threshold or not", async () => {
+    vi.mocked(runAudit).mockResolvedValue([
+      {
+        url: "https://example.com/",
+        status: "ok",
+        error: null,
+        score: 0,
+        categories: [
+          {
+            category: "a11y",
+            status: "errored",
+            error: { message: "axe crashed" },
+            score: 0,
+            findings_count: 0,
+            critical_count: 0,
+            major_count: 0,
+            minor_count: 0,
+          },
+        ],
+        findings: [],
+        metrics: {
+          lcp: null,
+          fid: null,
+          cls: null,
+          fcp: null,
+          ttfb: null,
+          tbt: null,
+          performance_score: null,
+          accessibility_score: null,
+          bundle_size: null,
+          framework_bundle_size: null,
+        },
+        audited_at: "2026-12-16T00:00:00.000Z",
+        duration_ms: 0,
+      },
+    ]);
+
+    const report = await buildAuditReport({
+      ...BASE_OPTIONS,
+      inputMode: "url",
+      urls: ["https://example.com"],
+    });
+
+    expect(report.meta.passed).toBe(false);
+  });
+});

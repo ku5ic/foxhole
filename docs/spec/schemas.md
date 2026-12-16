@@ -176,7 +176,7 @@ export interface RunMeta {
   page_count: number;
   duration_ms: number; // total wall-clock for the entire run
   threshold: number | null;
-  passed: boolean; // true if all pages succeeded and score met threshold
+  passed: boolean; // true if every page and requested check succeeded and score met threshold
   concurrency: number; // value used for this run
   perf_runs: number; // value used for this run
   perf_profile: "desktop" | "mobile" | "none";
@@ -241,7 +241,7 @@ export interface RunDiff {
 Four changes from the v1 spec draft:
 
 1. `before_meta` and `after_meta` are added. The diff needs to surface what configurations were compared.
-2. `comparable` and `comparability_notes` are added. If perf profiles differ between the two runs, or axe versions differ significantly, the diff is suspect. The flag lets consumers decide what to do; the notes explain why.
+2. `comparable` and `comparability_notes` are added. The diff is not comparable when the two runs differ in perf profile, checks run, framework exclusion, input mode, or the set of audited pages, or when an engine's major version changed. The flag lets consumers decide what to do; the notes explain why. Findings on a page or category that errored in either run count as neither regressions nor improvements.
 3. `audited_at` is referenced here via `Pick` and defined in section 1.8.
 4. `metrics_delta` is `Partial<PerformanceMetrics>` with null entries omitted. Only metrics that changed appear.
 
@@ -429,7 +429,7 @@ A few relationships worth stating explicitly because they constrain implementati
 
 3. `PageResult.score` is computed from all findings on the page via a severity-weighted exponential decay curve (see ADR 2). The page scores zero only when there are no ok categories. The run-level `AuditReport.score` is the mean of ok-page scores.
 
-4. `RunMeta.passed` is `true` if and only if every page has `status: "ok"` and `AuditReport.score >= threshold` (or no threshold is set). A single errored page makes the run not passed, even if other pages scored well.
+4. `RunMeta.passed` is `true` if and only if every page has `status: "ok"`, no requested category has `status: "errored"`, and `AuditReport.score >= threshold` (or no threshold is set). A single errored page or check makes the run not passed, even if everything else scored well, and `foxhole run` then exits 2 after writing the report.
 
 5. `RunMeta.checks_run` reflects what was requested via `--checks` minus any categories that errored on every single page. A category that errored on some pages but succeeded on others is still in `checks_run`.
 

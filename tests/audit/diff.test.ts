@@ -238,3 +238,58 @@ describe("diffReports", () => {
     expect(diff.comparability_notes).toHaveLength(0);
   });
 });
+
+describe("diffReports with errored pages and categories", () => {
+  it("does not count an errored after page's old findings as resolved", () => {
+    const before = makeReport({ pages: [basePage({ findings: [makeFinding({ id: "old" })] })] });
+    const after = makeReport({
+      pages: [basePage({ status: "errored", error: { message: "navigation failed" } })],
+    });
+
+    expect(diffReports(before, after).improvements).toHaveLength(0);
+  });
+
+  it("does not count findings of a category that errored on either side", () => {
+    const erroredA11y = {
+      category: "a11y" as const,
+      status: "errored" as const,
+      error: { message: "axe crashed" },
+      score: 0,
+      findings_count: 0,
+      critical_count: 0,
+      major_count: 0,
+      minor_count: 0,
+    };
+    const before = makeReport({
+      pages: [basePage({ categories: [erroredA11y] })],
+    });
+    const after = makeReport({
+      pages: [basePage({ findings: [makeFinding({ id: "new", category: "a11y" })] })],
+    });
+
+    expect(diffReports(before, after).regressions).toHaveLength(0);
+  });
+});
+
+describe("diffReports comparability", () => {
+  it.each([
+    ["checks_run", { checks_run: ["a11y", "perf"] as ("a11y" | "perf")[] }],
+    ["exclude_framework", { exclude_framework: true }],
+    ["input_mode", { input_mode: "urls" as const }],
+  ])("marks runs with a different %s not comparable", (_field, metaChange) => {
+    const before = makeReport();
+    const after = makeReport({ meta: { ...before.meta, ...metaChange } });
+
+    const diff = diffReports(before, after);
+
+    expect(diff.comparable).toBe(false);
+    expect(diff.comparability_notes.length).toBeGreaterThan(0);
+  });
+
+  it("marks runs over a different set of pages not comparable", () => {
+    const before = makeReport();
+    const after = makeReport({ pages: [basePage({ url: "https://example.com/other" })] });
+
+    expect(diffReports(before, after).comparable).toBe(false);
+  });
+});

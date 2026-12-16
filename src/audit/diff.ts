@@ -1,16 +1,31 @@
 import type { AuditReport, Finding, PerformanceMetrics, RunDiff, RunMeta } from "../types/index.js";
+import { ALL_CATEGORIES } from "./score.js";
 
 type RunMetaSnapshot = Pick<
   RunMeta,
   "foxhole_version" | "audited_at" | "perf_profile" | "dependencies"
 >;
 
-function collectFindings(report: AuditReport): Map<string, Finding> {
-  const map = new Map<string, Finding>();
+// "<page url> <category>" for each check that did not run cleanly. Its findings neither regress
+// nor resolve, since a crashed check says nothing about whether an issue was fixed.
+function erroredChecks(report: AuditReport): Set<string> {
+  const errored = new Set<string>();
   for (const page of report.pages) {
-    for (const finding of page.findings) {
-      map.set(finding.id, finding);
+    for (const category of ALL_CATEGORIES) {
+      const summary = page.categories.find((c) => c.category === category);
+      if (page.status === "errored" || summary?.status === "errored") {
+        errored.add(`${page.url} ${category}`);
+      }
     }
+  }
+  return errored;
+}
+
+function collectFindings(report: AuditReport, skip: Set<string>): Map<string, Finding> {
+  const map = new Map<string, Finding>();
+  const findings = report.pages.flatMap((page) => page.findings);
+  for (const finding of findings) {
+    if (!skip.has(`${finding.url} ${finding.category}`)) map.set(finding.id, finding);
   }
   return map;
 }
@@ -50,20 +65,41 @@ function parseMajorVersion(version: string): number {
   return Math.trunc(Number(major));
 }
 
-function computeComparability(
-  before: RunMetaSnapshot,
-  after: RunMetaSnapshot,
-): { comparable: boolean; notes: string[] } {
-  const notes: string[] = [];
+function sortedText(values: string[], separator: string): string {
+  return values.toSorted((a, b) => a.localeCompare(b)).join(separator);
+}
 
-  if (before.perf_profile !== after.perf_profile) {
-    notes.push(`Perf profile changed from "${before.perf_profile}" to "${after.perf_profile}".`);
-  }
+// Settings that change what a run measures; a difference in any makes the two scores incomparable.
+function settingNotes(before: AuditReport, after: AuditReport): string[] {
+  const settings: [string, (report: AuditReport) => string][] = [
+    ["Perf profile", (report): string => report.meta.perf_profile],
+    ["Checks run", (report): string => sortedText(report.meta.checks_run, ",")],
+    ["Framework exclusion", (report): string => String(report.meta.exclude_framework)],
+    ["Input mode", (report): string => report.meta.input_mode],
+    [
+      "Audited pages",
+      (report): string =>
+        sortedText(
+          report.pages.map((page) => page.url),
+          " ",
+        ),
+    ],
+  ];
+  return settings
+    .filter(([, read]) => read(before) !== read(after))
+    .map(([label, read]) => `${label} changed from "${read(before)}" to "${read(after)}".`);
+}
+
+function computeComparability(
+  before: AuditReport,
+  after: AuditReport,
+): { comparable: boolean; notes: string[] } {
+  const notes = settingNotes(before, after);
 
   const deps = ["axe_core", "lighthouse", "playwright"] as const;
   for (const dep of deps) {
-    const beforeMajor = parseMajorVersion(before.dependencies[dep]);
-    const afterMajor = parseMajorVersion(after.dependencies[dep]);
+    const beforeMajor = parseMajorVersion(before.meta.dependencies[dep]);
+    const afterMajor = parseMajorVersion(after.meta.dependencies[dep]);
     if (beforeMajor !== afterMajor && !Number.isNaN(beforeMajor) && !Number.isNaN(afterMajor)) {
       notes.push(
         `${dep} major version changed from ${String(beforeMajor)} to ${String(afterMajor)}.`,
@@ -129,8 +165,9 @@ function summarizeDiff(
 }
 
 function diffReports(before: AuditReport, after: AuditReport): RunDiff {
-  const beforeFindings = collectFindings(before);
-  const afterFindings = collectFindings(after);
+  const skip = new Set([...erroredChecks(before), ...erroredChecks(after)]);
+  const beforeFindings = collectFindings(before, skip);
+  const afterFindings = collectFindings(after, skip);
 
   const afterList = afterFindings.values().toArray();
   const regressions = afterList.filter((finding) => !beforeFindings.has(finding.id));
@@ -142,7 +179,7 @@ function diffReports(before: AuditReport, after: AuditReport): RunDiff {
 
   const beforeMeta = snapshotMeta(before);
   const afterMeta = snapshotMeta(after);
-  const { comparable, notes: comparabilityNotes } = computeComparability(beforeMeta, afterMeta);
+  const { comparable, notes: comparabilityNotes } = computeComparability(before, after);
 
   return {
     before_meta: beforeMeta,

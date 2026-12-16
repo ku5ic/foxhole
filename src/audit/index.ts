@@ -6,7 +6,13 @@ import { summarizeReport } from "./summarize.js";
 import { validateUrl } from "../config/validate.js";
 import { serveStaticBuild } from "../server/static.js";
 import { readFoxholeVersion, readDependencyVersion } from "../version.js";
-import type { AuditReport, CheckCategory, InputMode, ThrottlingPreset } from "../types/index.js";
+import type {
+  AuditReport,
+  CheckCategory,
+  InputMode,
+  PageResult,
+  ThrottlingPreset,
+} from "../types/index.js";
 
 interface BuildAuditOptions {
   urls: string[];
@@ -37,6 +43,17 @@ async function buildAuditReport(options: BuildAuditOptions): Promise<AuditReport
   }
 }
 
+// Pages that failed outright, and checks that errored on pages that loaded.
+function countAuditErrors(pages: PageResult[]): { pages: number; checks: number } {
+  return {
+    pages: pages.filter((page) => page.status === "errored").length,
+    checks: pages
+      .filter((page) => page.status === "ok")
+      .flatMap((page) => page.categories)
+      .filter((category) => category.status === "errored").length,
+  };
+}
+
 async function auditUrls(options: BuildAuditOptions, urls: string[]): Promise<AuditReport> {
   const normalizedUrls = urls.map((url) => validateUrl(url));
   const excludeFramework = options.excludeFramework ?? false;
@@ -61,17 +78,12 @@ async function auditUrls(options: BuildAuditOptions, urls: string[]): Promise<Au
   const prioritizedFixes = prioritizeFindings(allFindings);
 
   const durationMs = Date.now() - startTime;
-  // An all-errored run must never be passed regardless of threshold -- nothing was audited.
-  const allPagesErrored =
-    scoredPages.length > 0 && scoredPages.every((p) => p.status === "errored");
-  let passed: boolean;
-  if (allPagesErrored) {
-    passed = false;
-  } else if (options.threshold === undefined) {
-    passed = true;
-  } else {
-    passed = overallScore >= options.threshold;
-  }
+  // A run with any errored page or check never passes, because part of it went unaudited.
+  const errors = countAuditErrors(scoredPages);
+  const passed =
+    errors.pages === 0 &&
+    errors.checks === 0 &&
+    (options.threshold === undefined || overallScore >= options.threshold);
   const summary = summarizeReport(scoredPages, overallScore, passed, excludeFramework);
 
   return {
@@ -111,4 +123,4 @@ async function auditUrls(options: BuildAuditOptions, urls: string[]): Promise<Au
   };
 }
 
-export { buildAuditReport };
+export { buildAuditReport, countAuditErrors };

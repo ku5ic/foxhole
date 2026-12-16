@@ -8,7 +8,7 @@ import { discoverConfig } from "../../config/discover.js";
 import type { DiscoveredConfig } from "../../config/discover.js";
 import type { FoxholeConfig } from "../../config/schema.js";
 import { resolveRunOptions } from "../../config/resolve-options.js";
-import { buildAuditReport } from "../../audit/index.js";
+import { buildAuditReport, countAuditErrors } from "../../audit/index.js";
 import { renderMarkdownReport } from "../../report/markdown.js";
 import type { RunOptions } from "../options.js";
 import type { AuditReport } from "../../types/index.js";
@@ -145,6 +145,16 @@ async function writeReport(
   }
 }
 
+function describeAuditErrors(errors: { pages: number; checks: number }, pageCount: number): string {
+  const parts = [
+    errors.pages > 0
+      ? `${String(errors.pages)} of ${String(pageCount)} pages could not be audited`
+      : "",
+    errors.checks > 0 ? `${String(errors.checks)} checks errored` : "",
+  ].filter((part) => part !== "");
+  return `${parts.join(" and ")}; the report lists each error`;
+}
+
 async function handleRun(options: RunOptions): Promise<number> {
   const discovered = await discoverConfig(options.config);
   const quiet = options.quiet ?? false;
@@ -160,8 +170,9 @@ async function handleRun(options: RunOptions): Promise<number> {
   const report = await auditTargets(mode, options, discovered?.config, { ...settings, quiet });
   await writeReport(report, outputFormat, out);
 
-  if (report.pages.length > 0 && report.pages.every((p) => p.status === "errored")) {
-    throw new RunnerError("no pages could be audited");
+  const errors = countAuditErrors(report.pages);
+  if (errors.pages > 0 || errors.checks > 0) {
+    throw new RunnerError(describeAuditErrors(errors, report.pages.length));
   }
 
   return report.meta.passed ? 0 : 1;

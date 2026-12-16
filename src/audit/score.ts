@@ -118,7 +118,7 @@ function scoreReport(pages: PageResult[]): number {
   return Math.round(total / okPages.length);
 }
 
-export { scorePage, scoreReport };
+export { scorePage, scoreReport, ALL_CATEGORIES };
 export type { ScorePageOptions };
 /**
 @internal
