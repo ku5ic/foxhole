@@ -1,5 +1,2 @@
-overrides:
-  "@opentelemetry/core": ^2.9.0
-
 allowBuilds:
   esbuild: true
