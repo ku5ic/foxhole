@@ -16,6 +16,8 @@ const foxholeConfigSchema = z
     out: z.string().optional(),
     threshold: z.number().min(0).max(100).optional(),
     exclude_framework: z.boolean().optional().default(false),
+    // Lets MCP audits reach private and link-local addresses, which they refuse by default.
+    allow_private_network: z.boolean().optional(),
   })
   // Rejects unknown keys so typos in config files surface as errors rather than silently being ignored.
   .strict();

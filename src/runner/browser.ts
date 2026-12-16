@@ -44,7 +44,7 @@ async function findFreePort(): Promise<number> {
 // and the Chrome CDP port that Lighthouse should connect to.
 // Audited pages are untrusted content, so the sandbox stays on unless the caller turns it off,
 // usually for root inside a container.
-async function createBrowser(options: { sandbox: boolean }): Promise<{
+async function createBrowser(options: { sandbox: boolean; proxyServer?: string }): Promise<{
   browser: Browser;
   server: BrowserServer;
   cdpPort: number;
@@ -63,6 +63,7 @@ async function createBrowser(options: { sandbox: boolean }): Promise<{
       headless: true,
       host: "127.0.0.1",
       chromiumSandbox: options.sandbox,
+      ...(options.proxyServer !== undefined && { proxy: { server: options.proxyServer } }),
       args: ["--disable-dev-shm-usage", `--remote-debugging-port=${String(cdpPort)}`],
     });
     const browser = await chromium.connect(server.wsEndpoint());

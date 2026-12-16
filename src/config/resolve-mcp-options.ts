@@ -32,6 +32,7 @@ interface ResolvedMcpAudit {
   concurrency: number;
   excludeFramework: boolean;
   sandbox: boolean;
+  blockPrivateNetwork: boolean;
 }
 
 function resolveMcpUrls(
@@ -99,6 +100,7 @@ async function resolveMcpAuditOptions(
     concurrency: fromConfig.concurrency ?? DEFAULT_CONCURRENCY,
     excludeFramework: fromConfig.exclude_framework ?? false,
     sandbox: sandboxAllowedByEnv(),
+    blockPrivateNetwork: fromConfig.allow_private_network !== true,
   };
 }
 

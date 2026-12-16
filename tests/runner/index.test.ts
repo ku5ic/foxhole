@@ -81,6 +81,15 @@ beforeEach(() => {
   vi.mocked(createPage).mockImplementation(() => Promise.resolve(makeFakePage() as never));
 });
 
+// The options most runner cases leave at their defaults.
+const RUNNER_DEFAULTS = {
+  quiet: true,
+  throttling: "none",
+  concurrency: 1,
+  sandbox: true,
+  blockPrivateNetwork: false,
+} as const;
+
 describe("runAudit - navigation failure", () => {
   it("emits an errored PageResult shaped per spec when browser creation fails", async () => {
     const stderr = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
@@ -89,10 +98,7 @@ describe("runAudit - navigation failure", () => {
     const results = await runAudit({
       urls: ["https://example.com/a"],
       checks: ["a11y", "perf"],
-      quiet: true,
-      throttling: "none",
-      concurrency: 1,
-      sandbox: true,
+      ...RUNNER_DEFAULTS,
     });
 
     expect(results).toHaveLength(1);
@@ -127,10 +133,7 @@ describe("runAudit - navigation failure", () => {
     const results = await runAudit({
       urls: ["https://example.com/a", "https://example.com/b"],
       checks: ["a11y"],
-      quiet: true,
-      throttling: "none",
-      concurrency: 1,
-      sandbox: true,
+      ...RUNNER_DEFAULTS,
     });
 
     expect(results).toHaveLength(2);
@@ -147,10 +150,7 @@ describe("runAudit - navigation failure", () => {
     const results = await runAudit({
       urls: ["a", "b", "c"],
       checks: ["semantic"],
-      quiet: true,
-      throttling: "none",
-      concurrency: 1,
-      sandbox: true,
+      ...RUNNER_DEFAULTS,
     });
 
     expect(results).toHaveLength(3);
@@ -165,10 +165,7 @@ describe("runAudit - navigation failure", () => {
       runAudit({
         urls: ["https://example.com/a"],
         checks: ["a11y"],
-        quiet: true,
-        throttling: "none",
-        concurrency: 1,
-        sandbox: true,
+        ...RUNNER_DEFAULTS,
       }),
     ).rejects.toBeInstanceOf(TypeError);
   });
@@ -190,10 +187,7 @@ describe("runAudit - per-category error isolation", () => {
     const results = await runAudit({
       urls: ["https://example.com"],
       checks: ["a11y", "semantic"],
-      quiet: true,
-      throttling: "none",
-      concurrency: 1,
-      sandbox: true,
+      ...RUNNER_DEFAULTS,
     });
 
     expect(results).toHaveLength(1);
@@ -232,10 +226,7 @@ describe("runAudit - per-category error isolation", () => {
     const results = await runAudit({
       urls: ["https://example.com"],
       checks: ["a11y", "semantic"],
-      quiet: true,
-      throttling: "none",
-      concurrency: 1,
-      sandbox: true,
+      ...RUNNER_DEFAULTS,
     });
 
     expect(results[0]?.findings).toHaveLength(1);
@@ -250,10 +241,7 @@ describe("runAudit - per-category error isolation", () => {
     const results = await runAudit({
       urls: ["https://example.com"],
       checks: ["a11y", "semantic"],
-      quiet: true,
-      throttling: "none",
-      concurrency: 1,
-      sandbox: true,
+      ...RUNNER_DEFAULTS,
     });
 
     expect(results[0]?.status).toBe("ok");
@@ -275,10 +263,7 @@ describe("runAudit - duration_ms", () => {
     const results = await runAudit({
       urls: ["https://example.com"],
       checks: ["a11y"],
-      quiet: true,
-      throttling: "none",
-      concurrency: 1,
-      sandbox: true,
+      ...RUNNER_DEFAULTS,
     });
 
     expect(results[0]?.duration_ms).toBeGreaterThanOrEqual(0);
@@ -292,10 +277,7 @@ describe("runAudit - duration_ms", () => {
     const results = await runAudit({
       urls: ["https://example.com"],
       checks: ["a11y"],
-      quiet: true,
-      throttling: "none",
-      concurrency: 1,
-      sandbox: true,
+      ...RUNNER_DEFAULTS,
     });
 
     expect(results[0]?.duration_ms).toBeGreaterThanOrEqual(0);
@@ -318,10 +300,8 @@ describe("runAudit - perf-noise warning", () => {
     await runAudit({
       urls: ["https://example.com/a", "https://example.com/b"],
       checks: ["perf", "a11y"],
-      quiet: true,
-      throttling: "none",
+      ...RUNNER_DEFAULTS,
       concurrency: 2,
-      sandbox: true,
     });
 
     expect(stderr).toHaveBeenCalledWith(
@@ -335,10 +315,7 @@ describe("runAudit - perf-noise warning", () => {
     await runAudit({
       urls: ["https://example.com"],
       checks: ["perf"],
-      quiet: true,
-      throttling: "none",
-      concurrency: 1,
-      sandbox: true,
+      ...RUNNER_DEFAULTS,
     });
 
     const perfWarningCalls = stderr.mock.calls.filter((args) =>
@@ -353,10 +330,8 @@ describe("runAudit - perf-noise warning", () => {
     await runAudit({
       urls: ["https://example.com/a", "https://example.com/b"],
       checks: ["a11y"],
-      quiet: true,
-      throttling: "none",
+      ...RUNNER_DEFAULTS,
       concurrency: 2,
-      sandbox: true,
     });
 
     const perfWarningCalls = stderr.mock.calls.filter((args) =>
@@ -371,10 +346,8 @@ describe("runAudit - perf-noise warning", () => {
     await runAudit({
       urls: ["https://example.com"],
       checks: ["perf"],
-      quiet: true,
+      ...RUNNER_DEFAULTS,
       throttling: "desktop",
-      concurrency: 1,
-      sandbox: true,
     });
 
     expect(vi.mocked(runLighthouse)).toHaveBeenCalledWith("https://example.com", 9222, "desktop");

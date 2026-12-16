@@ -20,6 +20,7 @@ interface BuildAuditOptions {
   sourceMaps: "auto" | "on" | "off";
   excludeFramework?: boolean;
   sandbox: boolean;
+  blockPrivateNetwork?: boolean;
   // A local build directory to serve; root-relative urls ("/about.html") resolve against it.
   build?: string | undefined;
 }
@@ -49,6 +50,7 @@ async function auditUrls(options: BuildAuditOptions, urls: string[]): Promise<Au
     throttling: options.throttling,
     concurrency: options.concurrency,
     sandbox: options.sandbox,
+    blockPrivateNetwork: options.blockPrivateNetwork ?? false,
   });
 
   const scoreOptions: ScorePageOptions = { requestedChecks: options.checks, excludeFramework };

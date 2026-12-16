@@ -29,6 +29,7 @@ const runPerformanceAuditTool = {
       perfRuns: 1,
       sourceMaps: "auto",
       sandbox: resolved.sandbox,
+      blockPrivateNetwork: resolved.blockPrivateNetwork,
       excludeFramework: resolved.excludeFramework,
     });
     const page = boundReportForAgent(report).pages[0];

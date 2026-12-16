@@ -30,6 +30,7 @@ const runAccessibilityAuditTool = {
       perfRuns: 1,
       sourceMaps: "auto",
       sandbox: resolved.sandbox,
+      blockPrivateNetwork: resolved.blockPrivateNetwork,
     });
     const findings: Finding[] = boundReportForAgent(report).pages.flatMap((p) => p.findings);
     return JSON.stringify(findings);

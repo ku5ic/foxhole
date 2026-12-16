@@ -2,6 +2,7 @@ import type { Browser, Page } from "playwright";
 
 import { RunnerError, formatErrorChain } from "../errors.js";
 import { createBrowser, createPage, waitForPageReady } from "./browser.js";
+import { BLOCKED_HEADER, startNetworkGuard } from "./network-guard.js";
 import { runAxe } from "./axe.js";
 import { runLighthouse } from "./lighthouse.js";
 import type { LighthouseRunnerResult } from "./lighthouse.js";
@@ -23,6 +24,8 @@ interface RunnerOptions {
   throttling: ThrottlingPreset;
   concurrency: number;
   sandbox: boolean;
+  // Route Chromium through the network guard, refusing private and link-local addresses.
+  blockPrivateNetwork: boolean;
 }
 
 interface CheckOutcome {
@@ -160,11 +163,16 @@ const CHECK_RUNNERS: Record<CheckCategory, (context: PageContext) => Promise<Che
 const CHECK_ORDER: CheckCategory[] = ["a11y", "perf", "semantic", "bundle"];
 
 async function navigate(page: Page, url: string): Promise<void> {
+  let blocked: string | undefined;
   try {
-    await page.goto(url, { waitUntil: "domcontentloaded" });
-    await waitForPageReady(page);
+    const response = await page.goto(url, { waitUntil: "domcontentloaded" });
+    blocked = response?.headers()[BLOCKED_HEADER];
+    if (blocked === undefined) await waitForPageReady(page);
   } catch (cause) {
     throw new RunnerError("Failed to navigate to page", cause);
+  }
+  if (blocked !== undefined) {
+    throw new RunnerError(`Navigation reached a private network address: ${page.url()}`);
   }
 }
 
@@ -192,9 +200,16 @@ async function runChecks(
   return { findings, metrics, errored };
 }
 
-async function auditInBrowser(url: string, options: RunnerOptions): Promise<PageResult> {
+async function auditInBrowser(
+  url: string,
+  options: RunnerOptions,
+  proxyServer?: string,
+): Promise<PageResult> {
   const startTime = Date.now();
-  const { browser, server, cdpPort } = await createBrowser({ sandbox: options.sandbox });
+  const { browser, server, cdpPort } = await createBrowser({
+    sandbox: options.sandbox,
+    ...(proxyServer !== undefined && { proxyServer }),
+  });
   try {
     const page = await createPage(browser);
     if (options.checks.some((c) => c !== "bundle")) {
@@ -224,11 +239,21 @@ async function auditInBrowser(url: string, options: RunnerOptions): Promise<Page
   }
 }
 
+async function auditGuarded(url: string, options: RunnerOptions): Promise<PageResult> {
+  if (!options.blockPrivateNetwork) return auditInBrowser(url, options);
+  const guard = await startNetworkGuard();
+  try {
+    return await auditInBrowser(url, options, guard.url);
+  } finally {
+    await guard.close();
+  }
+}
+
 async function auditSinglePage(url: string, options: RunnerOptions): Promise<PageResult> {
   const pageStartTime = Date.now();
   log(`Auditing ${url}`, options.quiet);
   try {
-    return await auditInBrowser(url, options);
+    return await auditGuarded(url, options);
   } catch (error) {
     if (!(error instanceof RunnerError)) throw error;
     const msg = formatErrorChain(error);
