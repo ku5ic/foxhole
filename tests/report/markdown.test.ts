@@ -497,3 +497,44 @@ describe("renderMarkdownReport findings - framework kind annotation", () => {
     expect(output).not.toContain("(application)");
   });
 });
+
+describe("renderMarkdownReport escaping", () => {
+  const payload = "<img src=x onerror=alert(1)> [click](https://evil.example)";
+
+  it("escapes HTML and link syntax in finding text", () => {
+    const report = makeReport([
+      makePage([okCategory()], [makeFinding({ title: payload, description: payload })]),
+    ]);
+
+    const output = renderMarkdownReport(report);
+
+    expect(output).not.toMatch(/(?<!\\)<img/);
+    expect(output).not.toMatch(/(?<!\\)\]\(https:\/\/evil/);
+    expect(output).toContain(String.raw`\<img src=x onerror=alert\(1\)\>`);
+  });
+
+  it("escapes fix titles and page URLs", () => {
+    const report = makeReport([
+      { ...makePage([okCategory()]), url: "https://example.com/<b>x</b>" },
+      makePage([okCategory()]),
+    ]);
+    report.prioritized_fixes = [
+      {
+        rank: 1,
+        finding_ids: ["abc123"],
+        rule_id: "a11y/test",
+        title: payload,
+        description: "1 minor accessibility finding that should be addressed.",
+        effort: "low",
+        severity: "minor",
+        category: "a11y",
+        pages_affected: ["https://example.com"],
+      },
+    ];
+
+    const output = renderMarkdownReport(report);
+
+    expect(output).not.toMatch(/(?<!\\)<img/);
+    expect(output).not.toMatch(/(?<!\\)<b>/);
+  });
+});

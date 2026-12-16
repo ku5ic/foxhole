@@ -6,7 +6,7 @@ import { RunnerError } from "../errors.js";
 import { catalogLookup } from "./catalog-lookup.js";
 import { buildSemanticPath, buildTextFingerprint } from "./finding-id.js";
 import { makeFinding } from "./make-finding.js";
-import { sanitizeSelector } from "./sanitize.js";
+import { plainRuleId, sanitizeSelector } from "./sanitize.js";
 import type { Finding } from "../types/index.js";
 
 interface SemanticRunnerResult {
@@ -118,19 +118,20 @@ const SEMANTIC_CHECKS_SCRIPT = `(() => {
 })()`;
 
 function mapSemanticResultToFindings(result: SemanticCheckResult, pageUrl: string): Finding[] {
-  const ruleId = `semantic/${result.check}`;
+  const check = plainRuleId(result.check, "unknown-check");
+  const ruleId = `semantic/${check}`;
   const entry = catalogLookup(ruleId);
 
   return result.issues.map((issue) => {
     const semanticPath = issue.outerHTML === null ? "" : buildSemanticPath(issue.outerHTML);
-    const textFingerprint = buildTextFingerprint({ ruleId: result.check, detail: issue.detail });
+    const textFingerprint = buildTextFingerprint({ ruleId: check, detail: issue.detail });
     return makeFinding({
       category: "semantic",
       ruleId,
       pageUrl,
       severity: entry ? entry.default_severity : "minor",
       effort: entry ? entry.default_effort : "low",
-      title: entry ? entry.title_template : result.check,
+      title: entry ? entry.title_template : `Semantic check ${check} failed`,
       description: issue.detail,
       recommendation: entry ? entry.recommendation : "Review and fix the semantic issue.",
       textFingerprint,

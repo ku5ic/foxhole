@@ -21,12 +21,10 @@ const SEVERITY_ORDER: Record<string, number> = {
   minor: 2,
 };
 
+// Page-derived strings (URLs, error messages, finding text) must not open code spans, HTML tags,
+// or links when the report is rendered.
 function sanitizeMarkdownText(text: string): string {
-  // Escapes backticks only. Backticks are the primary injection vector (inline code spans in prose
-  // and headings). Other markdown control chars (#, -, *, |) are not escaped here because titles
-  // and recommendations are catalog-controlled and the risk is low; leading-| table injection is
-  // not reachable via finding fields that are interpolated outside of table cells.
-  return text.replaceAll("`", "\\`");
+  return text.replaceAll(/[\\`<>[\]()]/g, String.raw`\$&`);
 }
 
 function formatMs(ms: number): string {
@@ -44,11 +42,11 @@ function renderTitle(report: AuditReport): string {
 
   if (report.pages.length === 1) {
     const url = report.pages[0]?.url ?? "unknown";
-    lines.push(`**URL:** ${url}`);
+    lines.push(`**URL:** ${sanitizeMarkdownText(url)}`);
   } else {
     lines.push(`**Pages audited (${String(report.pages.length)}):**`, "");
     for (const page of report.pages) {
-      lines.push(`- ${page.url}`);
+      lines.push(`- ${sanitizeMarkdownText(page.url)}`);
     }
     lines.push("");
   }
@@ -115,7 +113,7 @@ function renderCategoryTableLines(categories: CategorySummary[]): string[] {
   if (erroredEntries.length > 0) {
     lines.push("", "**Errors:**", "");
     for (const cat of erroredEntries) {
-      lines.push(`- ${CATEGORY_LABELS[cat.category]}: ${cat.error.message}`);
+      lines.push(`- ${CATEGORY_LABELS[cat.category]}: ${sanitizeMarkdownText(cat.error.message)}`);
     }
   }
 
@@ -131,7 +129,7 @@ function renderResultsByPage(pages: PageResult[]): string {
   const lines = ["## Results by page", ""];
 
   for (const page of pages) {
-    lines.push(`### ${page.url} - score ${String(page.score)}`, "");
+    lines.push(`### ${sanitizeMarkdownText(page.url)} - score ${String(page.score)}`, "");
     const tableLines = renderCategoryTableLines(page.categories);
     if (tableLines.length > 0) {
       lines.push(...tableLines);
@@ -149,7 +147,7 @@ function renderFixes(fixes: Fix[]): string {
 
   for (const fix of fixes) {
     lines.push(
-      `### ${String(fix.rank)}. ${fix.title}`,
+      `### ${String(fix.rank)}. ${sanitizeMarkdownText(fix.title)}`,
       "",
       `**Effort:** ${fix.effort.charAt(0).toUpperCase()}${fix.effort.slice(1)} | **Severity:** ${fix.severity.charAt(0).toUpperCase()}${fix.severity.slice(1)} | **Category:** ${CATEGORY_LABELS[fix.category]}`,
       "",

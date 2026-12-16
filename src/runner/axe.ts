@@ -9,7 +9,7 @@ import { RunnerError } from "../errors.js";
 import { catalogLookup } from "./catalog-lookup.js";
 import { buildSemanticPath, buildTextFingerprint } from "./finding-id.js";
 import { makeFinding } from "./make-finding.js";
-import { sanitizeSelector } from "./sanitize.js";
+import { plainRuleId, sanitizeSelector } from "./sanitize.js";
 import type { Finding, Severity } from "../types/index.js";
 
 interface AxeRunnerResult {
@@ -61,6 +61,9 @@ function parseAxeViolations(raw: unknown): AxeViolation[] {
   return result.data as AxeViolation[];
 }
 
+const AXE_RULE_LIST_URL =
+  "https://github.com/dequelabs/axe-core/blob/develop/doc/rule-descriptions.md";
+
 const SEVERITY_MAP: Record<string, Severity> = {
   critical: "critical",
   serious: "critical",
@@ -86,17 +89,22 @@ function extractWcag(tags: string[]): string | null {
 }
 
 function mapAxeViolationToFindings(violation: AxeViolation, pageUrl: string): Finding[] {
-  const ruleId = `a11y/${violation.id}`;
+  const id = plainRuleId(violation.id, "unknown-rule");
+  const ruleId = `a11y/${id}`;
   const entry = catalogLookup(ruleId);
 
   const severity = entry ? entry.default_severity : mapAxeImpactToSeverity(violation.impact);
   const effort = entry ? entry.default_effort : ("medium" as const);
   const wcag = entry ? entry.wcag : extractWcag(violation.tags);
-  const title = entry ? entry.title_template : violation.help;
-  const description = entry ? entry.description_template : violation.description;
+  // axe runs inside the audited page, so its help text and URL are page-controlled; a rule
+  // the catalog lacks gets text built here instead.
+  const title = entry ? entry.title_template : `Accessibility rule ${id} failed`;
+  const description = entry
+    ? entry.description_template
+    : `axe-core reported a violation of ${id}, a rule the foxhole catalog does not describe.`;
   const recommendation = entry
     ? entry.recommendation
-    : `Review this issue using axe-core documentation: ${violation.helpUrl}`;
+    : `Look up ${id} in the axe-core rule list: ${AXE_RULE_LIST_URL}`;
 
   if (violation.nodes.length === 0) {
     return [
@@ -109,7 +117,7 @@ function mapAxeViolationToFindings(violation: AxeViolation, pageUrl: string): Fi
         title,
         description,
         recommendation,
-        textFingerprint: buildTextFingerprint({ ruleId: violation.id, detail: "" }),
+        textFingerprint: buildTextFingerprint({ ruleId: id, detail: "" }),
         wcag,
         impact: violation.impact ?? null,
       }),
@@ -121,7 +129,7 @@ function mapAxeViolationToFindings(violation: AxeViolation, pageUrl: string): Fi
     const selector = selectorRaw === undefined ? null : sanitizeSelector(selectorRaw);
     const semanticPath = buildSemanticPath(node.html);
     const textFingerprint = buildTextFingerprint({
-      ruleId: violation.id,
+      ruleId: id,
       detail: selectorRaw ?? "",
     });
     return makeFinding({

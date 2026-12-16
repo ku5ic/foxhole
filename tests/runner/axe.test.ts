@@ -69,26 +69,33 @@ describe("mapAxeViolationToFindings - catalog miss fallback", () => {
     expect(finding?.severity).toBe("critical");
   });
 
-  it("uses axe help text as title when rule is not in catalog", () => {
-    const [finding] = mapAxeViolationToFindings(
-      makeViolation({ id: "custom-unknown-rule", help: "Custom help text" }),
-      PAGE_URL,
-    );
-    expect(finding?.title).toBe("Custom help text");
-  });
-
-  it("uses generic recommendation referencing helpUrl when rule is not in catalog", () => {
+  it("ignores page-supplied text and builds its own when the rule is not in catalog", () => {
+    const payload = "<img src=x onerror=alert(1)> [click](https://evil.example)";
     const [finding] = mapAxeViolationToFindings(
       makeViolation({
         id: "custom-unknown-rule",
-        helpUrl: "https://dequeuniversity.com/rules/axe/4.10/custom-unknown-rule",
+        help: payload,
+        description: payload,
+        helpUrl: "https://evil.example/phish",
       }),
       PAGE_URL,
     );
-    expect(finding?.recommendation).toContain("axe-core documentation");
+    const text = `${finding?.title ?? ""} ${finding?.description ?? ""} ${finding?.recommendation ?? ""}`;
+    expect(text).not.toContain("<img");
+    expect(text).not.toContain("evil.example");
+    expect(finding?.title).toContain("custom-unknown-rule");
     expect(finding?.recommendation).toContain(
-      "https://dequeuniversity.com/rules/axe/4.10/custom-unknown-rule",
+      "https://github.com/dequelabs/axe-core/blob/develop/doc/rule-descriptions.md",
     );
+  });
+
+  it("replaces a rule id that is not a plain axe id", () => {
+    const [finding] = mapAxeViolationToFindings(
+      makeViolation({ id: "x<script>alert(1)</script>" }),
+      PAGE_URL,
+    );
+    expect(finding?.rule_id).toBe("a11y/unknown-rule");
+    expect(finding?.title).not.toContain("<script>");
   });
 
   it("falls back to extractWcag from tags when rule is not in catalog", () => {

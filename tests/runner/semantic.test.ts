@@ -239,3 +239,14 @@ describe("parseSemanticResults", () => {
     expect(() => parseSemanticResults([bad])).toThrow(RunnerError);
   });
 });
+
+describe("uncatalogued check", () => {
+  it("uses a generic title instead of the page-supplied check name", () => {
+    const [finding] = mapSemanticResultToFindings(
+      makeResult("<b>injected</b>", single("detail")),
+      PAGE_URL,
+    );
+    expect(finding?.title).not.toContain("<b>");
+    expect(finding?.rule_id).toBe("semantic/unknown-check");
+  });
+});
