@@ -27,6 +27,7 @@ const runPerformanceAuditTool = {
       concurrency: resolved.concurrency,
       perfRuns: 1,
       sourceMaps: "auto",
+      sandbox: resolved.sandbox,
       excludeFramework: resolved.excludeFramework,
     });
     const page = report.pages[0];

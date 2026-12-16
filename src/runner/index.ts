@@ -22,6 +22,7 @@ interface RunnerOptions {
   quiet: boolean;
   throttling: ThrottlingPreset;
   concurrency: number;
+  sandbox: boolean;
 }
 
 interface CheckOutcome {
@@ -193,7 +194,7 @@ async function runChecks(
 
 async function auditInBrowser(url: string, options: RunnerOptions): Promise<PageResult> {
   const startTime = Date.now();
-  const { browser, server, cdpPort } = await createBrowser();
+  const { browser, server, cdpPort } = await createBrowser({ sandbox: options.sandbox });
   try {
     const page = await createPage(browser);
     if (options.checks.some((c) => c !== "bundle")) {

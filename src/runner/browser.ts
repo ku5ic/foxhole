@@ -42,7 +42,9 @@ async function findFreePort(): Promise<number> {
 
 // Returns the Playwright browser, the BrowserServer (needed for server.close()),
 // and the Chrome CDP port that Lighthouse should connect to.
-async function createBrowser(): Promise<{
+// Audited pages are untrusted content, so the sandbox stays on unless the caller turns it off,
+// usually for root inside a container.
+async function createBrowser(options: { sandbox: boolean }): Promise<{
   browser: Browser;
   server: BrowserServer;
   cdpPort: number;
@@ -59,6 +61,8 @@ async function createBrowser(): Promise<{
     const cdpPort = await findFreePort();
     server = await chromium.launchServer({
       headless: true,
+      host: "127.0.0.1",
+      chromiumSandbox: options.sandbox,
       args: ["--disable-dev-shm-usage", `--remote-debugging-port=${String(cdpPort)}`],
     });
     const browser = await chromium.connect(server.wsEndpoint());

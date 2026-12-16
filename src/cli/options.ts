@@ -11,4 +11,5 @@ export interface RunOptions {
   concurrency?: number;
   quiet?: boolean;
   excludeFramework?: boolean;
+  sandbox?: boolean;
 }

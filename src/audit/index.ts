@@ -19,6 +19,7 @@ interface BuildAuditOptions {
   perfRuns: number;
   sourceMaps: "auto" | "on" | "off";
   excludeFramework?: boolean;
+  sandbox: boolean;
   // A local build directory to serve; root-relative urls ("/about.html") resolve against it.
   build?: string | undefined;
 }
@@ -47,6 +48,7 @@ async function auditUrls(options: BuildAuditOptions, urls: string[]): Promise<Au
     quiet: options.quiet,
     throttling: options.throttling,
     concurrency: options.concurrency,
+    sandbox: options.sandbox,
   });
 
   const scoreOptions: ScorePageOptions = { requestedChecks: options.checks, excludeFramework };

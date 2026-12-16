@@ -20,6 +20,7 @@ const BASE_OPTIONS = {
   concurrency: 1,
   perfRuns: 1,
   sourceMaps: "auto" as const,
+  sandbox: true,
 };
 
 const close = vi.fn(() => Promise.resolve());

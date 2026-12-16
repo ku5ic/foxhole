@@ -36,21 +36,21 @@ describe("createBrowser", () => {
   it("throws RunnerError with install instructions when Chromium executable is missing", async () => {
     mockAccess.mockRejectedValueOnce(new Error("ENOENT"));
 
-    await expect(createBrowser()).rejects.toMatchObject({
+    await expect(createBrowser({ sandbox: true })).rejects.toMatchObject({
       message: "Chromium is not installed. Run: npx playwright install chromium",
     });
-    await expect(createBrowser()).rejects.toBeInstanceOf(RunnerError);
+    await expect(createBrowser({ sandbox: true })).rejects.toBeInstanceOf(RunnerError);
   });
 
   it("throws RunnerError with the original cause when chromium.launchServer rejects", async () => {
     const cause = new Error("server launch failed");
     mockLaunchServer.mockRejectedValue(cause);
 
-    await expect(createBrowser()).rejects.toMatchObject({
+    await expect(createBrowser({ sandbox: true })).rejects.toMatchObject({
       message: "Failed to launch browser",
       cause,
     });
-    await expect(createBrowser()).rejects.toBeInstanceOf(RunnerError);
+    await expect(createBrowser({ sandbox: true })).rejects.toBeInstanceOf(RunnerError);
   });
 
   it("closes the server when chromium.connect rejects", async () => {
@@ -61,7 +61,7 @@ describe("createBrowser", () => {
     mockLaunchServer.mockResolvedValue(fakeServer);
     mockConnect.mockRejectedValue(new Error("connect failed"));
 
-    await expect(createBrowser()).rejects.toBeInstanceOf(RunnerError);
+    await expect(createBrowser({ sandbox: true })).rejects.toBeInstanceOf(RunnerError);
     expect(fakeServer.close).toHaveBeenCalledOnce();
   });
 
@@ -74,12 +74,38 @@ describe("createBrowser", () => {
     mockLaunchServer.mockResolvedValue(fakeServer);
     mockConnect.mockResolvedValue(fakeBrowser);
 
-    const { cdpPort } = await createBrowser();
+    const { cdpPort } = await createBrowser({ sandbox: true });
 
     expect(cdpPort).toBeGreaterThan(0);
     expect(Number.isSafeInteger(cdpPort)).toBe(true);
     const launchArgs = (mockLaunchServer.mock.calls as [{ args: string[] }][])[0]?.[0]?.args;
     expect(launchArgs).toContain(`--remote-debugging-port=${String(cdpPort)}`);
+  });
+});
+
+function launchOptions(): { chromiumSandbox?: boolean; host?: string } | undefined {
+  return (mockLaunchServer.mock.calls as [{ chromiumSandbox?: boolean; host?: string }][])[0]?.[0];
+}
+
+describe("createBrowser sandboxing", () => {
+  beforeEach(() => {
+    mockLaunchServer.mockResolvedValue({
+      wsEndpoint: vi.fn(() => "ws://127.0.0.1:9222/devtools/browser/test"),
+      close: vi.fn(() => Promise.resolve()),
+    });
+    mockConnect.mockResolvedValue({ close: vi.fn() });
+  });
+
+  it("keeps the Chromium sandbox on and binds the browser server to loopback by default", async () => {
+    await createBrowser({ sandbox: true });
+
+    expect(launchOptions()).toMatchObject({ chromiumSandbox: true, host: "127.0.0.1" });
+  });
+
+  it("turns the sandbox off only when asked", async () => {
+    await createBrowser({ sandbox: false });
+
+    expect(launchOptions()).toMatchObject({ chromiumSandbox: false, host: "127.0.0.1" });
   });
 });
 

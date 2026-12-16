@@ -93,6 +93,10 @@ function registerRunCommand(program: Command): void {
     .option("--concurrency <n>", "number of URLs to audit in parallel", Number.parseInt)
     .option("--quiet", "suppress progress output")
     .option("--exclude-framework", "exclude framework findings from score computation")
+    .option(
+      "--no-sandbox",
+      "run Chromium without its sandbox (for root in a container); FOXHOLE_NO_SANDBOX=1 does the same",
+    )
     .addHelpText(
       "after",
       `
@@ -108,7 +112,7 @@ Config file (foxhole.config.json) is auto-discovered in the current directory wh
 
 type AuditSettings = Pick<
   Parameters<typeof buildAuditReport>[0],
-  "checks" | "quiet" | "threshold" | "throttling" | "concurrency" | "excludeFramework"
+  "checks" | "quiet" | "threshold" | "throttling" | "concurrency" | "excludeFramework" | "sandbox"
 >;
 
 function auditTargets(
@@ -151,17 +155,9 @@ async function handleRun(options: RunOptions): Promise<number> {
 
   const mode = validateInputMode(options, discovered);
 
-  const { checks, threshold, outputFormat, throttling, concurrency, out, excludeFramework } =
-    resolveRunOptions(options, discovered?.config);
+  const { outputFormat, out, ...settings } = resolveRunOptions(options, discovered?.config);
 
-  const report = await auditTargets(mode, options, discovered?.config, {
-    checks,
-    quiet,
-    threshold,
-    throttling,
-    concurrency,
-    excludeFramework,
-  });
+  const report = await auditTargets(mode, options, discovered?.config, { ...settings, quiet });
   await writeReport(report, outputFormat, out);
 
   if (report.pages.length > 0 && report.pages.every((p) => p.status === "errored")) {

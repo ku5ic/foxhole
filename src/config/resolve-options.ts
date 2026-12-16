@@ -18,6 +18,7 @@ interface ResolvedRunOptions {
   concurrency: number;
   out: string | undefined;
   excludeFramework: boolean;
+  sandbox: boolean;
 }
 
 const VALID_THROTTLING: ReadonlySet<ThrottlingPreset> = new Set(["desktop", "mobile", "none"]);
@@ -29,6 +30,11 @@ function splitList(raw: string): string[] {
 // Flag wins, then config, then the default.
 function pick<T>(flag: T | undefined, fromConfig: T | undefined, fallback: T): T {
   return flag ?? fromConfig ?? fallback;
+}
+
+// FOXHOLE_NO_SANDBOX=1 turns the Chromium sandbox off where a flag can't be passed, as for MCP.
+function sandboxAllowedByEnv(): boolean {
+  return process.env.FOXHOLE_NO_SANDBOX !== "1";
 }
 
 function resolveChecks(flag: string | undefined, config?: FoxholeConfig): CheckCategory[] {
@@ -63,6 +69,7 @@ function resolveRunOptions(
     concurrency?: number;
     out?: string;
     excludeFramework?: boolean;
+    sandbox?: boolean;
   },
   config?: FoxholeConfig,
 ): ResolvedRunOptions {
@@ -79,7 +86,8 @@ function resolveRunOptions(
     ),
     out: rawOptions.out ?? fromConfig.out,
     excludeFramework: pick(rawOptions.excludeFramework, fromConfig.exclude_framework, false),
+    sandbox: rawOptions.sandbox !== false && sandboxAllowedByEnv(),
   };
 }
 
-export { resolveRunOptions, resolveChecks, resolveThreshold, splitList };
+export { resolveRunOptions, resolveChecks, resolveThreshold, sandboxAllowedByEnv, splitList };

@@ -1,6 +1,11 @@
 import { discoverConfig } from "./discover.js";
 import type { DiscoveredConfig } from "./discover.js";
-import { resolveChecks, resolveThreshold, splitList } from "./resolve-options.js";
+import {
+  resolveChecks,
+  resolveThreshold,
+  sandboxAllowedByEnv,
+  splitList,
+} from "./resolve-options.js";
 import { DEFAULT_CONCURRENCY, DEFAULT_THROTTLING } from "./defaults.js";
 import { ConfigError } from "../errors.js";
 import type { FoxholeConfig } from "./schema.js";
@@ -23,6 +28,7 @@ interface ResolvedMcpAudit {
   throttling: ThrottlingPreset;
   concurrency: number;
   excludeFramework: boolean;
+  sandbox: boolean;
 }
 
 function resolveMcpUrls(
@@ -62,6 +68,7 @@ async function resolveMcpAuditOptions(
     throttling: fromConfig.throttling ?? DEFAULT_THROTTLING,
     concurrency: fromConfig.concurrency ?? DEFAULT_CONCURRENCY,
     excludeFramework: fromConfig.exclude_framework ?? false,
+    sandbox: sandboxAllowedByEnv(),
   };
 }
 

@@ -92,6 +92,7 @@ describe("runAudit - navigation failure", () => {
       quiet: true,
       throttling: "none",
       concurrency: 1,
+      sandbox: true,
     });
 
     expect(results).toHaveLength(1);
@@ -129,6 +130,7 @@ describe("runAudit - navigation failure", () => {
       quiet: true,
       throttling: "none",
       concurrency: 1,
+      sandbox: true,
     });
 
     expect(results).toHaveLength(2);
@@ -148,6 +150,7 @@ describe("runAudit - navigation failure", () => {
       quiet: true,
       throttling: "none",
       concurrency: 1,
+      sandbox: true,
     });
 
     expect(results).toHaveLength(3);
@@ -165,6 +168,7 @@ describe("runAudit - navigation failure", () => {
         quiet: true,
         throttling: "none",
         concurrency: 1,
+        sandbox: true,
       }),
     ).rejects.toBeInstanceOf(TypeError);
   });
@@ -189,6 +193,7 @@ describe("runAudit - per-category error isolation", () => {
       quiet: true,
       throttling: "none",
       concurrency: 1,
+      sandbox: true,
     });
 
     expect(results).toHaveLength(1);
@@ -230,6 +235,7 @@ describe("runAudit - per-category error isolation", () => {
       quiet: true,
       throttling: "none",
       concurrency: 1,
+      sandbox: true,
     });
 
     expect(results[0]?.findings).toHaveLength(1);
@@ -247,6 +253,7 @@ describe("runAudit - per-category error isolation", () => {
       quiet: true,
       throttling: "none",
       concurrency: 1,
+      sandbox: true,
     });
 
     expect(results[0]?.status).toBe("ok");
@@ -271,6 +278,7 @@ describe("runAudit - duration_ms", () => {
       quiet: true,
       throttling: "none",
       concurrency: 1,
+      sandbox: true,
     });
 
     expect(results[0]?.duration_ms).toBeGreaterThanOrEqual(0);
@@ -287,6 +295,7 @@ describe("runAudit - duration_ms", () => {
       quiet: true,
       throttling: "none",
       concurrency: 1,
+      sandbox: true,
     });
 
     expect(results[0]?.duration_ms).toBeGreaterThanOrEqual(0);
@@ -312,6 +321,7 @@ describe("runAudit - perf-noise warning", () => {
       quiet: true,
       throttling: "none",
       concurrency: 2,
+      sandbox: true,
     });
 
     expect(stderr).toHaveBeenCalledWith(
@@ -328,6 +338,7 @@ describe("runAudit - perf-noise warning", () => {
       quiet: true,
       throttling: "none",
       concurrency: 1,
+      sandbox: true,
     });
 
     const perfWarningCalls = stderr.mock.calls.filter((args) =>
@@ -345,6 +356,7 @@ describe("runAudit - perf-noise warning", () => {
       quiet: true,
       throttling: "none",
       concurrency: 2,
+      sandbox: true,
     });
 
     const perfWarningCalls = stderr.mock.calls.filter((args) =>
@@ -362,6 +374,7 @@ describe("runAudit - perf-noise warning", () => {
       quiet: true,
       throttling: "desktop",
       concurrency: 1,
+      sandbox: true,
     });
 
     expect(vi.mocked(runLighthouse)).toHaveBeenCalledWith("https://example.com", 9222, "desktop");

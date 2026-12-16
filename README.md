@@ -110,8 +110,11 @@ Options:
   --throttling         Lighthouse throttling preset: desktop, mobile, or none (default: none)
   --concurrency        Number of URLs to audit in parallel (default: 1)
   --exclude-framework  Exclude framework JS findings from score computation
+  --no-sandbox         Run Chromium without its sandbox (FOXHOLE_NO_SANDBOX=1 does the same)
   --quiet              Suppress progress output to stderr
 ```
+
+Chromium runs sandboxed, because audited pages are untrusted content. Running as root, as in many CI containers, Chromium can't start its sandbox; pass `--no-sandbox` there, or set `FOXHOLE_NO_SANDBOX=1` for the MCP server.
 
 ### `foxhole compare`
 

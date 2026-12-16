@@ -30,6 +30,7 @@ const runFullAuditTool = {
       concurrency: resolved.concurrency,
       perfRuns: 1,
       sourceMaps: "auto",
+      sandbox: resolved.sandbox,
       excludeFramework: resolved.excludeFramework,
     });
     return JSON.stringify(report);

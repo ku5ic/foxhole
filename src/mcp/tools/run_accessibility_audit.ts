@@ -28,6 +28,7 @@ const runAccessibilityAuditTool = {
       concurrency: resolved.concurrency,
       perfRuns: 1,
       sourceMaps: "auto",
+      sandbox: resolved.sandbox,
     });
     const findings: Finding[] = report.pages.flatMap((p) => p.findings);
     return JSON.stringify(findings);

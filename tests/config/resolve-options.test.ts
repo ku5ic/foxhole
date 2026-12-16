@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { resolveRunOptions } from "../../src/config/resolve-options.js";
 import { foxholeConfigSchema } from "../../src/config/schema.js";
@@ -90,5 +90,24 @@ describe("resolveRunOptions - defaults", () => {
   it("out is undefined when not provided", () => {
     const result = resolveRunOptions({});
     expect(result.out).toBeUndefined();
+  });
+});
+
+describe("resolveRunOptions - sandbox", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it("keeps the sandbox on by default", () => {
+    expect(resolveRunOptions({}).sandbox).toBe(true);
+  });
+
+  it("turns it off for --no-sandbox", () => {
+    expect(resolveRunOptions({ sandbox: false }).sandbox).toBe(false);
+  });
+
+  it("turns it off for FOXHOLE_NO_SANDBOX=1", () => {
+    vi.stubEnv("FOXHOLE_NO_SANDBOX", "1");
+    expect(resolveRunOptions({}).sandbox).toBe(false);
   });
 });
