@@ -19,6 +19,11 @@ function boundFinding(finding: Finding): Finding {
   };
 }
 
+// Runner error messages can carry page text, such as a navigation error quoting the response.
+function boundError(error: { message: string } | null): { message: string } | null {
+  return error === null ? null : { message: truncate(error.message) };
+}
+
 function boundReportForAgent(report: AuditReport): AuditReport {
   const omitted = report.pages.reduce(
     (sum, page) => sum + Math.max(0, page.findings.length - MAX_FINDINGS_PER_PAGE),
@@ -32,6 +37,11 @@ function boundReportForAgent(report: AuditReport): AuditReport {
         : `${report.summary} Each page lists its first ${String(MAX_FINDINGS_PER_PAGE)} findings; ${String(omitted)} more are in the full report.`,
     pages: report.pages.map((page) => ({
       ...page,
+      error: boundError(page.error),
+      categories: page.categories.map((category) => ({
+        ...category,
+        error: boundError(category.error),
+      })),
       findings: page.findings
         .slice(0, MAX_FINDINGS_PER_PAGE)
         .map((finding) => boundFinding(finding)),

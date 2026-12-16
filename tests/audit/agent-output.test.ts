@@ -50,3 +50,25 @@ describe("boundReportForAgent", () => {
     expect(title.endsWith("...")).toBe(true);
   });
 });
+
+describe("boundReportForAgent error messages", () => {
+  it("truncates page and category error messages", () => {
+    const report = withFindings(1);
+    const [page] = report.pages;
+    if (!page) throw new Error("fixture has no page");
+    const long = "e".repeat(1000);
+    page.error = { message: long };
+    page.categories = page.categories.map((category) => ({
+      ...category,
+      error: { message: long },
+    }));
+
+    const bounded = boundReportForAgent(report).pages[0];
+
+    expect(bounded?.error?.message.length).toBeLessThanOrEqual(300);
+    const categoryMessageLengths = (bounded?.categories ?? []).map(
+      (category) => category.error?.message.length ?? 0,
+    );
+    expect(Math.max(...categoryMessageLengths)).toBeLessThanOrEqual(300);
+  });
+});
