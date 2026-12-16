@@ -13,13 +13,11 @@ import { discoverConfig } from "../../src/config/discover.js";
 import { runFullAuditTool } from "../../src/mcp/tools/run_full_audit.js";
 import { runAccessibilityAuditTool } from "../../src/mcp/tools/run_accessibility_audit.js";
 import { runPerformanceAuditTool } from "../../src/mcp/tools/run_performance_audit.js";
-import type { ToolContext } from "../../src/mcp/tool.js";
+import { NO_PROGRESS } from "../helpers/mcp.js";
 import { emptyMetrics } from "../../src/runner/index.js";
 import type { AuditReport, PageResult } from "../../src/types/index.js";
 import type { FoxholeConfig } from "../../src/config/schema.js";
 import type { DiscoveredConfig } from "../../src/config/discover.js";
-
-const NO_PROGRESS: ToolContext = { reportProgress: () => undefined };
 
 function makePage(url: string, error: { message: string } | null = null): PageResult {
   return {

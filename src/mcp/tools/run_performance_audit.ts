@@ -1,10 +1,9 @@
 import { z } from "zod";
 
 import { boundReportForAgent } from "../../audit/agent-output.js";
-import { buildAuditReport } from "../../audit/index.js";
 import { resolveMcpAuditOptions } from "../../config/resolve-mcp-options.js";
 import { pageResultSchema } from "../../types/schema.js";
-import { auditTargetInput, perfRunsInput } from "../audit-input.js";
+import { auditTargetInput, perfRunsInput, runMcpAudit } from "../audit-tool.js";
 import { AUDIT_ANNOTATIONS } from "../tool.js";
 import type { McpTool, ToolContext } from "../tool.js";
 
@@ -35,20 +34,7 @@ const runPerformanceAuditTool = {
     context: ToolContext,
   ): Promise<z.infer<typeof outputSchema>> => {
     const resolved = await resolveMcpAuditOptions(input, ["perf"]);
-    const report = await buildAuditReport({
-      urls: resolved.urls,
-      checks: ["perf"],
-      quiet: true,
-      throttling: resolved.throttling,
-      inputMode: resolved.inputMode,
-      concurrency: resolved.concurrency,
-      perfRuns: resolved.perfRuns,
-      sourceMaps: "auto",
-      sandbox: resolved.sandbox,
-      blockPrivateNetwork: resolved.blockPrivateNetwork,
-      excludeFramework: resolved.excludeFramework,
-      onPageAudited: context.reportProgress,
-    });
+    const report = await runMcpAudit(resolved, ["perf"], context);
     const pages = boundReportForAgent(report).pages.map(
       ({ url, status, error, categories, findings, metrics }) => ({
         url,

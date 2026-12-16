@@ -1,7 +1,11 @@
 import { z } from "zod";
 
+import { buildAuditReport } from "../audit/index.js";
 import { MAX_PERF_RUNS } from "../config/defaults.js";
+import type { ResolvedMcpAudit } from "../config/resolve-mcp-options.js";
 import { checkCategorySchema } from "../types/schema.js";
+import type { AuditReport, CheckCategory } from "../types/index.js";
+import type { ToolContext } from "./tool.js";
 
 // Inputs the audit tools share, each described for the agent choosing its arguments.
 const auditTargetInput = {
@@ -38,4 +42,27 @@ const thresholdInput = z
   .optional()
   .describe("Score below which the report is marked as not passed.");
 
-export { auditTargetInput, checksInput, perfRunsInput, thresholdInput };
+// Runs an MCP audit with its resolved options; progress goes back to the calling agent.
+function runMcpAudit(
+  resolved: ResolvedMcpAudit,
+  checks: CheckCategory[],
+  context: ToolContext,
+): Promise<AuditReport> {
+  return buildAuditReport({
+    urls: resolved.urls,
+    checks,
+    quiet: true,
+    threshold: resolved.threshold,
+    throttling: resolved.throttling,
+    inputMode: resolved.inputMode,
+    concurrency: resolved.concurrency,
+    perfRuns: resolved.perfRuns,
+    sourceMaps: "auto",
+    sandbox: resolved.sandbox,
+    blockPrivateNetwork: resolved.blockPrivateNetwork,
+    excludeFramework: resolved.excludeFramework,
+    onPageAudited: context.reportProgress,
+  });
+}
+
+export { auditTargetInput, checksInput, perfRunsInput, runMcpAudit, thresholdInput };

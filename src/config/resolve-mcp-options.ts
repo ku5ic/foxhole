@@ -118,3 +118,4 @@ async function resolveMcpAuditOptions(
 }
 
 export { resolveMcpAuditOptions };
+export type { ResolvedMcpAudit };

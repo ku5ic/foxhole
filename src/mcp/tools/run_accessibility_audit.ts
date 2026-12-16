@@ -1,10 +1,9 @@
 import { z } from "zod";
 
 import { boundReportForAgent } from "../../audit/agent-output.js";
-import { buildAuditReport } from "../../audit/index.js";
 import { resolveMcpAuditOptions } from "../../config/resolve-mcp-options.js";
 import { pageResultSchema } from "../../types/schema.js";
-import { auditTargetInput } from "../audit-input.js";
+import { auditTargetInput, runMcpAudit } from "../audit-tool.js";
 import { AUDIT_ANNOTATIONS } from "../tool.js";
 import type { McpTool, ToolContext } from "../tool.js";
 
@@ -35,19 +34,7 @@ const runAccessibilityAuditTool = {
     context: ToolContext,
   ): Promise<z.infer<typeof outputSchema>> => {
     const resolved = await resolveMcpAuditOptions(input, ["a11y"]);
-    const report = await buildAuditReport({
-      urls: resolved.urls,
-      checks: ["a11y"],
-      quiet: true,
-      throttling: resolved.throttling,
-      inputMode: resolved.inputMode,
-      concurrency: resolved.concurrency,
-      perfRuns: resolved.perfRuns,
-      sourceMaps: "auto",
-      sandbox: resolved.sandbox,
-      blockPrivateNetwork: resolved.blockPrivateNetwork,
-      onPageAudited: context.reportProgress,
-    });
+    const report = await runMcpAudit(resolved, ["a11y"], context);
     const pages = boundReportForAgent(report).pages.map(
       ({ url, status, error, categories, findings }) => ({
         url,
