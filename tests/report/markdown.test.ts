@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 
 import { renderMarkdownReport } from "../../src/report/markdown.js";
 import type { AuditReport, CategorySummary, Finding, PageResult } from "../../src/types/index.js";
-import { emptyMetrics } from "../helpers/reports.js";
+import { emptyMetrics } from "../../src/runner/index.js";
 
 function okCategory(overrides: Partial<CategorySummary> = {}): CategorySummary {
   return {

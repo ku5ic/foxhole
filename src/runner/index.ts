@@ -315,7 +315,7 @@ async function runAudit(options: RunnerOptions): Promise<PageResult[]> {
   return disambiguateFindingIds(pages);
 }
 
-export { runAudit };
+export { runAudit, emptyMetrics };
 /**
 @internal
 */

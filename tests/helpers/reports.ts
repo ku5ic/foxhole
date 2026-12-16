@@ -1,19 +1,4 @@
-import type { AuditReport, PerformanceMetrics } from "../../src/types/index.js";
-
-function emptyMetrics(): PerformanceMetrics {
-  return {
-    lcp: null,
-    fid: null,
-    cls: null,
-    fcp: null,
-    ttfb: null,
-    tbt: null,
-    performance_score: null,
-    accessibility_score: null,
-    bundle_size: null,
-    framework_bundle_size: null,
-  };
-}
+import type { AuditReport } from "../../src/types/index.js";
 
 // An AuditReport with no pages, for tests that only care what was passed to or returned from
 // buildAuditReport.
@@ -45,4 +30,4 @@ function emptyReport(passed = true): AuditReport {
   };
 }
 
-export { emptyMetrics, emptyReport };
+export { emptyReport };

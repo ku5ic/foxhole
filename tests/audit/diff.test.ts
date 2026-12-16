@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 
 import { diffReports } from "../../src/audit/diff.js";
 import type { AuditReport, Finding, PageResult } from "../../src/types/index.js";
-import { emptyMetrics } from "../helpers/reports.js";
+import { emptyMetrics } from "../../src/runner/index.js";
 
 function makeFinding(overrides: Partial<Finding> = {}): Finding {
   return {

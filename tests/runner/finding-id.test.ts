@@ -8,7 +8,7 @@ import {
 } from "../../src/runner/finding-id.js";
 import { makeFinding } from "../../src/runner/make-finding.js";
 import type { Finding, PageResult } from "../../src/types/index.js";
-import { emptyMetrics } from "../helpers/reports.js";
+import { emptyMetrics } from "../../src/runner/index.js";
 
 const BASE_INPUT = {
   pageUrl: "https://example.com/page",

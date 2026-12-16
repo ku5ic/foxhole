@@ -1,5 +1,6 @@
 import type { AuditReport, Finding, PerformanceMetrics, RunDiff, RunMeta } from "../types/index.js";
 import { pageKey } from "../runner/finding-id.js";
+import { emptyMetrics } from "../runner/index.js";
 import { ALL_CATEGORIES } from "./score.js";
 
 type RunMetaSnapshot = Pick<
@@ -124,23 +125,10 @@ function computeComparability(
   return { comparable: notes.length === 0, notes };
 }
 
-const NULL_METRICS: PerformanceMetrics = {
-  lcp: null,
-  fid: null,
-  cls: null,
-  fcp: null,
-  ttfb: null,
-  tbt: null,
-  performance_score: null,
-  accessibility_score: null,
-  bundle_size: null,
-  framework_bundle_size: null,
-};
-
 // Uses first-page metrics for the diff. For multi-page reports this is a simplification;
 // a true average across pages is deferred until perf averaging is properly specced.
 function firstPageMetrics(report: AuditReport): PerformanceMetrics {
-  return report.pages[0]?.metrics ?? NULL_METRICS;
+  return report.pages[0]?.metrics ?? emptyMetrics();
 }
 
 function snapshotMeta(report: AuditReport): RunMetaSnapshot {
