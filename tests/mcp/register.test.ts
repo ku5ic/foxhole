@@ -38,3 +38,12 @@ describe("errorResult", () => {
     expect(parsed).toHaveProperty("error");
   });
 });
+
+describe("errorResult cause chain", () => {
+  it("leaves out the cause, which can quote the file an agent pointed at", () => {
+    const cause = new SyntaxError(`Unexpected token 'r', "root:x:0:0"... is not valid JSON`);
+    const result = errorResult(new ConfigError("Failed to parse config file", cause));
+    expect(result.content[0].text).toContain("Failed to parse config file");
+    expect(result.content[0].text).not.toContain("root:x");
+  });
+});

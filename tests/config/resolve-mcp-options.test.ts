@@ -171,3 +171,27 @@ describe("resolveMcpAuditOptions -- other options", () => {
     expect(result.threshold).toBeUndefined();
   });
 });
+
+describe("resolveMcpAuditOptions - config path", () => {
+  it("rejects a config path outside the working directory without reading it", async () => {
+    await expect(
+      resolveMcpAuditOptions({
+        url: "https://example.com",
+        config: "../secrets/foxhole.config.json",
+      }),
+    ).rejects.toBeInstanceOf(ConfigError);
+    expect(discoverConfig).not.toHaveBeenCalled();
+  });
+
+  it("rejects a file not named foxhole.config.json", async () => {
+    await expect(
+      resolveMcpAuditOptions({ url: "https://example.com", config: "package.json" }),
+    ).rejects.toThrow("foxhole.config.json");
+    expect(discoverConfig).not.toHaveBeenCalled();
+  });
+
+  it("accepts foxhole.config.json in the working directory", async () => {
+    await resolveMcpAuditOptions({ url: "https://example.com", config: "foxhole.config.json" });
+    expect(discoverConfig).toHaveBeenCalledWith(`${process.cwd()}/foxhole.config.json`);
+  });
+});

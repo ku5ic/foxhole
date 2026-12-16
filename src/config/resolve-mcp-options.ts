@@ -1,3 +1,6 @@
+import fs from "node:fs/promises";
+import path from "node:path";
+
 import { discoverConfig } from "./discover.js";
 import type { DiscoveredConfig } from "./discover.js";
 import {
@@ -49,6 +52,31 @@ function resolveMcpUrls(
   );
 }
 
+const MCP_CONFIG_NAME = "foxhole.config.json";
+
+function isInside(directory: string, target: string): boolean {
+  const relative = path.relative(directory, target);
+  return relative !== "" && !relative.startsWith("..") && !path.isAbsolute(relative);
+}
+
+// An agent chooses this path, so it may only name a foxhole.config.json inside the working
+// directory, checked again after symlinks resolve.
+async function resolveMcpConfigPath(configPath: string): Promise<string> {
+  const cwd = process.cwd();
+  const resolved = path.resolve(cwd, configPath);
+  const rejection = new ConfigError(`config must be a ${MCP_CONFIG_NAME} inside ${cwd}`);
+  if (path.basename(resolved) !== MCP_CONFIG_NAME || !isInside(cwd, resolved)) throw rejection;
+
+  let real: string;
+  try {
+    real = await fs.realpath(resolved);
+  } catch (cause) {
+    throw new ConfigError(`Configuration file not found: ${configPath}`, cause);
+  }
+  if (!isInside(await fs.realpath(cwd), real)) throw rejection;
+  return resolved;
+}
+
 async function resolveMcpAuditOptions(
   input: McpAuditInput,
   forcedChecks?: CheckCategory[],
@@ -57,7 +85,9 @@ async function resolveMcpAuditOptions(
     throw new ConfigError("url and urls are mutually exclusive");
   }
 
-  const discovered = await discoverConfig(input.config);
+  const configPath =
+    input.config === undefined ? undefined : await resolveMcpConfigPath(input.config);
+  const discovered = await discoverConfig(configPath);
   const config = discovered?.config;
   const fromConfig: Partial<FoxholeConfig> = config ?? {};
 

@@ -2,7 +2,6 @@ import type { z } from "zod";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 
-import { formatErrorChain } from "../errors.js";
 import { readFoxholeVersion } from "../version.js";
 import { runFullAuditTool } from "./tools/run_full_audit.js";
 import { runAccessibilityAuditTool } from "./tools/run_accessibility_audit.js";
@@ -11,10 +10,10 @@ import { prioritizedFixesTool } from "./tools/get_prioritized_fixes.js";
 import { compareRunsTool } from "./tools/compare_runs.js";
 import { generateReportTool } from "./tools/generate_report.js";
 
+// A cause can quote the content of a file the agent pointed at, so only the top message goes back.
 function errorResult(error: unknown): { content: [{ type: "text"; text: string }] } {
-  return {
-    content: [{ type: "text", text: JSON.stringify({ error: formatErrorChain(error) }) }],
-  };
+  const message = error instanceof Error ? error.message : "Unexpected error";
+  return { content: [{ type: "text", text: JSON.stringify({ error: message }) }] };
 }
 
 // Parameterized over the full ZodObject type so each call site is fully typed from its
