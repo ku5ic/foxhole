@@ -1,4 +1,5 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
+import type { Mock } from "vitest";
 
 import {
   buildBundleFindings,
@@ -8,9 +9,11 @@ import {
   filterNomoduleResources,
   hasPathExtension,
   measureResourceSize,
+  measureJsWithClassification,
   sanitizeResourceUrl,
   type ResourceInfo,
 } from "../../src/runner/bundle.js";
+import type { Finding } from "../../src/types/index.js";
 
 const PAGE_URL = "https://example.com";
 
@@ -25,6 +28,21 @@ function makeResponse(
     headers: (): Record<string, string> => headerMap,
     body: (): Promise<Buffer> => Promise.resolve(Buffer.alloc(bodyBytes)),
   };
+}
+
+function unreadResponse(headerMap: Record<string, string>): {
+  headers: () => Record<string, string>;
+  body: Mock<() => Promise<Buffer>>;
+} {
+  return {
+    headers: (): Record<string, string> => headerMap,
+    body: vi.fn((): Promise<Buffer> => Promise.resolve(Buffer.alloc(0))),
+  };
+}
+
+// The one finding for ruleId from JS resources alone, as most bundle cases need.
+function findJsFinding(ruleId: string, jsResources: ResourceInfo[]): Finding | undefined {
+  return buildBundleFindings(jsResources, [], [], PAGE_URL).find((f) => f.rule_id === ruleId);
 }
 
 function jsResource(url: string, sizeBytes: number): ResourceInfo {
@@ -47,26 +65,18 @@ describe("total-js-size rule", () => {
   });
 
   it("produces a finding when total JS exceeds 500 KB", () => {
-    const findings = buildBundleFindings(
-      [jsResource("https://example.com/a.js", 501 * KB)],
-      [],
-      [],
-      PAGE_URL,
-    );
-    const match = findings.find((f) => f.rule_id === "bundle/total-js-size");
+    const match = findJsFinding("bundle/total-js-size", [
+      jsResource("https://example.com/a.js", 501 * KB),
+    ]);
     expect(match).toBeDefined();
     expect(match?.severity).toBe("major");
     expect(match?.category).toBe("bundle");
   });
 
   it("uses catalog title", () => {
-    const findings = buildBundleFindings(
-      [jsResource("https://example.com/a.js", 501 * KB)],
-      [],
-      [],
-      PAGE_URL,
-    );
-    const match = findings.find((f) => f.rule_id === "bundle/total-js-size");
+    const match = findJsFinding("bundle/total-js-size", [
+      jsResource("https://example.com/a.js", 501 * KB),
+    ]);
     expect(match?.title).toBe("Total JavaScript transfer size exceeds 500 KB");
   });
 
@@ -113,56 +123,34 @@ describe("total-js-size rule", () => {
   });
 
   it("includes framework/app byte breakdown in description when framework bytes are present", () => {
-    const findings = buildBundleFindings(
-      [
-        jsResource("https://example.com/_next/static/chunks/framework-abc.js", 400 * KB),
-        jsResource("https://example.com/assets/app-abc.js", 200 * KB),
-      ],
-      [],
-      [],
-      PAGE_URL,
-    );
-    const match = findings.find((f) => f.rule_id === "bundle/total-js-size");
+    const match = findJsFinding("bundle/total-js-size", [
+      jsResource("https://example.com/_next/static/chunks/framework-abc.js", 400 * KB),
+      jsResource("https://example.com/assets/app-abc.js", 200 * KB),
+    ]);
     expect(match?.description).toContain("framework");
     expect(match?.description).toContain("application");
   });
 
   it("omits the breakdown when no framework bytes are present", () => {
-    const findings = buildBundleFindings(
-      [
-        jsResource("https://example.com/assets/a.js", 300 * KB),
-        jsResource("https://example.com/assets/b.js", 250 * KB),
-      ],
-      [],
-      [],
-      PAGE_URL,
-    );
-    const match = findings.find((f) => f.rule_id === "bundle/total-js-size");
+    const match = findJsFinding("bundle/total-js-size", [
+      jsResource("https://example.com/assets/a.js", 300 * KB),
+      jsResource("https://example.com/assets/b.js", 250 * KB),
+    ]);
     expect(match?.description).not.toContain("framework");
   });
 
   it("carries kind: null regardless of resource mix", () => {
-    const findings = buildBundleFindings(
-      [jsResource("https://example.com/_next/static/chunks/framework-abc.js", 600 * KB)],
-      [],
-      [],
-      PAGE_URL,
-    );
-    const match = findings.find((f) => f.rule_id === "bundle/total-js-size");
+    const match = findJsFinding("bundle/total-js-size", [
+      jsResource("https://example.com/_next/static/chunks/framework-abc.js", 600 * KB),
+    ]);
     expect(match?.kind).toBeNull();
   });
 
   it("shows exact KB values in the framework/app breakdown", () => {
-    const findings = buildBundleFindings(
-      [
-        jsResource("https://example.com/_next/static/chunks/framework-abc.js", 400 * KB),
-        jsResource("https://example.com/assets/app-abc.js", 200 * KB),
-      ],
-      [],
-      [],
-      PAGE_URL,
-    );
-    const match = findings.find((f) => f.rule_id === "bundle/total-js-size");
+    const match = findJsFinding("bundle/total-js-size", [
+      jsResource("https://example.com/_next/static/chunks/framework-abc.js", 400 * KB),
+      jsResource("https://example.com/assets/app-abc.js", 200 * KB),
+    ]);
     expect(match?.description).toContain("400.0 KB Next.js framework");
     expect(match?.description).toContain("200.0 KB application");
   });
@@ -170,47 +158,29 @@ describe("total-js-size rule", () => {
   it("names the detected framework and states the gap when chunks are hashed (Turbopack-style)", () => {
     // Turbopack production builds emit fully-hashed chunk names with no framework prefix;
     // classifyResource returns application for all of them, but /_next/ presence identifies Next.js.
-    const findings = buildBundleFindings(
-      [
-        jsResource("https://example.com/_next/static/chunks/0z_s30ati0q4r.js", 400 * KB),
-        jsResource("https://example.com/_next/static/chunks/page-abc123.js", 200 * KB),
-      ],
-      [],
-      [],
-      PAGE_URL,
-    );
-    const match = findings.find((f) => f.rule_id === "bundle/total-js-size");
+    const match = findJsFinding("bundle/total-js-size", [
+      jsResource("https://example.com/_next/static/chunks/0z_s30ati0q4r.js", 400 * KB),
+      jsResource("https://example.com/_next/static/chunks/page-abc123.js", 200 * KB),
+    ]);
     expect(match?.description).toContain("Next.js");
     expect(match?.description).toContain("breakdown is not available");
     expect(match?.description).not.toContain("framework,");
   });
 
   it("does not use the gap sentence when per-chunk framework bytes are already measured", () => {
-    const findings = buildBundleFindings(
-      [
-        jsResource("https://example.com/_next/static/chunks/framework-abc.js", 400 * KB),
-        jsResource("https://example.com/_next/static/chunks/page-abc123.js", 200 * KB),
-      ],
-      [],
-      [],
-      PAGE_URL,
-    );
-    const match = findings.find((f) => f.rule_id === "bundle/total-js-size");
+    const match = findJsFinding("bundle/total-js-size", [
+      jsResource("https://example.com/_next/static/chunks/framework-abc.js", 400 * KB),
+      jsResource("https://example.com/_next/static/chunks/page-abc123.js", 200 * KB),
+    ]);
     expect(match?.description).not.toContain("breakdown is not available");
     expect(match?.description).toContain("400.0 KB Next.js framework");
   });
 
   it("uses the plain description for a non-framework app (no root pattern match, no framework bytes)", () => {
-    const findings = buildBundleFindings(
-      [
-        jsResource("https://example.com/assets/app.abc123.js", 400 * KB),
-        jsResource("https://example.com/assets/vendor.abc123.js", 200 * KB),
-      ],
-      [],
-      [],
-      PAGE_URL,
-    );
-    const match = findings.find((f) => f.rule_id === "bundle/total-js-size");
+    const match = findJsFinding("bundle/total-js-size", [
+      jsResource("https://example.com/assets/app.abc123.js", 400 * KB),
+      jsResource("https://example.com/assets/vendor.abc123.js", 200 * KB),
+    ]);
     expect(match?.description).not.toContain("breakdown is not available");
     expect(match?.description).not.toContain("Detected");
     expect(match?.description).toContain("which exceeds the 500 KB threshold");
@@ -244,24 +214,16 @@ describe("large-javascript-chunk rule", () => {
   });
 
   it("uses catalog title", () => {
-    const findings = buildBundleFindings(
-      [jsResource("https://example.com/a.js", 250 * KB)],
-      [],
-      [],
-      PAGE_URL,
-    );
-    const match = findings.find((f) => f.rule_id === "bundle/large-javascript-chunk");
+    const match = findJsFinding("bundle/large-javascript-chunk", [
+      jsResource("https://example.com/a.js", 250 * KB),
+    ]);
     expect(match?.title).toBe("Single JavaScript resource exceeds 200 KB");
   });
 
   it("sanitizes the resource URL in the description", () => {
-    const findings = buildBundleFindings(
-      [jsResource("https://example.com/assets/main.js?v=abc123", 250 * KB)],
-      [],
-      [],
-      PAGE_URL,
-    );
-    const match = findings.find((f) => f.rule_id === "bundle/large-javascript-chunk");
+    const match = findJsFinding("bundle/large-javascript-chunk", [
+      jsResource("https://example.com/assets/main.js?v=abc123", 250 * KB),
+    ]);
     expect(match?.description).not.toContain("?v=abc123");
     expect(match?.description).toContain("/assets/main.js");
   });
@@ -292,46 +254,30 @@ describe("large-javascript-chunk rule", () => {
   });
 
   it("sets kind to framework for a Next.js framework chunk", () => {
-    const findings = buildBundleFindings(
-      [jsResource("https://example.com/_next/static/chunks/framework-abc123.js", 250 * KB)],
-      [],
-      [],
-      PAGE_URL,
-    );
-    const match = findings.find((f) => f.rule_id === "bundle/large-javascript-chunk");
+    const match = findJsFinding("bundle/large-javascript-chunk", [
+      jsResource("https://example.com/_next/static/chunks/framework-abc123.js", 250 * KB),
+    ]);
     expect(match?.kind).toBe("framework");
   });
 
   it("uses the framework recommendation for a framework chunk", () => {
-    const findings = buildBundleFindings(
-      [jsResource("https://example.com/_next/static/chunks/framework-abc123.js", 250 * KB)],
-      [],
-      [],
-      PAGE_URL,
-    );
-    const match = findings.find((f) => f.rule_id === "bundle/large-javascript-chunk");
+    const match = findJsFinding("bundle/large-javascript-chunk", [
+      jsResource("https://example.com/_next/static/chunks/framework-abc123.js", 250 * KB),
+    ]);
     expect(match?.recommendation).toContain("framework chunk");
   });
 
   it("sets kind to application for a non-framework chunk", () => {
-    const findings = buildBundleFindings(
-      [jsResource("https://example.com/assets/app-abc123.js", 250 * KB)],
-      [],
-      [],
-      PAGE_URL,
-    );
-    const match = findings.find((f) => f.rule_id === "bundle/large-javascript-chunk");
+    const match = findJsFinding("bundle/large-javascript-chunk", [
+      jsResource("https://example.com/assets/app-abc123.js", 250 * KB),
+    ]);
     expect(match?.kind).toBe("application");
   });
 
   it("uses the standard recommendation for an application chunk", () => {
-    const findings = buildBundleFindings(
-      [jsResource("https://example.com/assets/app-abc123.js", 250 * KB)],
-      [],
-      [],
-      PAGE_URL,
-    );
-    const match = findings.find((f) => f.rule_id === "bundle/large-javascript-chunk");
+    const match = findJsFinding("bundle/large-javascript-chunk", [
+      jsResource("https://example.com/assets/app-abc123.js", 250 * KB),
+    ]);
     expect(match?.recommendation).not.toContain("framework chunk");
   });
 });
@@ -715,59 +661,41 @@ describe("buildBundleFindings with pre-classified kind", () => {
   it("counts a pre-classified framework chunk toward frameworkBytes in the total-JS description", () => {
     // Simulates the content-classification path: a hashed Next.js chunk that
     // classifyByContent identified as framework is passed in with kind: 'framework'.
-    const findings = buildBundleFindings(
-      [
-        {
-          url: "https://example.com/_next/static/chunks/0z_s30ati0q4r.js",
-          size: 400 * KB,
-          kind: "framework",
-        },
-        {
-          url: "https://example.com/_next/static/chunks/page-abc123.js",
-          size: 200 * KB,
-          kind: "application",
-        },
-      ],
-      [],
-      [],
-      PAGE_URL,
-    );
-    const match = findings.find((f) => f.rule_id === "bundle/total-js-size");
+    const match = findJsFinding("bundle/total-js-size", [
+      {
+        url: "https://example.com/_next/static/chunks/0z_s30ati0q4r.js",
+        size: 400 * KB,
+        kind: "framework",
+      },
+      {
+        url: "https://example.com/_next/static/chunks/page-abc123.js",
+        size: 200 * KB,
+        kind: "application",
+      },
+    ]);
     expect(match?.description).toContain("400.0 KB Next.js framework");
     expect(match?.description).toContain("200.0 KB application");
     expect(match?.description).not.toContain("breakdown is not available");
   });
 
   it("tags an oversized pre-classified framework chunk as kind framework with the framework recommendation", () => {
-    const findings = buildBundleFindings(
-      [
-        {
-          url: "https://example.com/_next/static/chunks/0z_s30ati0q4r.js",
-          size: 250 * KB,
-          kind: "framework",
-        },
-      ],
-      [],
-      [],
-      PAGE_URL,
-    );
-    const match = findings.find((f) => f.rule_id === "bundle/large-javascript-chunk");
+    const match = findJsFinding("bundle/large-javascript-chunk", [
+      {
+        url: "https://example.com/_next/static/chunks/0z_s30ati0q4r.js",
+        size: 250 * KB,
+        kind: "framework",
+      },
+    ]);
     expect(match?.kind).toBe("framework");
     expect(match?.recommendation).toContain("framework chunk");
   });
 
   it("falls back to URL classification when kind is absent", () => {
     // ResourceInfo without kind -- the URL-pattern path still produces the breakdown.
-    const findings = buildBundleFindings(
-      [
-        jsResource("https://example.com/_next/static/chunks/framework-abc.js", 350 * KB),
-        jsResource("https://example.com/_next/static/chunks/page-abc.js", 200 * KB),
-      ],
-      [],
-      [],
-      PAGE_URL,
-    );
-    const match = findings.find((f) => f.rule_id === "bundle/total-js-size");
+    const match = findJsFinding("bundle/total-js-size", [
+      jsResource("https://example.com/_next/static/chunks/framework-abc.js", 350 * KB),
+      jsResource("https://example.com/_next/static/chunks/page-abc.js", 200 * KB),
+    ]);
     expect(match?.description).toContain("350.0 KB Next.js framework");
     expect(match?.description).toContain("200.0 KB application");
   });
@@ -860,6 +788,29 @@ describe("measureResourceSize", () => {
     const oversized = 15 * 1024 * 1024;
     const response = makeResponse({}, oversized);
     expect(await measureResourceSize(response as never)).toBe(10 * 1024 * 1024);
+  });
+});
+
+describe("bounded body reads", () => {
+  const overCap = String(50 * 1024 * 1024);
+
+  it("measureResourceSize never reads a compressed body whose length passes the cap", async () => {
+    const response = unreadResponse({ "content-encoding": "gzip", "content-length": overCap });
+
+    expect(await measureResourceSize(response as never)).toBe(10 * 1024 * 1024);
+    expect(response.body).not.toHaveBeenCalled();
+  });
+
+  it("measureJsWithClassification never reads a body whose length passes the cap", async () => {
+    const response = unreadResponse({ "content-length": overCap });
+
+    const resource = await measureJsWithClassification(
+      response as never,
+      "https://example.com/app.js",
+    );
+
+    expect(resource.size).toBe(10 * 1024 * 1024);
+    expect(response.body).not.toHaveBeenCalled();
   });
 });
 

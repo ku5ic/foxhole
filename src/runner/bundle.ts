@@ -24,8 +24,9 @@ const CSS_CONTENT_TYPES = ["text/css"];
 const MAX_TOTAL_JS_BYTES = 500 * 1024;
 const MAX_SINGLE_JS_BYTES = 200 * 1024;
 const MAX_TOTAL_CSS_BYTES = 100 * 1024;
-// Cap on how many bytes we buffer when Content-Length is absent.
-// Prevents OOM from unexpectedly large responses with no size header.
+// The largest size reported for one resource. A response that declares more is sized from its
+// Content-Length without reading the body. Playwright buffers a body whole, so one with no
+// Content-Length is still read in full.
 const MAX_BODY_BUFFER_BYTES = 10 * 1024 * 1024;
 // Body prefix scanned for content signatures. Framework runtime markers appear throughout
 // minified bundles; 64 KB covers the preamble where bundler module definitions concentrate.
@@ -44,18 +45,27 @@ function hasPathExtension(rawUrl: string, ext: string): boolean {
   }
 }
 
+function declaredLength(response: PlaywrightResponse): number | null {
+  const contentLength = response.headers()["content-length"];
+  if (!contentLength) return null;
+  const parsed = Number(contentLength);
+  return Number.isSafeInteger(parsed) && parsed >= 0 ? parsed : null;
+}
+
+// A declared length past the cap means the decoded body is at least that large too.
+function exceedsBodyCap(response: PlaywrightResponse): boolean {
+  const declared = declaredLength(response);
+  return declared !== null && declared > MAX_BODY_BUFFER_BYTES;
+}
+
 async function measureResourceSize(response: PlaywrightResponse): Promise<number> {
-  const headers = response.headers();
+  if (exceedsBodyCap(response)) return MAX_BODY_BUFFER_BYTES;
   // Only use Content-Length when the response is not compressed. If content-encoding is present,
   // Content-Length reflects the compressed transfer size while body.length is the decoded size;
   // using the compressed size would let gzipped bundles below the transfer threshold but above
   // the decoded threshold slip past the size checks.
-  const encoding = headers["content-encoding"];
-  const contentLength = headers["content-length"];
-  if (!encoding && contentLength) {
-    const parsed = Number(contentLength);
-    if (Number.isSafeInteger(parsed) && parsed >= 0) return parsed;
-  }
+  const declared = declaredLength(response);
+  if (declared !== null && !response.headers()["content-encoding"]) return declared;
   const body = await response.body();
   return Math.min(body.length, MAX_BODY_BUFFER_BYTES);
 }
@@ -162,6 +172,7 @@ async function measureJsWithClassification(
     const size = await measureResourceSize(response);
     return { url, size, kind: "framework" };
   }
+  if (exceedsBodyCap(response)) return { url, size: MAX_BODY_BUFFER_BYTES, kind: "application" };
 
   // Read the body once for decoded size and content classification.
   // This bypasses the Content-Length shortcut for unmatched JS chunks, but the body
@@ -450,6 +461,7 @@ export {
   sanitizeResourceUrl,
   hasPathExtension,
   measureResourceSize,
+  measureJsWithClassification,
 };
 /**
 @internal
