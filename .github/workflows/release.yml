@@ -33,17 +33,12 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
-      - name: Upgrade npm for OIDC publishing support
-        run: npm install -g npm@latest
-
+      # NODE_AUTH_TOKEN is intentionally absent. With id-token: write and the trusted
+      # publisher configured on npmjs.com, changeset publish runs pnpm publish, which
+      # authenticates via OIDC; any token would override that. The action's
+      # github-token input defaults to the workflow GITHUB_TOKEN. See RELEASING.md.
       - name: Create release PR or publish
-        uses: changesets/action@v1
+        uses: changesets/action@v2
         with:
-          version: pnpm run version
-          publish: pnpm run release
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          # NODE_AUTH_TOKEN is intentionally absent. npm uses OIDC via id-token: write
-          # combined with the trusted publisher configured on npmjs.com. Setting it to
-          # any value would override OIDC with token auth and break the publish step.
-          # See RELEASING.md for the one-time npmjs.com setup required before this works.
+          version-script: pnpm run version
+          publish-script: pnpm run release
