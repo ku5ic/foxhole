@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# Lints and formats staged files, then re-stages them.
+set -euo pipefail
+IFS=$'\n\t'
+
+cd "$(git rev-parse --show-toplevel)"
+
+mapfile -t staged < <(git diff --cached --name-only --diff-filter=ACMR)
+if ((${#staged[@]} == 0)); then
+  exit 0
+fi
+
+lintable=()
+for file in "${staged[@]}"; do
+  case "$file" in
+    *.ts | *.js) lintable+=("$file") ;;
+  esac
+done
+
+if ((${#lintable[@]} > 0)); then
+  pnpm exec eslint --max-warnings 0 --fix "${lintable[@]}"
+fi
+pnpm exec prettier --write --ignore-unknown "${staged[@]}"
+git add -- "${staged[@]}"

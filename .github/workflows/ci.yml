@@ -29,10 +29,9 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
-      - run: pnpm run typecheck
-      - run: pnpm run lint
+      - run: pnpm run check
+      - run: pnpm run test:coverage
       - run: pnpm run build
-      - run: pnpm test
 
   integration:
     runs-on: ubuntu-latest
@@ -55,3 +54,21 @@ jobs:
         run: pnpm exec playwright install --with-deps chromium
 
       - run: pnpm run test:integration
+
+  # The one check branch protection requires; it reports whatever the jobs above did.
+  gate:
+    name: CI gate
+    needs: [build-and-test, integration]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Every job passed
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          for result in $RESULTS; do
+            if [ "$result" != "success" ]; then
+              echo "A CI job ended with: $result" >&2
+              exit 1
+            fi
+          done

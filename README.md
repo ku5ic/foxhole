@@ -351,6 +351,16 @@ foxhole run --build ./dist --urls /login,/dashboard,/settings
 
 ---
 
+## Contributing
+
+`pnpm run check` runs lint, format, typecheck, dead-code and duplication checks; `pnpm run test:coverage` runs the unit suite against the coverage floors, and `pnpm run test:integration` runs the real-browser suite. Git hooks in `.githooks/` run them for you: pre-commit lints and formats staged files, pre-push runs `check` and `test:coverage`. Enable them once per clone:
+
+```bash
+git config core.hooksPath .githooks
+```
+
+---
+
 ## Decisions
 
 The decisions that shaped foxhole are in [`docs/adr/`](./docs/adr/), one record per release.

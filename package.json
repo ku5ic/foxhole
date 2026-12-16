@@ -47,6 +47,7 @@
     "format:check": "prettier --check .",
     "knip": "knip && knip --production",
     "duplicates": "jscpd",
+    "check": "pnpm run lint && pnpm run format:check && pnpm run typecheck && pnpm run knip && pnpm run duplicates",
     "test": "vitest run --project unit --passWithNoTests",
     "test:watch": "vitest --project unit",
     "test:integration": "pnpm run build && vitest run --project integration",
