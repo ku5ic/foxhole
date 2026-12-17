@@ -490,7 +490,7 @@ async function runAudit(options: RunnerOptions): Promise<PageResult[]> {
   }
 }
 
-export { runAudit, emptyMetrics };
+export { runAudit, emptyMetrics, CHECK_ORDER };
 /**
 @internal
 */

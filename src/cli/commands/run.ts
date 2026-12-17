@@ -14,6 +14,7 @@ import { resolveSitemapTargets } from "../../config/sitemap.js";
 import { buildAuditReport, countAuditErrors } from "../../audit/index.js";
 import { renderReport } from "../../report/index.js";
 import type { RunOptions } from "../options.js";
+import { checkCategorySchema } from "../../types/schema.js";
 import type { AuditReport, InputMode, OutputFormat } from "../../types/index.js";
 
 const CLI_TARGET_NAMES = { url: "--url", urls: "--urls", build: "--build" };
@@ -52,7 +53,7 @@ function registerRunCommand(program: Command): void {
     .option("--build <path>", "path to static build directory")
     .option("--sitemap <url>", "sitemap or sitemap index whose same-origin page URLs to audit")
     .option("--max-urls <n>", "most pages a --sitemap run audits (default 50)", Number.parseInt)
-    .option("--checks <checks>", "comma-separated checks: perf,a11y,semantic,bundle")
+    .option("--checks <checks>", `comma-separated checks: ${checkCategorySchema.options.join(",")}`)
     .option("--output <format>", "output format: markdown, json, sarif, or junit")
     .option("--out <path>", "file path for output")
     .option("--config <path>", "path to foxhole.config.json")

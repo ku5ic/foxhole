@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { runAudit, runWithConcurrency } from "../../src/runner/index.js";
+import { CHECK_ORDER, runAudit, runWithConcurrency } from "../../src/runner/index.js";
+import { checkCategorySchema } from "../../src/types/schema.js";
 import { createBrowser, createPage } from "../../src/runner/browser.js";
 import { runAxe } from "../../src/runner/axe.js";
 import { runLighthouse } from "../../src/runner/lighthouse.js";
@@ -604,5 +605,15 @@ describe("runWithConcurrency", () => {
     });
 
     expect(peakInFlight).toBe(1);
+  });
+});
+
+function byName(left: string, right: string): number {
+  return left.localeCompare(right);
+}
+
+describe("CHECK_ORDER", () => {
+  it("lists every check category exactly once", () => {
+    expect(CHECK_ORDER.toSorted(byName)).toEqual(checkCategorySchema.options.toSorted(byName));
   });
 });

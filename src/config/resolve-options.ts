@@ -1,6 +1,7 @@
 import {
   DEFAULT_CHECKS,
   DEFAULT_CONCURRENCY,
+  DEFAULT_EXCLUDE_FRAMEWORK,
   DEFAULT_OUTPUT,
   DEFAULT_PERF_RUNS,
   DEFAULT_THROTTLING,
@@ -117,7 +118,11 @@ function resolveRunOptions(
     ),
     perfRuns: validatePerfRuns(pick(rawOptions.perfRuns, fromConfig.perf_runs, DEFAULT_PERF_RUNS)),
     out: rawOptions.out ?? fromConfig.out,
-    excludeFramework: pick(rawOptions.excludeFramework, fromConfig.exclude_framework, false),
+    excludeFramework: pick(
+      rawOptions.excludeFramework,
+      fromConfig.exclude_framework,
+      DEFAULT_EXCLUDE_FRAMEWORK,
+    ),
     sandbox: rawOptions.sandbox !== false && sandboxAllowedByEnv(),
     ...resolvePageSetup(rawOptions, fromConfig),
   };

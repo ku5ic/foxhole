@@ -31,7 +31,7 @@ function validateChecks(raw: string[]): CheckCategory[] {
     const parsed = checkCategorySchema.safeParse(item);
     if (!parsed.success) {
       throw new ConfigError(
-        `Invalid check category "${item}"; valid values are: perf, a11y, semantic, bundle`,
+        `Invalid check category "${item}"; valid values are: ${checkCategorySchema.options.join(", ")}`,
       );
     }
     result.push(parsed.data);

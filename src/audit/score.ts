@@ -1,4 +1,5 @@
 import { MAX_TOTAL_JS_BYTES } from "../runner/bundle.js";
+import { CHECK_ORDER } from "../runner/index.js";
 import type {
   CheckCategory,
   CategorySummary,
@@ -18,8 +19,6 @@ const SEVERITY_WEIGHTS = {
 // Decay scale: controls how steeply additional findings lower the score.
 // With SCORE_SCALE=40: one critical -> 78, five criticals -> 29, ten criticals -> 8.
 const SCORE_SCALE = 40;
-
-const ALL_CATEGORIES: CheckCategory[] = ["a11y", "perf", "semantic", "bundle"];
 
 interface ScorePageOptions {
   requestedChecks?: CheckCategory[];
@@ -80,7 +79,7 @@ function buildSkippedCategorySummary(category: CheckCategory): CategorySummary {
 }
 
 function scorePage(pageResult: PageResult, options: ScorePageOptions = {}): PageResult {
-  const { requestedChecks = ALL_CATEGORIES, excludeFramework = false } = options;
+  const { requestedChecks = CHECK_ORDER, excludeFramework = false } = options;
 
   // Findings a --baseline report accepted are counted but never scored.
   const unacceptedFindings = pageResult.findings.filter((finding) => !finding.accepted);
@@ -94,7 +93,7 @@ function scorePage(pageResult: PageResult, options: ScorePageOptions = {}): Page
     pageResult.categories.filter((c) => c.status !== "ok").map((c) => [c.category, c]),
   );
 
-  const categories: CategorySummary[] = ALL_CATEGORIES.map((cat) => {
+  const categories: CategorySummary[] = CHECK_ORDER.map((cat) => {
     const unscored = unscoredByCategory.get(cat);
     if (unscored !== undefined) return unscored;
     if (!requestedChecks.includes(cat)) return buildSkippedCategorySummary(cat);
@@ -122,7 +121,7 @@ function scoreReport(pages: PageResult[]): number {
   return Math.round(total / okPages.length);
 }
 
-export { scorePage, scoreReport, ALL_CATEGORIES };
+export { scorePage, scoreReport };
 export type { ScorePageOptions };
 /**
 @internal

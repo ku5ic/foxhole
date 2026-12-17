@@ -7,9 +7,8 @@ import type {
   Severity,
 } from "../types/index.js";
 import { pageKey } from "../runner/finding-id.js";
-import { emptyMetrics } from "../runner/index.js";
+import { CHECK_ORDER, emptyMetrics } from "../runner/index.js";
 import { SEVERITY_RANK } from "./prioritize.js";
-import { ALL_CATEGORIES } from "./score.js";
 
 type RunMetaSnapshot = Pick<
   RunMeta,
@@ -22,7 +21,7 @@ type RunMetaSnapshot = Pick<
 function unrunChecks(report: AuditReport): Set<string> {
   const unrun = new Set<string>();
   for (const page of report.pages) {
-    for (const category of ALL_CATEGORIES) {
+    for (const category of CHECK_ORDER) {
       const summary = page.categories.find((c) => c.category === category);
       if (page.status === "errored" || (summary !== undefined && summary.status !== "ok")) {
         unrun.add(`${pageKey(page.url)} ${category}`);

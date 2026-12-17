@@ -10,7 +10,12 @@ import {
   resolveThreshold,
   sandboxAllowedByEnv,
 } from "./resolve-options.js";
-import { DEFAULT_CONCURRENCY, DEFAULT_PERF_RUNS, DEFAULT_THROTTLING } from "./defaults.js";
+import {
+  DEFAULT_CONCURRENCY,
+  DEFAULT_EXCLUDE_FRAMEWORK,
+  DEFAULT_PERF_RUNS,
+  DEFAULT_THROTTLING,
+} from "./defaults.js";
 import { validatePerfRuns } from "./validate.js";
 import { ConfigError } from "../errors.js";
 import type { FoxholeConfig } from "./schema.js";
@@ -75,7 +80,7 @@ function configuredSettings(
     throttling: fromConfig.throttling ?? DEFAULT_THROTTLING,
     concurrency: fromConfig.concurrency ?? DEFAULT_CONCURRENCY,
     perfRuns: validatePerfRuns(input.perf_runs ?? fromConfig.perf_runs ?? DEFAULT_PERF_RUNS),
-    excludeFramework: fromConfig.exclude_framework ?? false,
+    excludeFramework: fromConfig.exclude_framework ?? DEFAULT_EXCLUDE_FRAMEWORK,
     blockPrivateNetwork: fromConfig.allow_private_network !== true,
   };
 }
