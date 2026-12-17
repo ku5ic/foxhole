@@ -86,10 +86,13 @@ async function fetchSitemap(url: string, headers: Record<string, string>): Promi
 // Same-origin page URLs gathered so far, normalized and each once, in sitemap order, with a
 // count of the entries dropped for another origin or an unparseable URL.
 class PageUrls {
+  private readonly origin: string;
   readonly urls = new Set<string>();
   dropped = 0;
 
-  constructor(private readonly origin: string) {}
+  constructor(origin: string) {
+    this.origin = origin;
+  }
 
   add(locs: string[]): void {
     for (const loc of locs) {

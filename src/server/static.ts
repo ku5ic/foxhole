@@ -30,7 +30,7 @@ async function serveStaticBuild(buildPath: string): Promise<StaticServer> {
 
     server.listen(0, "127.0.0.1", () => {
       const address = server.address();
-      if (!address || typeof address === "string") {
+      if (address === null || typeof address === "string") {
         reject(new RunnerError("Static server bound to unexpected address type"));
         return;
       }

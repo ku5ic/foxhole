@@ -169,8 +169,9 @@ function renderFinding(finding: Finding): string[] {
   const lines = [`#### [${severityLabel}] ${sanitizeMarkdownText(finding.title)}${kindTag}`, ""];
   if (finding.description) lines.push(sanitizeMarkdownText(finding.description), "");
   lines.push(`**Page:** ${sanitizeMarkdownText(finding.url)}`);
-  if (finding.selector) lines.push(`**Selector:** \`${finding.selector}\``);
-  if (finding.wcag) lines.push(`**WCAG:** ${finding.wcag}`);
+  if (finding.selector !== null && finding.selector !== "")
+    lines.push(`**Selector:** \`${finding.selector}\``);
+  if (finding.wcag !== null && finding.wcag !== "") lines.push(`**WCAG:** ${finding.wcag}`);
   if (finding.source) {
     const { file, line, column } = finding.source;
     lines.push(`**Source:** ${file}:${String(line)}:${String(column)}`);

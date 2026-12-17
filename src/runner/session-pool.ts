@@ -52,7 +52,7 @@ function createSessionPool(options: RunnerOptions): SessionPool {
   return {
     acquire: async (worker): Promise<BrowserSession> => {
       const current = sessions.get(worker);
-      if (current?.browser.isConnected()) return current;
+      if (current?.browser.isConnected() === true) return current;
       sessions.delete(worker);
       if (current !== undefined) await closeSession(current, options.log);
       const session = await openSession(options);

@@ -88,10 +88,10 @@ async function writeReport(
   out: string | undefined,
 ): Promise<void> {
   const content = renderReport(report, outputFormat);
-  if (out) {
-    await fs.writeFile(out, content, "utf8");
-  } else {
+  if (out === undefined || out === "") {
     process.stdout.write(content);
+  } else {
+    await fs.writeFile(out, content, "utf8");
   }
 }
 

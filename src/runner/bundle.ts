@@ -48,7 +48,7 @@ function hasPathExtension(rawUrl: string, ext: string): boolean {
 
 function declaredLength(response: PlaywrightResponse): number | null {
   const contentLength = response.headers()["content-length"];
-  if (!contentLength) return null;
+  if (contentLength === undefined || contentLength === "") return null;
   const parsed = Number(contentLength);
   return Number.isSafeInteger(parsed) && parsed >= 0 ? parsed : null;
 }
@@ -66,7 +66,8 @@ async function measureResourceSize(response: PlaywrightResponse): Promise<number
   // using the compressed size would let gzipped bundles below the transfer threshold but above
   // the decoded threshold slip past the size checks.
   const declared = declaredLength(response);
-  if (declared !== null && !response.headers()["content-encoding"]) return declared;
+  const encoding = response.headers()["content-encoding"];
+  if (declared !== null && (encoding === undefined || encoding === "")) return declared;
   const body = await response.body();
   return Math.min(body.length, MAX_BODY_BUFFER_BYTES);
 }

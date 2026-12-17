@@ -10,7 +10,8 @@ async function writeGithubOutputs(report: AuditReport): Promise<void> {
   // The runner parses workflow commands on stderr too, so stdout carries only the report.
   process.stderr.write(renderGithubAnnotations(report));
   const summaryPath = process.env.GITHUB_STEP_SUMMARY;
-  if (summaryPath) await fs.appendFile(summaryPath, `${renderMarkdownSummary(report)}\n`, "utf8");
+  if (summaryPath !== undefined && summaryPath !== "")
+    await fs.appendFile(summaryPath, `${renderMarkdownSummary(report)}\n`, "utf8");
 }
 
 export { writeGithubOutputs };

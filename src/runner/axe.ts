@@ -71,8 +71,8 @@ const SEVERITY_MAP: Record<string, Severity> = {
   minor: "minor",
 };
 
-function mapAxeImpactToSeverity(impact: string | undefined): Severity {
-  return impact ? (SEVERITY_MAP[impact] ?? "major") : "major";
+function mapAxeImpactToSeverity(impact = ""): Severity {
+  return SEVERITY_MAP[impact] ?? "major";
 }
 
 function extractWcag(tags: string[]): string | null {
@@ -83,7 +83,7 @@ function extractWcag(tags: string[]): string | null {
     const major = digits[0];
     const minor = digits[1];
     const clause = digits.slice(2);
-    if (major && minor) return `${major}.${minor}.${clause}`;
+    if (major !== undefined && minor !== undefined) return `${major}.${minor}.${clause}`;
   }
   return null;
 }
