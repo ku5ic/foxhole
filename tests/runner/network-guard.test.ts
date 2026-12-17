@@ -190,6 +190,13 @@ describe("isAllowedDestination", () => {
     },
   );
 
+  it.each(["::ffff:127.0.0.1", "::ffff:7f00:1"])(
+    "refuses a public name resolving to IPv4-mapped loopback %s",
+    (address) => {
+      expect(isAllowedDestination("rebind.example.com", address)).toBe(false);
+    },
+  );
+
   it("treats LOCALHOST. as localhost", () => {
     expect(isAllowedDestination("LOCALHOST.", "127.0.0.1")).toBe(true);
   });

@@ -33,7 +33,10 @@ for (const [network, prefix] of [
   BLOCKED.addSubnet(network, prefix, "ipv6");
 }
 
-const IPV4_MAPPED = /^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/i;
+// BlockList checks an IPv4-mapped IPv6 address, dotted or hex, against its IPv4 rules.
+const LOOPBACK = new net.BlockList();
+LOOPBACK.addSubnet("127.0.0.0", 8, "ipv4");
+LOOPBACK.addAddress("::1", "ipv6");
 
 // Marks the 403 this proxy sends, so a navigation it refused can be told apart from a site's own.
 const BLOCKED_HEADER = "x-foxhole-blocked";
@@ -43,16 +46,18 @@ interface NetworkGuard {
   close: () => Promise<void>;
 }
 
+function addressFamily(address: string): "ipv4" | "ipv6" {
+  return net.isIPv6(address) ? "ipv6" : "ipv4";
+}
+
 function isBlockedAddress(address: string): boolean {
-  const mapped = IPV4_MAPPED.exec(address)?.[1];
-  if (mapped !== undefined) return BLOCKED.check(mapped, "ipv4");
-  return BLOCKED.check(address, net.isIPv6(address) ? "ipv6" : "ipv4");
+  return BLOCKED.check(address, addressFamily(address));
 }
 
 const LOOPBACK_NAMES = new Set(["localhost", "127.0.0.1", "::1"]);
 
 function isLoopbackAddress(address: string): boolean {
-  return address === "::1" || address.startsWith("127.") || address.startsWith("::ffff:127.");
+  return LOOPBACK.check(address, addressFamily(address));
 }
 
 // Loopback is reachable only when it was asked for by name or literal address. A public name
