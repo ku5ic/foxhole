@@ -1,4 +1,4 @@
-import { inspect } from "node:util";
+import { inspect, stripVTControlCharacters } from "node:util";
 
 class FoxholeError extends Error {
   readonly code: string;
@@ -31,9 +31,10 @@ function describeThrown(value: unknown): string {
   return typeof value === "string" ? value : inspect(value);
 }
 
+// Playwright colors its call logs, and the text lands in reports, so escape codes are dropped.
 function formatErrorChain(error: unknown): string {
   if (!(error instanceof Error)) {
-    return describeThrown(error);
+    return stripVTControlCharacters(describeThrown(error));
   }
   const parts: string[] = [error.message];
   const visited = new Set<Error>([error]);
@@ -49,7 +50,7 @@ function formatErrorChain(error: unknown): string {
       break;
     }
   }
-  return parts.join(": ");
+  return stripVTControlCharacters(parts.join(": "));
 }
 
 export { FoxholeError, ConfigError, RunnerError, formatErrorChain };

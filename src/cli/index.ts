@@ -14,7 +14,12 @@ program
   .version(readFoxholeVersion())
   .description(
     "Frontend audit CLI. Audits URLs and local builds for accessibility, performance, semantics, and bundle issues.",
-  );
+  )
+  // Commander exits 1 on a usage error, the code that means a score below the threshold. Set
+  // before the commands are added, which copy it.
+  .exitOverride((error) => {
+    process.exit(error.exitCode === 0 ? 0 : 2);
+  });
 
 registerRunCommand(program);
 registerCompareCommand(program);

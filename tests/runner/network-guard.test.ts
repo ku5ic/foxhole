@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   isAllowedDestination,
   isBlockedAddress,
+  loopbackOrigins,
   startNetworkGuard,
 } from "../../src/runner/network-guard.js";
 
@@ -92,7 +93,6 @@ describe("startNetworkGuard", () => {
   let originUrl: string;
 
   beforeEach(async () => {
-    guard = await startNetworkGuard();
     origin = http.createServer((_request, response) => {
       response.end("ok");
     });
@@ -102,6 +102,7 @@ describe("startNetworkGuard", () => {
     const address = origin.address();
     if (address === null || typeof address === "string") throw new Error("origin has no port");
     originUrl = `http://127.0.0.1:${String(address.port)}/`;
+    guard = await startNetworkGuard([originUrl, "http://localhost/"]);
   });
 
   afterEach(async () => {
@@ -113,9 +114,30 @@ describe("startNetworkGuard", () => {
     });
   });
 
-  it("forwards a request to a loopback origin", async () => {
+  it("forwards a request to a loopback origin the audit targets", async () => {
     const response = await getThroughProxy(guard.url, originUrl);
     expect(response.status).toBe(200);
+  });
+
+  it("refuses a loopback origin the audit does not target with a marked 403", async () => {
+    const other = http.createServer((_request, response) => {
+      response.end("secret");
+    });
+    await new Promise<void>((resolve) => {
+      other.listen(0, "127.0.0.1", resolve);
+    });
+    const address = other.address();
+    if (address === null || typeof address === "string") throw new Error("no port");
+
+    const response = await getThroughProxy(guard.url, `http://127.0.0.1:${String(address.port)}/`);
+
+    expect(response.status).toBe(403);
+    expect(response.blocked).toBe("private-network");
+    await new Promise<void>((resolve) => {
+      other.close(() => {
+        resolve();
+      });
+    });
   });
 
   it("survives an origin that drops the connection mid-response", async () => {
@@ -130,11 +152,15 @@ describe("startNetworkGuard", () => {
     const address = dropping.address();
     if (address === null || typeof address === "string") throw new Error("no port");
 
-    const dropped = await getThroughProxy(guard.url, `http://127.0.0.1:${String(address.port)}/`);
+    const droppingUrl = `http://127.0.0.1:${String(address.port)}/`;
+    const droppingGuard = await startNetworkGuard([droppingUrl, originUrl]);
+
+    const dropped = await getThroughProxy(droppingGuard.url, droppingUrl);
     expect(dropped.status).toBe(502);
-    const afterwards = await getThroughProxy(guard.url, originUrl);
+    const afterwards = await getThroughProxy(droppingGuard.url, originUrl);
 
     expect(afterwards.status).toBe(200);
+    await droppingGuard.close();
     await new Promise<void>((resolve) => {
       dropping.close(() => {
         resolve();
@@ -188,34 +214,45 @@ describe("startNetworkGuard", () => {
 });
 
 describe("isAllowedDestination", () => {
+  const devServer = loopbackOrigins(["http://localhost:5173/", "https://127.0.0.1/app"]);
+
   it.each([
-    ["localhost", "127.0.0.1"],
-    ["127.0.0.1", "127.0.0.1"],
-    ["::1", "::1"],
-    ["example.com", "93.184.216.34"],
-  ])("allows %s at %s", (hostname, address) => {
-    expect(isAllowedDestination(hostname, address)).toBe(true);
+    ["http://localhost:5173/assets/app.js", "127.0.0.1"],
+    ["http://LOCALHOST.:5173/", "127.0.0.1"],
+    ["http://127.0.0.1:443/", "127.0.0.1"],
+    ["http://example.com/", "93.184.216.34"],
+  ])("allows %s at %s", (url, address) => {
+    expect(isAllowedDestination(new URL(url), address, devServer)).toBe(true);
   });
 
-  it.each(["rebind.example.com", "127.rebind.example.com"])(
-    "refuses %s resolving to loopback (DNS rebinding)",
-    (hostname) => {
-      expect(isAllowedDestination(hostname, "127.0.0.1")).toBe(false);
-    },
-  );
+  it.each([
+    ["another local port", "http://localhost:8080/admin", "127.0.0.1"],
+    ["the target port under another name", "http://127.0.0.1:5173/", "127.0.0.1"],
+    ["IPv6 loopback", "http://[::1]:5173/", "::1"],
+    [
+      "a public name resolving to loopback (DNS rebinding)",
+      "http://rebind.example.com:5173/",
+      "127.0.0.1",
+    ],
+    [
+      "a public name resolving to IPv4-mapped loopback",
+      "http://rebind.example.com/",
+      "::ffff:7f00:1",
+    ],
+  ])("refuses %s", (_case, url, address) => {
+    expect(isAllowedDestination(new URL(url), address, devServer)).toBe(false);
+  });
 
-  it.each(["::ffff:127.0.0.1", "::ffff:7f00:1"])(
-    "refuses a public name resolving to IPv4-mapped loopback %s",
-    (address) => {
-      expect(isAllowedDestination("rebind.example.com", address)).toBe(false);
-    },
-  );
-
-  it("treats LOCALHOST. as localhost", () => {
-    expect(isAllowedDestination("LOCALHOST.", "127.0.0.1")).toBe(true);
+  it("refuses loopback when no target is local", () => {
+    const publicOnly = loopbackOrigins(["https://example.com/"]);
+    expect(isAllowedDestination(new URL("http://localhost:3000/"), "127.0.0.1", publicOnly)).toBe(
+      false,
+    );
   });
 
   it("refuses a private address whatever the name", () => {
-    expect(isAllowedDestination("localhost", "10.0.0.1")).toBe(false);
+    expect(isAllowedDestination(new URL("http://localhost:5173/"), "10.0.0.1", devServer)).toBe(
+      false,
+    );
   });
 });

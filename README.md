@@ -208,7 +208,7 @@ foxhole run --config foxhole.config.json
 
 Config is also auto-discovered from the current working directory when `--config` is not set.
 
-Audits started through the MCP server refuse private, link-local and other non-public addresses (10/8, 172.16/12, 192.168/16, 169.254/16, 100.64/10, multicast, fc00::/7, fe80::/10, NAT64 and 6to4 among them), redirects and Lighthouse's own requests included; loopback stays reachable for local dev servers. Set `"allow_private_network": true` in the config to lift that for MCP. The CLI audits whatever you point it at.
+Audits started through the MCP server refuse private, link-local and other non-public addresses (10/8, 172.16/12, 192.168/16, 169.254/16, 100.64/10, multicast, fc00::/7, fe80::/10, NAT64 and 6to4 among them), redirects and Lighthouse's own requests included. Loopback is reachable only at the origins being audited, such as a local dev server or a `build` directory, so an audited page can't call other local services. Set `"allow_private_network": true` in the config to lift that for MCP. The CLI audits whatever you point it at.
 
 ---
 

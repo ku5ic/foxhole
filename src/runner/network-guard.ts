@@ -6,7 +6,7 @@ import { pipeline } from "node:stream";
 import { RunnerError } from "../errors.js";
 
 // Every non-public range an agent-driven audit must not reach, cloud metadata (169.254.169.254)
-// included. Loopback stays reachable so local dev servers can be audited. NAT64 and 6to4
+// included. Loopback is reachable only at the audited origins (loopbackOrigins). NAT64 and 6to4
 // prefixes are blocked whole, since they embed an IPv4 address that may be private.
 const BLOCKED = new net.BlockList();
 for (const [network, prefix] of [
@@ -60,20 +60,46 @@ function isLoopbackAddress(address: string): boolean {
   return LOOPBACK.check(address, addressFamily(address));
 }
 
-// Loopback is reachable only when it was asked for by name or literal address. A public name
-// that resolves to loopback is DNS rebinding toward local services, so it is refused.
 // Takes a hostname as URL.hostname gives it, IPv6 in brackets and a trailing dot allowed.
-function isLoopbackHostname(hostname: string): boolean {
-  const name = hostname
+function normalizeHostname(hostname: string): string {
+  return hostname
     .toLowerCase()
     .replace(/\.$/, "")
     .replaceAll(/^\[|\]$/g, "");
+}
+
+function isLoopbackHostname(hostname: string): boolean {
+  const name = normalizeHostname(hostname);
   return LOOPBACK_NAMES.has(name) || (net.isIPv4(name) && name.startsWith("127."));
 }
 
-function isAllowedDestination(hostname: string, address: string): boolean {
+// Host and port, the scheme's default filled in, so a CONNECT to localhost:443 matches
+// https://localhost/.
+function originKey(url: URL): string {
+  const defaultPort = url.protocol === "https:" ? "443" : "80";
+  return `${normalizeHostname(url.hostname)}:${url.port === "" ? defaultPort : url.port}`;
+}
+
+// The loopback origins an audit may reach: its own targets named as loopback, such as a local dev
+// server or the --build static server. Any other local port is refused, so an audited page can't
+// call local services, and a public name resolving to loopback (DNS rebinding) never matches.
+function loopbackOrigins(targets: string[]): ReadonlySet<string> {
+  return new Set(
+    targets
+      .map((target) => new URL(target))
+      .filter((url) => isLoopbackHostname(url.hostname))
+      .map((url) => originKey(url)),
+  );
+}
+
+function isAllowedDestination(
+  target: URL,
+  address: string,
+  allowedLoopback: ReadonlySet<string>,
+): boolean {
   return (
-    !isBlockedAddress(address) && (!isLoopbackAddress(address) || isLoopbackHostname(hostname))
+    !isBlockedAddress(address) &&
+    (!isLoopbackAddress(address) || allowedLoopback.has(originKey(target)))
   );
 }
 
@@ -81,12 +107,12 @@ function isAllowedDestination(hostname: string, address: string): boolean {
 // "blocked" for a refused destination, null when the host can't be parsed or resolved.
 async function resolveAllowed(
   raw: string,
+  allowedLoopback: ReadonlySet<string>,
 ): Promise<"blocked" | null | { target: URL; address: string }> {
   try {
     const target = new URL(raw, "http://invalid");
-    const hostname = target.hostname.replaceAll(/^\[|\]$/g, "");
-    const { address } = await dns.lookup(hostname);
-    return isAllowedDestination(hostname, address) ? { target, address } : "blocked";
+    const { address } = await dns.lookup(normalizeHostname(target.hostname));
+    return isAllowedDestination(target, address, allowedLoopback) ? { target, address } : "blocked";
   } catch {
     return null;
   }
@@ -95,8 +121,9 @@ async function resolveAllowed(
 async function forwardRequest(
   request: http.IncomingMessage,
   response: http.ServerResponse,
+  allowedLoopback: ReadonlySet<string>,
 ): Promise<void> {
-  const resolved = await resolveAllowed(request.url ?? "");
+  const resolved = await resolveAllowed(request.url ?? "", allowedLoopback);
   if (resolved === "blocked") {
     response.writeHead(403, { [BLOCKED_HEADER]: "private-network" }).end();
     return;
@@ -136,10 +163,11 @@ async function openTunnel(
   request: http.IncomingMessage,
   client: net.Socket,
   head: Buffer,
+  allowedLoopback: ReadonlySet<string>,
 ): Promise<void> {
   // The HTTP server drops its socket error listener on CONNECT, so a reset would be uncaught.
   client.on("error", () => client.destroy());
-  const resolved = await resolveAllowed(`http://${request.url ?? ""}`);
+  const resolved = await resolveAllowed(`http://${request.url ?? ""}`, allowedLoopback);
   if (resolved === "blocked") {
     client.end("HTTP/1.1 403 Forbidden\r\n\r\n");
     return;
@@ -161,13 +189,14 @@ async function openTunnel(
 }
 
 // A forward proxy Chromium is launched with, refusing private destinations for every tab,
-// Lighthouse's included, and for every redirect hop.
-async function startNetworkGuard(): Promise<NetworkGuard> {
+// Lighthouse's included, and for every redirect hop. targets are the audit's URLs.
+async function startNetworkGuard(targets: string[]): Promise<NetworkGuard> {
+  const allowedLoopback = loopbackOrigins(targets);
   const server = http.createServer((request, response) => {
-    void forwardRequest(request, response);
+    void forwardRequest(request, response, allowedLoopback);
   });
   server.on("connect", (request: http.IncomingMessage, client: net.Socket, head: Buffer) => {
-    void openTunnel(request, client, head);
+    void openTunnel(request, client, head, allowedLoopback);
   });
 
   await new Promise<void>((resolve, reject) => {
@@ -198,4 +227,4 @@ export { startNetworkGuard, isLoopbackHostname, BLOCKED_HEADER };
 /**
 @internal
 */
-export { isBlockedAddress, isAllowedDestination };
+export { isBlockedAddress, isAllowedDestination, loopbackOrigins };

@@ -7,31 +7,54 @@ import { AUDIT_DEFAULTS } from "../helpers/reports.js";
 
 let server: http.Server;
 let origin: string;
+// A second local service the audited page tries to reach; it records every request it gets.
+let localService: http.Server;
+let localServiceUrl: string;
+const localServiceRequests: string[] = [];
+
+async function listenOnLoopback(target: http.Server): Promise<string> {
+  await new Promise<void>((resolve) => {
+    target.listen(0, "127.0.0.1", resolve);
+  });
+  const address = target.address();
+  if (address === null || typeof address === "string") throw new Error("server has no port");
+  return `http://127.0.0.1:${String(address.port)}`;
+}
 
 beforeAll(async () => {
+  localService = http.createServer((request, response) => {
+    localServiceRequests.push(request.url ?? "");
+    response.end("secret");
+  });
+  localServiceUrl = await listenOnLoopback(localService);
   server = http.createServer((request, response) => {
     if (request.url === "/redirect") {
       response.writeHead(302, { location: "http://10.0.0.1/" }).end();
+      return;
+    }
+    if (request.url === "/calls-local-service") {
+      response
+        .writeHead(200, { "content-type": "text/html" })
+        .end(
+          `<!doctype html><html lang="en"><title>ok</title><h1>ok</h1><img alt="" src="${localServiceUrl}/img"><script>fetch("${localServiceUrl}/fetch").catch(() => {});</script></html>`,
+        );
       return;
     }
     response
       .writeHead(200, { "content-type": "text/html" })
       .end('<!doctype html><html lang="en"><title>ok</title><h1>ok</h1></html>');
   });
-  await new Promise<void>((resolve) => {
-    server.listen(0, "127.0.0.1", resolve);
-  });
-  const address = server.address();
-  if (address === null || typeof address === "string") throw new Error("server has no port");
-  origin = `http://127.0.0.1:${String(address.port)}`;
+  origin = await listenOnLoopback(server);
 });
 
 afterAll(async () => {
-  await new Promise<void>((resolve) => {
-    server.close(() => {
-      resolve();
+  for (const target of [server, localService]) {
+    await new Promise<void>((resolve) => {
+      target.close(() => {
+        resolve();
+      });
     });
-  });
+  }
 });
 
 function auditWithGuard(url: string): ReturnType<typeof buildAuditReport> {
@@ -56,5 +79,12 @@ describe("network guard in a real browser", () => {
     const report = await auditWithGuard(`${origin}/`);
 
     expect(report.pages[0]?.status).toBe("ok");
+  });
+
+  it("keeps the audited page from reaching another local port", async () => {
+    const report = await auditWithGuard(`${origin}/calls-local-service`);
+
+    expect(report.pages[0]?.status).toBe("ok");
+    expect(localServiceRequests).toEqual([]);
   });
 });

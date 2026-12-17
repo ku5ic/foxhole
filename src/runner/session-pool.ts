@@ -11,7 +11,7 @@ interface SessionPool {
 
 // A Chromium for one worker, behind the network guard when private destinations are refused.
 async function openSession(options: RunnerOptions): Promise<BrowserSession> {
-  const guard = options.blockPrivateNetwork ? await startNetworkGuard() : undefined;
+  const guard = options.blockPrivateNetwork ? await startNetworkGuard(options.urls) : undefined;
   try {
     const { browser, server, cdpPort } = await createBrowser({
       sandbox: options.sandbox,

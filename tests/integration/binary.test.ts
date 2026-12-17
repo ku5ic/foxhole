@@ -43,10 +43,22 @@ describe("foxhole binary", () => {
     expect(result.stdout.trim()).toBe(packageVersion);
   });
 
-  it("exits non-zero on an unknown flag", async () => {
-    const result = await runFoxhole(["--no-such-flag"]);
-    expect(result.code).not.toBe(0);
-    expect(result.stderr).toContain("unknown option");
+  // Exit 1 means the audit ran and scored below the threshold, so a usage error exits 2.
+  it.each([
+    ["an unknown flag", ["--no-such-flag"], "unknown option"],
+    ["an unknown run flag", ["run", "--no-such-flag"], "unknown option"],
+    ["an unknown command", ["no-such-command"], "unknown command"],
+    ["a flag missing its value", ["run", "--concurrency"], "argument missing"],
+  ])("exits 2 on %s", async (_case, args, message) => {
+    const result = await runFoxhole(args);
+    expect(result.code).toBe(2);
+    expect(result.stderr).toContain(message);
+  });
+
+  it("exits 2 after printing help when no command is given", async () => {
+    const result = await runFoxhole([]);
+    expect(result.code).toBe(2);
+    expect(result.stderr).toContain("Usage: foxhole");
   });
 
   it("exits 2 when run has no target", async () => {

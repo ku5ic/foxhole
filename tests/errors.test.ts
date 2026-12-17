@@ -7,6 +7,13 @@ describe("formatErrorChain", () => {
     expect(formatErrorChain(new Error("something went wrong"))).toBe("something went wrong");
   });
 
+  it("drops terminal escape codes from the message and its causes", () => {
+    const escape = String.fromCodePoint(27);
+    const inner = new Error(`${escape}[2m  - waiting for locator${escape}[22m`);
+    const outer = new Error(`${escape}[31mTimeout${escape}[39m`, { cause: inner });
+    expect(formatErrorChain(outer)).toBe("Timeout:   - waiting for locator");
+  });
+
   it("joins the cause chain with ': '", () => {
     const inner = new Error("inner");
     const outer = new Error("outer", { cause: inner });
