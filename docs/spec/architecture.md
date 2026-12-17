@@ -251,7 +251,7 @@ This is the most important boundary in the codebase. The seam between vendor typ
 
 No code outside of `src/runner/` may import from `axe-core`, `lighthouse`, or any vendor type. The runner is the only place that knows what those libraries return. Everything downstream sees `Finding[]`.
 
-This is enforced by `@typescript-eslint/no-restricted-imports` in `eslint.config.js`: `axe-core`, `lighthouse` and `playwright` value imports are an error outside `src/runner/` (Playwright launches only in `runner/browser.ts`), and `src/runner/` is off-limits to `src/cli/` and `src/mcp/`. Type-only imports of the engines are banned outside `src/runner/` too; runner files other than `browser.ts` may import Playwright types.
+This is enforced by `@typescript-eslint/no-restricted-imports` in `eslint.config.js`: `axe-core`, `lighthouse` and `playwright` value imports are an error outside `src/runner/` (Playwright launches only in `runner/browser.ts`). Type-only imports of the engines are banned outside `src/runner/` too; runner files other than `browser.ts` may import Playwright types. Folder direction is enforced by dependency-cruiser (`.dependency-cruiser.js`, `pnpm run deps`): `src/runner/` is off-limits to `src/cli/` and `src/mcp/`, the runner imports only runner, catalog, errors and types, and no import cycle is allowed, type-only imports included.
 
 ### 5.2 Where normalization lives
 

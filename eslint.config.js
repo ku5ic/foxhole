@@ -3,26 +3,6 @@ import { defineConfig, globalIgnores } from "eslint/config";
 import tseslint from "typescript-eslint";
 import unicorn from "eslint-plugin-unicorn";
 
-const ENGINE_IMPORTS = {
-  group: ["axe-core", "axe-core/*", "lighthouse", "lighthouse/*", "playwright", "playwright/*"],
-  message: "axe-core, Lighthouse and Playwright are imported only in src/runner/.",
-};
-
-const RUNNER_IMPORTS = {
-  group: ["**/runner/**"],
-  message: "MCP tools and CLI commands delegate to src/audit/, never to src/runner/.",
-};
-
-// The architecture rules in CLAUDE.md, as import restrictions. One config object per file set,
-// because a later object's options for the same rule replace an earlier one's.
-function restrictImports(files, ignores, patterns) {
-  return {
-    files,
-    ignores,
-    rules: { "@typescript-eslint/no-restricted-imports": ["error", { patterns }] },
-  };
-}
-
 export default defineConfig([
   globalIgnores(["dist/**", "coverage/**", ".claude/**"]),
   js.configs.recommended,
@@ -68,8 +48,31 @@ export default defineConfig([
       "max-depth": ["error", 3],
     },
   },
-  restrictImports(["src/**/*.ts"], ["src/runner/**", "src/mcp/**", "src/cli/**"], [ENGINE_IMPORTS]),
-  restrictImports(["src/mcp/**/*.ts", "src/cli/**/*.ts"], [], [ENGINE_IMPORTS, RUNNER_IMPORTS]),
+  {
+    // Folder direction and cycles are in .dependency-cruiser.js.
+    files: ["src/**/*.ts"],
+    ignores: ["src/runner/**"],
+    rules: {
+      "@typescript-eslint/no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            {
+              group: [
+                "axe-core",
+                "axe-core/*",
+                "lighthouse",
+                "lighthouse/*",
+                "playwright",
+                "playwright/*",
+              ],
+              message: "axe-core, Lighthouse and Playwright are imported only in src/runner/.",
+            },
+          ],
+        },
+      ],
+    },
+  },
   {
     // Only browser.ts launches Chromium; other runners take Playwright types.
     files: ["src/runner/**/*.ts"],
