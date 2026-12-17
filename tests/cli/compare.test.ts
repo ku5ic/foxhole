@@ -6,7 +6,7 @@ import { handleCompare } from "../../src/cli/commands/compare.js";
 import { readAuditReport } from "../../src/audit/read-report.js";
 import { diffReports } from "../../src/audit/diff.js";
 import type { Finding, RunDiff } from "../../src/types/index.js";
-import { makeFinding } from "../helpers/reports.js";
+import { emptyReport, makeFinding } from "../helpers/reports.js";
 
 vi.mock("../../src/audit/read-report.js", () => ({
   readAuditReport: vi.fn(),
@@ -54,7 +54,7 @@ beforeEach(() => {
   vi.spyOn(process, "exit").mockImplementation(() => {
     throw new Error("process.exit must not be called from handleCompare");
   });
-  vi.mocked(readAuditReport).mockResolvedValue({} as never);
+  vi.mocked(readAuditReport).mockResolvedValue(emptyReport());
 });
 
 afterEach(() => {

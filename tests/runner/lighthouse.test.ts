@@ -17,19 +17,20 @@ import {
   type LighthouseCategory,
 } from "../../src/runner/lighthouse.js";
 import { RunnerError } from "../../src/errors.js";
+import { fake } from "../helpers/fake.js";
 
 vi.mock("lighthouse", () => ({ default: vi.fn() }));
 
 const __dirname = fileURLToPath(new URL(".", import.meta.url));
 
-interface RawFixture {
-  audits: Record<string, LighthouseAudit>;
-  categories: Record<string, LighthouseCategory>;
+function loadFixture(): ReturnType<typeof parseLighthouseResults> {
+  const raw = readFileSync(path.resolve(__dirname, "../fixtures/lighthouse-raw.json"), "utf8");
+  return parseLighthouseResults(JSON.parse(raw));
 }
 
-function loadFixture(): RawFixture {
-  const raw = readFileSync(path.resolve(__dirname, "../fixtures/lighthouse-raw.json"), "utf8");
-  return JSON.parse(raw) as RawFixture;
+// What the mocked lighthouse() resolves to: a result holding only the given lhr fields.
+function lighthouseResult(lhr: object): Awaited<ReturnType<typeof lighthouse>> {
+  return fake<NonNullable<Awaited<ReturnType<typeof lighthouse>>>>({ lhr });
 }
 
 const PAGE_URL = "https://example.com";
@@ -512,9 +513,7 @@ describe("runLighthouse", () => {
   it("rejects with a RunnerError when Lighthouse reports a runtime error", async () => {
     const { audits, categories } = loadFixture();
     const runtimeError = { code: "NO_FCP", message: "The page did not paint any content." };
-    vi.mocked(lighthouse).mockResolvedValue({
-      lhr: { audits, categories, runtimeError },
-    } as never);
+    vi.mocked(lighthouse).mockResolvedValue(lighthouseResult({ audits, categories, runtimeError }));
 
     await expect(runLighthouse(PAGE_URL, 9222, ONE_DESKTOP_RUN)).rejects.toThrow(
       new RunnerError("Lighthouse runtime error NO_FCP: The page did not paint any content."),
@@ -523,7 +522,7 @@ describe("runLighthouse", () => {
 
   it("returns findings when Lighthouse reports no runtime error", async () => {
     const { audits, categories } = loadFixture();
-    vi.mocked(lighthouse).mockResolvedValue({ lhr: { audits, categories } } as never);
+    vi.mocked(lighthouse).mockResolvedValue(lighthouseResult({ audits, categories }));
 
     const result = await runLighthouse(PAGE_URL, 9222, ONE_DESKTOP_RUN);
 
@@ -539,8 +538,8 @@ describe("runLighthouse", () => {
     ];
     for (const run of runs) {
       const { audits, categories } = loadFixture();
-      vi.mocked(lighthouse).mockResolvedValueOnce({
-        lhr: {
+      vi.mocked(lighthouse).mockResolvedValueOnce(
+        lighthouseResult({
           categories,
           audits: {
             ...audits,
@@ -558,8 +557,8 @@ describe("runLighthouse", () => {
               numericValue: run.lcp,
             },
           },
-        },
-      } as never);
+        }),
+      );
     }
 
     const result = await runLighthouse(PAGE_URL, 9222, { ...ONE_DESKTOP_RUN, runCount: 3 });

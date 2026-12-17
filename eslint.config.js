@@ -42,6 +42,7 @@ export default defineConfig([
       "@typescript-eslint/no-import-type-side-effects": "error",
       "@typescript-eslint/consistent-type-exports": "error",
       "@typescript-eslint/strict-boolean-expressions": "error",
+      "@typescript-eslint/no-unsafe-type-assertion": "error",
       "no-restricted-syntax": [
         "error",
         { selector: "ExportDefaultDeclaration", message: "Use named exports." },
@@ -67,10 +68,6 @@ export default defineConfig([
       "max-lines-per-function": ["error", { max: 50, skipBlankLines: true, skipComments: true }],
       "max-params": ["error", 4],
     },
-  },
-  {
-    files: ["src/**/*.ts"],
-    rules: { "@typescript-eslint/no-unsafe-type-assertion": "error" },
   },
   {
     // Folder direction and cycles are in .dependency-cruiser.js.
@@ -115,6 +112,11 @@ export default defineConfig([
         },
       ],
     },
+  },
+  {
+    // The one helper that builds partial engine fakes for tests, so the assertion lives once.
+    files: ["tests/helpers/fake.ts"],
+    rules: { "@typescript-eslint/no-unsafe-type-assertion": "off" },
   },
   {
     // Tests feed http URLs on purpose, to exercise URL validation and the insecure-resource finding.

@@ -10,10 +10,14 @@ import {
 import { errors } from "playwright";
 
 import { RunnerError } from "../../src/errors.js";
+import { fake } from "../helpers/fake.js";
 import { stubLog } from "../helpers/log.js";
 
 const { mockLaunchServer, mockConnect, mockExecPath, mockAccess } = vi.hoisted(() => ({
-  mockLaunchServer: vi.fn(),
+  mockLaunchServer:
+    vi.fn<
+      (options: { args: string[]; chromiumSandbox?: boolean; host?: string }) => Promise<unknown>
+    >(),
   mockConnect: vi.fn(),
   mockExecPath: vi.fn(() => "/fake/chromium"),
   mockAccess: vi.fn(() => Promise.resolve()),
@@ -82,13 +86,13 @@ describe("createBrowser", () => {
 
     expect(cdpPort).toBeGreaterThan(0);
     expect(Number.isSafeInteger(cdpPort)).toBe(true);
-    const launchArgs = (mockLaunchServer.mock.calls as [{ args: string[] }][])[0]?.[0]?.args;
+    const launchArgs = mockLaunchServer.mock.calls[0]?.[0].args;
     expect(launchArgs).toContain(`--remote-debugging-port=${String(cdpPort)}`);
   });
 });
 
 function launchOptions(): { chromiumSandbox?: boolean; host?: string } | undefined {
-  return (mockLaunchServer.mock.calls as [{ chromiumSandbox?: boolean; host?: string }][])[0]?.[0];
+  return mockLaunchServer.mock.calls[0]?.[0];
 }
 
 describe("createBrowser sandboxing", () => {
@@ -136,9 +140,7 @@ const NO_AUTH = {
 describe("createPage", () => {
   it("throws RunnerError with the original cause when browser.newPage rejects", async () => {
     const cause = new Error("page creation failed");
-    const browser = {
-      newPage: vi.fn().mockRejectedValue(cause),
-    } as unknown as Browser;
+    const browser = fake<Browser>({ newPage: vi.fn().mockRejectedValue(cause) });
 
     await expect(createPage(browser, NO_AUTH)).rejects.toMatchObject({
       message: "Failed to create browser page",
@@ -151,11 +153,11 @@ describe("createPage", () => {
 describe("waitForPageReady", () => {
   it("warns and keeps the loaded DOM when the network never goes idle", async () => {
     const log = stubLog();
-    const page = {
+    const page = fake<Page>({
       waitForLoadState: vi.fn().mockRejectedValue(new errors.TimeoutError("timed out")),
       waitForTimeout: vi.fn(() => Promise.resolve()),
       url: (): string => "https://example.com/live",
-    } as unknown as Page;
+    });
 
     await expect(waitForPageReady(page, log)).resolves.toBeUndefined();
     expect(log.warn).toHaveBeenCalledWith(expect.stringContaining("network did not go idle"));
@@ -163,10 +165,10 @@ describe("waitForPageReady", () => {
 
   it("throws RunnerError with the original cause when waitForLoadState rejects", async () => {
     const cause = new Error("networkidle timeout");
-    const page = {
+    const page = fake<Page>({
       waitForLoadState: vi.fn().mockRejectedValue(cause),
       waitForTimeout: vi.fn(),
-    } as unknown as Page;
+    });
 
     await expect(waitForPageReady(page, stubLog())).rejects.toMatchObject({
       message: "Page did not reach ready state",

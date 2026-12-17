@@ -1,5 +1,6 @@
 import { describe, it, expect, vi } from "vitest";
 import type { Mock } from "vitest";
+import type { Page, Response as PlaywrightResponse } from "playwright";
 
 import {
   buildBundleFindings,
@@ -15,6 +16,7 @@ import {
   type ResourceInfo,
 } from "../../src/runner/bundle.js";
 import type { Finding } from "../../src/types/index.js";
+import { fake } from "../helpers/fake.js";
 import { stubLog } from "../helpers/log.js";
 
 const PAGE_URL = "https://example.com";
@@ -784,12 +786,12 @@ describe("filterNomoduleResources", () => {
 describe("measureResourceSize", () => {
   it("returns Content-Length value for an uncompressed response (no encoding header)", async () => {
     const response = makeResponse({ "content-length": "123456" }, 0);
-    expect(await measureResourceSize(response as never)).toBe(123_456);
+    expect(await measureResourceSize(fake<PlaywrightResponse>(response))).toBe(123_456);
   });
 
   it("falls back to body length when Content-Length is absent", async () => {
     const response = makeResponse({}, 200 * 1024);
-    expect(await measureResourceSize(response as never)).toBe(200 * 1024);
+    expect(await measureResourceSize(fake<PlaywrightResponse>(response))).toBe(200 * 1024);
   });
 
   it("ignores Content-Length when content-encoding is present (compressed response)", async () => {
@@ -798,13 +800,13 @@ describe("measureResourceSize", () => {
       { "content-encoding": "gzip", "content-length": String(150 * 1024) },
       600 * 1024,
     );
-    expect(await measureResourceSize(response as never)).toBe(600 * 1024);
+    expect(await measureResourceSize(fake<PlaywrightResponse>(response))).toBe(600 * 1024);
   });
 
   it("caps the body at MAX_BODY_BUFFER_BYTES (10 MB) when Content-Length is absent", async () => {
     const oversized = 15 * 1024 * 1024;
     const response = makeResponse({}, oversized);
-    expect(await measureResourceSize(response as never)).toBe(10 * 1024 * 1024);
+    expect(await measureResourceSize(fake<PlaywrightResponse>(response))).toBe(10 * 1024 * 1024);
   });
 });
 
@@ -814,7 +816,7 @@ describe("bounded body reads", () => {
   it("measureResourceSize never reads a compressed body whose length passes the cap", async () => {
     const response = unreadResponse({ "content-encoding": "gzip", "content-length": overCap });
 
-    expect(await measureResourceSize(response as never)).toBe(10 * 1024 * 1024);
+    expect(await measureResourceSize(fake<PlaywrightResponse>(response))).toBe(10 * 1024 * 1024);
     expect(response.body).not.toHaveBeenCalled();
   });
 
@@ -822,7 +824,7 @@ describe("bounded body reads", () => {
     const response = unreadResponse({ "content-length": overCap });
 
     const resource = await measureJsWithClassification(
-      response as never,
+      fake<PlaywrightResponse>(response),
       "https://example.com/app.js",
     );
 
@@ -905,7 +907,7 @@ describe("watchBundleResources", () => {
   it("waits for responses still being measured when it stops", async () => {
     const { page, emit } = pageWithResponses();
     const body = Promise.withResolvers<Buffer>();
-    const stop = watchBundleResources(page as never, stubLog());
+    const stop = watchBundleResources(fake<Page>(page), stubLog());
     emit({
       url: (): string => "https://example.com/app.js",
       status: (): number => 200,

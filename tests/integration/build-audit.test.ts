@@ -7,6 +7,8 @@ import { promisify } from "node:util";
 import { describe, expect, it } from "vitest";
 
 import type { AuditReport } from "../../src/types/index.js";
+import { z } from "zod";
+
 import { auditReportSchema } from "../../src/types/schema.js";
 
 const execFileAsync = promisify(execFile);
@@ -57,6 +59,13 @@ function hasImageAlt(report: AuditReport): boolean {
   return report.pages[0]?.findings.some((finding) => finding.rule_id === "a11y/image-alt") ?? false;
 }
 
+const failedRunSchema = z.object({ stdout: z.string() });
+
+// The SARIF fields the CI-format test reads.
+const sarifResultSchema = z.object({ ruleId: z.string() });
+const sarifRunSchema = z.object({ results: z.array(sarifResultSchema) });
+const sarifSchema = z.object({ version: z.string(), runs: z.array(sarifRunSchema) });
+
 // A run that exits 2 still prints its report; execFile rejects with stdout on the error.
 async function auditErroredBuildPage(
   page: string,
@@ -66,7 +75,7 @@ async function auditErroredBuildPage(
   try {
     return await auditBuildPage(page, checks, extraArgs);
   } catch (error) {
-    const stdout = (error as { stdout?: string }).stdout ?? "";
+    const { stdout } = failedRunSchema.parse(error);
     return auditReportSchema.parse(JSON.parse(stdout));
   }
 }
@@ -146,10 +155,7 @@ describe("foxhole run --build", () => {
       { GITHUB_ACTIONS: "true", GITHUB_STEP_SUMMARY: summaryPath },
     );
 
-    const sarif = JSON.parse(stdout) as {
-      version: string;
-      runs: { results: { ruleId: string }[] }[];
-    };
+    const sarif = sarifSchema.parse(JSON.parse(stdout));
     expect(sarif.version).toBe("2.1.0");
     expect(sarif.runs[0]?.results.map((result) => result.ruleId)).toContain("semantic/multiple-h1");
     expect(stderr).toMatch(/^::(error|warning|notice) title=.*semantic\/multiple-h1 on 1 page/m);

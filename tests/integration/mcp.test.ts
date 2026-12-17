@@ -2,21 +2,23 @@ import path from "node:path";
 
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
+import { CallToolResultSchema } from "@modelcontextprotocol/sdk/types.js";
+import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { z } from "zod";
 
 const repoRoot = path.resolve(import.meta.dirname, "..", "..");
 
-interface ToolResult {
-  isError?: boolean;
-  structuredContent?: Record<string, unknown>;
-}
+// The page fields the build-audit test reads.
+const agentFindingSchema = z.object({ rule_id: z.string() });
+const agentPageSchema = z.object({ status: z.string(), findings: z.array(agentFindingSchema) });
 
 let client: Client;
 
-async function call(name: string, args: Record<string, unknown>): Promise<ToolResult> {
-  return (await client.callTool({ name, arguments: args }, undefined, {
-    timeout: 120_000,
-  })) as ToolResult;
+async function call(name: string, args: Record<string, unknown>): Promise<CallToolResult> {
+  return CallToolResultSchema.parse(
+    await client.callTool({ name, arguments: args }, undefined, { timeout: 120_000 }),
+  );
 }
 
 beforeAll(async () => {
@@ -40,10 +42,7 @@ describe("foxhole mcp", () => {
       build: "tests/fixtures/static",
       urls: ["/strict-csp.html"],
     });
-    const pages = audit.structuredContent?.["pages"] as {
-      status: string;
-      findings: { rule_id: string }[];
-    }[];
+    const pages = z.array(agentPageSchema).parse(audit.structuredContent?.["pages"]);
 
     expect(audit.isError).toBeFalsy();
     expect(pages[0]?.status).toBe("ok");

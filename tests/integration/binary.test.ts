@@ -4,13 +4,16 @@ import path from "node:path";
 import { promisify } from "node:util";
 
 import { describe, expect, it } from "vitest";
+import { z } from "zod";
 
 const execFileAsync = promisify(execFile);
 const repoRoot = path.resolve(import.meta.dirname, "..", "..");
 const binary = path.join(repoRoot, "bin", "foxhole.js");
-const packageVersion = (
-  JSON.parse(readFileSync(path.join(repoRoot, "package.json"), "utf8")) as { version: string }
-).version;
+const packageJsonText = readFileSync(path.join(repoRoot, "package.json"), "utf8");
+const packageVersion = z.object({ version: z.string() }).parse(JSON.parse(packageJsonText)).version;
+
+// execFile rejects with the exit code and both streams on the error.
+const failedRunSchema = z.object({ code: z.number(), stdout: z.string(), stderr: z.string() });
 
 interface RunResult {
   code: number;
@@ -23,8 +26,7 @@ async function runFoxhole(args: string[]): Promise<RunResult> {
     const { stdout, stderr } = await execFileAsync(process.execPath, [binary, ...args]);
     return { code: 0, stdout, stderr };
   } catch (error) {
-    const failed = error as { code: number; stdout: string; stderr: string };
-    return { code: failed.code, stdout: failed.stdout, stderr: failed.stderr };
+    return failedRunSchema.parse(error);
   }
 }
 

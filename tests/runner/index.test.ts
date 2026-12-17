@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { Browser, BrowserServer, Page } from "playwright";
 
 import { CHECK_ORDER } from "../../src/runner/check-order.js";
 import { runAudit, runWithConcurrency } from "../../src/runner/index.js";
@@ -11,6 +12,7 @@ import type { CollectedResources } from "../../src/runner/bundle.js";
 import type { PageAction } from "../../src/types/index.js";
 import { RunnerError } from "../../src/errors.js";
 import { stubLog } from "../helpers/log.js";
+import { fake } from "../helpers/fake.js";
 import { makeFinding } from "../helpers/reports.js";
 
 vi.mock("../../src/runner/browser.js", () => ({
@@ -92,9 +94,19 @@ function makeFakeBrowserServer(): FakeBrowserServer {
   };
 }
 
+// What the mocked createBrowser resolves to, around the given fakes.
+function launched({
+  browser = makeFakeBrowser(),
+  server = makeFakeBrowserServer(),
+}: { browser?: FakeBrowser; server?: FakeBrowserServer } = {}): Awaited<
+  ReturnType<typeof createBrowser>
+> {
+  return { browser: fake<Browser>(browser), server: fake<BrowserServer>(server), cdpPort: 9222 };
+}
+
 beforeEach(() => {
   vi.clearAllMocks();
-  vi.mocked(createPage).mockImplementation(() => Promise.resolve(makeFakePage() as never));
+  vi.mocked(createPage).mockImplementation(() => Promise.resolve(fake<Page>(makeFakePage())));
 });
 
 // The options most runner cases leave at their defaults.
@@ -144,11 +156,7 @@ describe("runAudit - navigation failure", () => {
   it("continues to the next URL when one page throws", async () => {
     vi.mocked(createBrowser)
       .mockRejectedValueOnce(new RunnerError("Failed to launch browser"))
-      .mockResolvedValueOnce({
-        browser: makeFakeBrowser() as never,
-        server: makeFakeBrowserServer() as never,
-        cdpPort: 9222,
-      });
+      .mockResolvedValueOnce(launched());
 
     const results = await runAudit({
       urls: ["https://example.com/a", "https://example.com/b"],
@@ -191,17 +199,13 @@ describe("runAudit - navigation failure", () => {
 
 describe("runAudit - per-category error isolation", () => {
   beforeEach(() => {
-    vi.mocked(createBrowser).mockResolvedValue({
-      browser: makeFakeBrowser() as never,
-      server: makeFakeBrowserServer() as never,
-      cdpPort: 9222,
-    });
+    vi.mocked(createBrowser).mockResolvedValue(launched());
   });
 
   it("errors a page whose document answers with an HTTP error status", async () => {
     const page = makeFakePage();
     page.goto.mockResolvedValue({ status: () => 404, headers: () => ({}) });
-    vi.mocked(createPage).mockResolvedValueOnce(page as never);
+    vi.mocked(createPage).mockResolvedValueOnce(fake<Page>(page));
 
     const results = await runAudit({
       urls: ["https://example.com/missing"],
@@ -284,11 +288,7 @@ describe("runAudit - per-category error isolation", () => {
 
 describe("runAudit - duration_ms", () => {
   beforeEach(() => {
-    vi.mocked(createBrowser).mockResolvedValue({
-      browser: makeFakeBrowser() as never,
-      server: makeFakeBrowserServer() as never,
-      cdpPort: 9222,
-    });
+    vi.mocked(createBrowser).mockResolvedValue(launched());
   });
 
   it("populates duration_ms as a non-negative integer on a successful page", async () => {
@@ -318,11 +318,7 @@ describe("runAudit - duration_ms", () => {
 
 describe("runAudit - catalog gaps", () => {
   beforeEach(() => {
-    vi.mocked(createBrowser).mockResolvedValue({
-      browser: makeFakeBrowser() as never,
-      server: makeFakeBrowserServer() as never,
-      cdpPort: 9222,
-    });
+    vi.mocked(createBrowser).mockResolvedValue(launched());
   });
 
   it("logs one debug line per uncatalogued rule a check found", async () => {
@@ -344,11 +340,7 @@ describe("runAudit - catalog gaps", () => {
 
 describe("runAudit - perf-noise warning", () => {
   beforeEach(() => {
-    vi.mocked(createBrowser).mockResolvedValue({
-      browser: makeFakeBrowser() as never,
-      server: makeFakeBrowserServer() as never,
-      cdpPort: 9222,
-    });
+    vi.mocked(createBrowser).mockResolvedValue(launched());
   });
 
   it("emits the perf-noise warning when concurrency > 1 and perf is checked", async () => {
@@ -409,23 +401,13 @@ describe("runAudit - one browser per worker", () => {
   const urls = ["https://example.com/1", "https://example.com/2", "https://example.com/3"];
 
   beforeEach(() => {
-    vi.mocked(createBrowser).mockImplementation(() =>
-      Promise.resolve({
-        browser: makeFakeBrowser() as never,
-        server: makeFakeBrowserServer() as never,
-        cdpPort: 9222,
-      }),
-    );
+    vi.mocked(createBrowser).mockImplementation(() => Promise.resolve(launched()));
   });
 
   it("launches one browser for a worker's pages and closes it once", async () => {
     const browser = makeFakeBrowser();
     const server = makeFakeBrowserServer();
-    vi.mocked(createBrowser).mockResolvedValue({
-      browser: browser as never,
-      server: server as never,
-      cdpPort: 9222,
-    });
+    vi.mocked(createBrowser).mockResolvedValue(launched({ browser, server }));
 
     await runAudit({ urls, checks: ["a11y"], ...RUNNER_DEFAULTS });
 
@@ -442,7 +424,7 @@ describe("runAudit - one browser per worker", () => {
 
   it("gives each page its own page and closes it", async () => {
     const pages = [makeFakePage(), makeFakePage(), makeFakePage()];
-    for (const page of pages) vi.mocked(createPage).mockResolvedValueOnce(page as never);
+    for (const page of pages) vi.mocked(createPage).mockResolvedValueOnce(fake<Page>(page));
 
     const results = await runAudit({ urls, checks: ["a11y", "bundle"], ...RUNNER_DEFAULTS });
 
@@ -457,11 +439,7 @@ describe("runAudit - one browser per worker", () => {
   it("relaunches the browser after it disconnects", async () => {
     const crashed = makeFakeBrowser();
     crashed.isConnected.mockReturnValue(false);
-    vi.mocked(createBrowser).mockResolvedValueOnce({
-      browser: crashed as never,
-      server: makeFakeBrowserServer() as never,
-      cdpPort: 9222,
-    });
+    vi.mocked(createBrowser).mockResolvedValueOnce(launched({ browser: crashed }));
 
     const results = await runAudit({
       urls: urls.slice(0, 2),
@@ -476,13 +454,7 @@ describe("runAudit - one browser per worker", () => {
 
 describe("runAudit - hung runners and failed cleanup", () => {
   beforeEach(() => {
-    vi.mocked(createBrowser).mockImplementation(() =>
-      Promise.resolve({
-        browser: makeFakeBrowser() as never,
-        server: makeFakeBrowserServer() as never,
-        cdpPort: 9222,
-      }),
-    );
+    vi.mocked(createBrowser).mockImplementation(() => Promise.resolve(launched()));
   });
 
   afterEach(() => {
@@ -551,11 +523,7 @@ describe("runAudit - hung runners and failed cleanup", () => {
     const browser = makeFakeBrowser();
     browser.close.mockRejectedValue(new Error("browser already gone"));
     const server = makeFakeBrowserServer();
-    vi.mocked(createBrowser).mockResolvedValue({
-      browser: browser as never,
-      server: server as never,
-      cdpPort: 9222,
-    });
+    vi.mocked(createBrowser).mockResolvedValue(launched({ browser, server }));
 
     const pages = await runAudit({
       urls: ["https://example.com"],

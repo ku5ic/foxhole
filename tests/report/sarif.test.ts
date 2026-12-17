@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest";
+import { z } from "zod";
 
 import { renderSarifReport } from "../../src/report/sarif.js";
 import {
@@ -10,38 +11,52 @@ import {
   okCategory,
 } from "../helpers/reports.js";
 
-interface SarifLog {
-  $schema: string;
-  version: string;
-  runs: {
-    tool: {
-      driver: {
-        name: string;
-        version: string;
-        rules: { id: string; shortDescription: { text: string }; help: { text: string } }[];
-      };
-    };
-    invocations: {
-      executionSuccessful: boolean;
-      toolExecutionNotifications: {
-        level: string;
-        message: { text: string };
-        locations: { physicalLocation: { artifactLocation: { uri: string } } }[];
-      }[];
-    }[];
-    results: {
-      ruleId: string;
-      ruleIndex: number;
-      level: string;
-      message: { text: string };
-      locations: { physicalLocation: { artifactLocation: { uri: string } } }[];
-      partialFingerprints: Record<string, string>;
-    }[];
-  }[];
-}
+const textSchema = z.looseObject({ text: z.string() });
+const artifactLocationSchema = z.looseObject({ uri: z.string() });
+const physicalLocationSchema = z.looseObject({ artifactLocation: artifactLocationSchema });
+const locationsSchema = z.array(z.looseObject({ physicalLocation: physicalLocationSchema }));
+const ruleSchema = z.looseObject({
+  id: z.string(),
+  shortDescription: textSchema,
+  help: textSchema,
+});
+const driverSchema = z.looseObject({
+  name: z.string(),
+  version: z.string(),
+  rules: z.array(ruleSchema),
+});
+const notificationSchema = z.looseObject({
+  level: z.string(),
+  message: textSchema,
+  locations: locationsSchema,
+});
+const invocationSchema = z.looseObject({
+  executionSuccessful: z.boolean(),
+  toolExecutionNotifications: z.array(notificationSchema),
+});
+const resultSchema = z.looseObject({
+  ruleId: z.string(),
+  ruleIndex: z.number(),
+  level: z.string(),
+  message: textSchema,
+  locations: locationsSchema,
+  partialFingerprints: z.record(z.string(), z.string()),
+});
+const runSchema = z.looseObject({
+  tool: z.looseObject({ driver: driverSchema }),
+  invocations: z.array(invocationSchema),
+  results: z.array(resultSchema),
+});
 
-function parseSarif(output: string): SarifLog {
-  return JSON.parse(output) as SarifLog;
+// The SARIF fields the tests read; loose, so exact comparisons still see every key.
+const sarifLogSchema = z.looseObject({
+  $schema: z.string(),
+  version: z.string(),
+  runs: z.array(runSchema),
+});
+
+function parseSarif(output: string): z.infer<typeof sarifLogSchema> {
+  return sarifLogSchema.parse(JSON.parse(output));
 }
 
 describe("renderSarifReport", () => {

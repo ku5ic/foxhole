@@ -7,6 +7,8 @@ import { generateReportTool } from "../../src/mcp/tools/generate_report.js";
 import { prioritizedFixesTool } from "../../src/mcp/tools/get_prioritized_fixes.js";
 import { runAccessibilityAuditTool } from "../../src/mcp/tools/run_accessibility_audit.js";
 import { runFullAuditTool } from "../../src/mcp/tools/run_full_audit.js";
+import { z } from "zod";
+
 import { NO_PROGRESS } from "../helpers/mcp.js";
 import { makeFinding, makePage, makeReport, okCategory } from "../helpers/reports.js";
 import type { Finding } from "../../src/types/index.js";
@@ -16,6 +18,11 @@ vi.mock("../../src/audit/index.js", () => ({
 }));
 
 // Bad references reject with ConfigError, which the MCP index turns into an isError result.
+
+// The fields the generate_report tests read from the rendered JSON.
+const renderedFindingSchema = z.object({ description: z.string() });
+const renderedPageSchema = z.object({ findings: z.array(renderedFindingSchema) });
+const renderedPagesSchema = z.object({ pages: z.array(renderedPageSchema) });
 
 describe("report tools refuse a missing or unknown report", () => {
   it.each([
@@ -94,7 +101,7 @@ describe("report tools bound page-derived text like the audit tools", () => {
 
   it("renders at most 50 findings per page, each text truncated", async () => {
     const { report } = await generateReportTool.handler({ report_id: fullId, format: "json" });
-    const rendered = JSON.parse(report) as { pages: { findings: { description: string }[] }[] };
+    const rendered = renderedPagesSchema.parse(JSON.parse(report));
 
     expect(rendered.pages[0]?.findings).toHaveLength(50);
     expect(rendered.pages[0]?.findings[0]?.description).toHaveLength(300);

@@ -1,6 +1,9 @@
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { CallToolResultSchema } from "@modelcontextprotocol/sdk/types.js";
+import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { z } from "zod";
 
 import { buildAuditReport } from "../../src/audit/index.js";
 import { RunnerError } from "../../src/errors.js";
@@ -14,13 +17,14 @@ const sampleReport = await readAuditReport(
   fileURLToPath(new URL("../fixtures/sample-report.json", import.meta.url)),
 );
 
-interface StructuredResult {
-  structuredContent?: Record<string, unknown>;
-  isError?: boolean;
-}
+// The JSON Schema fields the input-schema test reads.
+const itemsSchema = z.object({ enum: z.array(z.string()).optional() });
+const propertySchema = z.object({ type: z.string().optional(), items: itemsSchema.optional() });
+const inputPropertiesSchema = z.record(z.string(), propertySchema);
+const textContentSchema = z.array(z.object({ text: z.string() }));
 
-async function call(name: string, args: Record<string, unknown>): Promise<StructuredResult> {
-  return (await client.callTool({ name, arguments: args })) as StructuredResult;
+async function call(name: string, args: Record<string, unknown>): Promise<CallToolResult> {
+  return CallToolResultSchema.parse(await client.callTool({ name, arguments: args }));
 }
 
 vi.mock("../../src/audit/index.js", () => ({ buildAuditReport: vi.fn() }));
@@ -66,10 +70,7 @@ describe("tool listing", () => {
   it("takes checks and urls as lists, checks limited to the known categories", async () => {
     const { tools } = await client.listTools();
     const fullAudit = tools.find((tool) => tool.name === "run_full_audit");
-    const properties = fullAudit?.inputSchema.properties as Record<
-      string,
-      { type?: string; items?: { enum?: string[] } }
-    >;
+    const properties = inputPropertiesSchema.parse(fullAudit?.inputSchema.properties);
 
     expect(properties["urls"]?.type).toBe("array");
     expect(properties["checks"]?.items?.enum).toEqual(["perf", "a11y", "semantic", "bundle"]);
@@ -78,13 +79,10 @@ describe("tool listing", () => {
 
 describe("tool calls", () => {
   it("returns the report as structured content as well as text", async () => {
-    const result = await client.callTool({
-      name: "run_full_audit",
-      arguments: { url: "https://example.com" },
-    });
+    const result = await call("run_full_audit", { url: "https://example.com" });
 
     expect(result.isError).toBeFalsy();
-    const [content] = result.content as { text: string }[];
+    const [content] = textContentSchema.parse(result.content);
     expect(result.structuredContent).toEqual(JSON.parse(content?.text ?? ""));
   });
 

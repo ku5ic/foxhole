@@ -15,7 +15,7 @@ const __dirname = fileURLToPath(new URL(".", import.meta.url));
 
 function loadFixture(): AxeViolation[] {
   const raw = readFileSync(path.resolve(__dirname, "../fixtures/axe-raw.json"), "utf8");
-  return JSON.parse(raw) as AxeViolation[];
+  return parseAxeViolations(JSON.parse(raw));
 }
 
 const PAGE_URL = "https://example.com";

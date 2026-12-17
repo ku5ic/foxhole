@@ -155,7 +155,7 @@ describe("handleRun config-supplied URLs", () => {
 
     await handleRun({ config: "/fake/foxhole.config.json", quiet: true });
 
-    const calls = stderrSpy.mock.calls.map((c) => c[0] as string);
+    const calls = stderrSpy.mock.calls.map((c) => String(c[0]));
     expect(calls.every((line) => !line.startsWith("Using config:"))).toBe(true);
   });
 });

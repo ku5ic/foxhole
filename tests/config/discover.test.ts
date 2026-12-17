@@ -40,7 +40,7 @@ describe("discoverConfig -- explicit path", () => {
 
 describe("discoverConfig -- cwd auto-discovery", () => {
   it("returns config and cwd path when foxhole.config.json exists", async () => {
-    vi.mocked(fs.access).mockResolvedValue(null as never);
+    vi.mocked(fs.access).mockResolvedValue(undefined);
     vi.mocked(loadConfig).mockResolvedValue(MINIMAL_CONFIG);
     const result = await discoverConfig();
     expect(result?.config).toEqual(MINIMAL_CONFIG);
@@ -57,7 +57,7 @@ describe("discoverConfig -- cwd auto-discovery", () => {
   });
 
   it("propagates error when config file exists but loadConfig throws", async () => {
-    vi.mocked(fs.access).mockResolvedValue(null as never);
+    vi.mocked(fs.access).mockResolvedValue(undefined);
     vi.mocked(loadConfig).mockRejectedValue(new ConfigError("invalid JSON"));
     await expect(discoverConfig()).rejects.toBeInstanceOf(ConfigError);
   });
