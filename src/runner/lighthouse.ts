@@ -6,7 +6,7 @@ import { RunnerError } from "../errors.js";
 import { catalogLookup } from "./catalog-lookup.js";
 import { buildTextFingerprint } from "./finding-id.js";
 import { makeFinding } from "./make-finding.js";
-import type { CatalogEntry } from "../catalog/index.js";
+import type { CatalogEntry } from "../catalog/entry.js";
 import type { Finding, PerformanceMetrics, Severity, ThrottlingPreset } from "../types/index.js";
 
 interface LighthouseRunnerResult {

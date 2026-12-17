@@ -1,19 +1,6 @@
-import type { CheckCategory, Effort, Severity } from "../types/index.js";
+import type { CatalogEntry } from "./entry.js";
 
-interface BundleCatalogEntry {
-  rule_id: string;
-  source: "bundle";
-  vendor_rule_id: string | null;
-  category: CheckCategory;
-  default_severity: Severity;
-  default_effort: Effort;
-  wcag: string | null;
-  title_template: string;
-  description_template: string;
-  recommendation: string;
-}
-
-const bundleCatalog: Record<string, BundleCatalogEntry> = {
+const bundleCatalog: Record<string, CatalogEntry<"bundle">> = {
   "bundle/total-js-size": {
     rule_id: "bundle/total-js-size",
     source: "bundle",

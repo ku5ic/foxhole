@@ -1,19 +1,6 @@
-import type { CheckCategory, Effort, Severity } from "../types/index.js";
+import type { CatalogEntry } from "./entry.js";
 
-interface AxeCatalogEntry {
-  rule_id: string;
-  source: "axe";
-  vendor_rule_id: string | null;
-  category: CheckCategory;
-  default_severity: Severity;
-  default_effort: Effort;
-  wcag: string | null;
-  title_template: string;
-  description_template: string;
-  recommendation: string;
-}
-
-const axeCatalog: Record<string, AxeCatalogEntry> = {
+const axeCatalog: Record<string, CatalogEntry<"axe">> = {
   "a11y/color-contrast": {
     rule_id: "a11y/color-contrast",
     source: "axe",

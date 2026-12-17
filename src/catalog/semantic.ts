@@ -1,19 +1,6 @@
-import type { CheckCategory, Effort, Severity } from "../types/index.js";
+import type { CatalogEntry } from "./entry.js";
 
-interface SemanticCatalogEntry {
-  rule_id: string;
-  source: "semantic";
-  vendor_rule_id: string | null;
-  category: CheckCategory;
-  default_severity: Severity;
-  default_effort: Effort;
-  wcag: string | null;
-  title_template: string;
-  description_template: string;
-  recommendation: string;
-}
-
-const semanticCatalog: Record<string, SemanticCatalogEntry> = {
+const semanticCatalog: Record<string, CatalogEntry<"semantic">> = {
   "semantic/missing-h1": {
     rule_id: "semantic/missing-h1",
     source: "semantic",

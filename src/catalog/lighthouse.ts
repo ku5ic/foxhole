@@ -1,19 +1,6 @@
-import type { CheckCategory, Effort, Severity } from "../types/index.js";
+import type { CatalogEntry } from "./entry.js";
 
-interface LighthouseCatalogEntry {
-  rule_id: string;
-  source: "lighthouse";
-  vendor_rule_id: string | null;
-  category: CheckCategory;
-  default_severity: Severity;
-  default_effort: Effort;
-  wcag: string | null;
-  title_template: string;
-  description_template: string;
-  recommendation: string;
-}
-
-const lighthouseCatalog: Record<string, LighthouseCatalogEntry> = {
+const lighthouseCatalog: Record<string, CatalogEntry<"lighthouse">> = {
   "perf/unused-css-rules": {
     rule_id: "perf/unused-css-rules",
     source: "lighthouse",

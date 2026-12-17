@@ -1,5 +1,5 @@
 import { catalog } from "../catalog/index.js";
-import type { CatalogEntry } from "../catalog/index.js";
+import type { CatalogEntry } from "../catalog/entry.js";
 
 function catalogLookup(ruleId: string): CatalogEntry | undefined {
   const entry = catalog[ruleId];

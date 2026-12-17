@@ -18,7 +18,8 @@ The catalog is not the source of truth for which checks run. That is controlled 
 
 ```
 src/catalog/
-  index.ts       Merges sub-catalogs, exports CatalogEntry interface and catalog map
+  entry.ts       The CatalogEntry interface, a leaf every catalog file imports
+  index.ts       Merges sub-catalogs into the catalog map
   axe.ts         Entries for axe-core rule IDs
   lighthouse.ts  Entries for Lighthouse audit IDs
   semantic.ts    Entries for semantic HTML checks
@@ -32,9 +33,11 @@ Each sub-catalog exports a `Record<string, CatalogEntry>` with the sub-catalog's
 ## The CatalogEntry interface
 
 ```typescript
-interface CatalogEntry {
+type CatalogSource = "axe" | "lighthouse" | "semantic" | "bundle";
+
+interface CatalogEntry<TSource extends CatalogSource = CatalogSource> {
   rule_id: string;
-  source: "axe" | "lighthouse" | "semantic" | "bundle";
+  source: TSource;
   vendor_rule_id: string | null;
   category: CheckCategory;
   default_severity: Severity;
@@ -188,26 +191,13 @@ These apply to all user-facing strings in the catalog and must be enforced in co
 
 ## Catalog sub-module structure
 
-Each sub-module imports `CheckCategory`, `Effort`, and `Severity` from `../types/index.js`. It does not import from `catalog/index.ts` to avoid circular dependencies. The structural check happens at the spread site in `index.ts`.
+Each sub-module imports `CatalogEntry` from `entry.ts` and narrows `source` with the type argument, so an entry filed under the wrong source fails the typecheck. `entry.ts` imports only types, so no catalog file imports `index.ts` and no cycle forms.
 
 ```typescript
 // axe.ts pattern
-import type { CheckCategory, Effort, Severity } from "../types/index.js";
+import type { CatalogEntry } from "./entry.js";
 
-interface AxeCatalogEntry {
-  rule_id: string;
-  source: "axe";
-  vendor_rule_id: string | null;
-  category: CheckCategory;
-  default_severity: Severity;
-  default_effort: Effort;
-  wcag: string | null;
-  title_template: string;
-  description_template: string;
-  recommendation: string;
-}
-
-const axeCatalog: Record<string, AxeCatalogEntry> = {
+const axeCatalog: Record<string, CatalogEntry<"axe">> = {
   "a11y/image-alt": {
     rule_id: "a11y/image-alt",
     source: "axe",
@@ -226,5 +216,3 @@ const axeCatalog: Record<string, AxeCatalogEntry> = {
 
 export { axeCatalog };
 ```
-
-This pattern avoids importing `CatalogEntry` from `index.ts`, which would create a circular reference. TypeScript validates compatibility at the spread site.
