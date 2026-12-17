@@ -1,6 +1,6 @@
 import type { Page, Response as PlaywrightResponse } from "playwright";
 
-import { catalogLookup } from "./catalog-lookup.js";
+import { catalog } from "../catalog/index.js";
 import { buildTextFingerprint } from "./finding-id.js";
 import type { RunnerLog } from "./log.js";
 import { makeFinding } from "./make-finding.js";
@@ -203,7 +203,7 @@ function makeBundleFinding(
   defaults: BundleRuleDefaults,
   fields: BundleFindingFields,
 ): Finding {
-  const entry = catalogLookup(ruleId);
+  const entry = catalog[ruleId];
   return makeFinding({
     category: "bundle",
     ruleId,

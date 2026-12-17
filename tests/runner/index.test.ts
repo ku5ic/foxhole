@@ -10,6 +10,7 @@ import type { CollectedResources } from "../../src/runner/bundle.js";
 import type { PageAction } from "../../src/types/index.js";
 import { RunnerError } from "../../src/errors.js";
 import { stubLog } from "../helpers/log.js";
+import { makeFinding } from "../helpers/reports.js";
 
 vi.mock("../../src/runner/browser.js", () => ({
   createBrowser: vi.fn(),
@@ -311,6 +312,32 @@ describe("runAudit - duration_ms", () => {
 
     expect(results[0]?.duration_ms).toBeGreaterThanOrEqual(0);
     expect(Number.isSafeInteger(results[0]?.duration_ms)).toBe(true);
+  });
+});
+
+describe("runAudit - catalog gaps", () => {
+  beforeEach(() => {
+    vi.mocked(createBrowser).mockResolvedValue({
+      browser: makeFakeBrowser() as never,
+      server: makeFakeBrowserServer() as never,
+      cdpPort: 9222,
+    });
+  });
+
+  it("logs one debug line per uncatalogued rule a check found", async () => {
+    vi.mocked(runAxe).mockResolvedValueOnce({
+      findings: [
+        makeFinding({ id: "a", rule_id: "a11y/custom-unknown-rule" }),
+        makeFinding({ id: "b", rule_id: "a11y/custom-unknown-rule" }),
+        makeFinding({ id: "c", rule_id: "a11y/image-alt" }),
+      ],
+    });
+
+    await runAudit({ urls: ["https://example.com"], checks: ["a11y"], ...RUNNER_DEFAULTS });
+
+    expect(RUNNER_DEFAULTS.log.debug.mock.calls).toEqual([
+      ["catalog gap: ruleId=a11y/custom-unknown-rule"],
+    ]);
   });
 });
 

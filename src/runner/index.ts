@@ -1,5 +1,6 @@
 import type { Page, Response } from "playwright";
 
+import { catalog } from "../catalog/index.js";
 import { RunnerError, formatErrorChain } from "../errors.js";
 import { createPage, runPageActions, waitForPageReady, waitForSelector } from "./browser.js";
 import { disambiguateFindingIds } from "./finding-id.js";
@@ -170,6 +171,14 @@ async function navigate(page: Page, url: string, log: RunnerLog): Promise<void> 
   if (refusal !== undefined) throw new RunnerError(refusal);
 }
 
+// A finding's rule_id is its catalog key, so a rule the catalog lacks shows here once per check.
+function logCatalogGaps(findings: Finding[], log: RunnerLog): void {
+  const missing = new Set(
+    findings.map((finding) => finding.rule_id).filter((id) => catalog[id] === undefined),
+  );
+  for (const ruleId of missing) log.debug(`catalog gap: ruleId=${ruleId}`);
+}
+
 async function runChecks(
   context: PageContext,
 ): Promise<{ findings: Finding[]; metrics: PerformanceMetrics; unscored: CategorySummary[] }> {
@@ -188,6 +197,7 @@ async function runChecks(
     options.log.progress(`Running ${category} checks`);
     try {
       const result = await runner.run(context);
+      logCatalogGaps(result.findings, options.log);
       findings.push(...result.findings);
       metrics = { ...metrics, ...result.metricsPatch };
     } catch (error) {

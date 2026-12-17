@@ -3,7 +3,7 @@ import { computeMedianRun, filterToValidRuns } from "lighthouse/core/lib/median-
 import { z } from "zod";
 
 import { RunnerError } from "../errors.js";
-import { catalogLookup } from "./catalog-lookup.js";
+import { catalog } from "../catalog/index.js";
 import { buildTextFingerprint } from "./finding-id.js";
 import { makeFinding } from "./make-finding.js";
 import type { CatalogEntry } from "../catalog/entry.js";
@@ -268,7 +268,7 @@ function mapLighthouseAuditToFinding(
   const ruleId = `perf/${audit.id}`;
   const { severity, effort, title, description, recommendation } = describeAudit(
     audit,
-    catalogLookup(ruleId),
+    catalog[ruleId],
     weight,
   );
 

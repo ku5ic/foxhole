@@ -145,7 +145,7 @@ Bad: `"The image element must include a non-empty alt attribute per WCAG Success
 
 ## Fallback behavior (ADR 2)
 
-Runners look up each finding's rule with `catalogLookup(ruleId)` (`src/runner/catalog-lookup.ts`) before building the `Finding`. When the entry is missing, the runner builds title, description, recommendation, severity and effort from vendor data: axe-core's impact and help text, or for Lighthouse the audit's weight in the performance category and a link to its docs. With `FOXHOLE_DEBUG=1`, the lookup writes a line to stderr:
+Runners read each finding's rule from `catalog[ruleId]` (`src/catalog/index.ts`) before building the `Finding`. When the entry is missing, the runner builds title, description, recommendation, severity and effort from vendor data: axe-core's impact and help text, or for Lighthouse the audit's weight in the performance category and a link to its docs. With `FOXHOLE_DEBUG=1`, `runChecks` in `src/runner/index.ts` writes one line to stderr per rule a check found that the catalog lacks:
 
 ```
 [foxhole:debug] catalog gap: ruleId=a11y/unknown-rule

@@ -5,7 +5,7 @@ import type { Page } from "playwright";
 import { z } from "zod";
 
 import { RunnerError } from "../errors.js";
-import { catalogLookup } from "./catalog-lookup.js";
+import { catalog } from "../catalog/index.js";
 import { buildSemanticPath, buildTextFingerprint } from "./finding-id.js";
 import { makeFinding } from "./make-finding.js";
 import { plainRuleId, sanitizeSelector } from "./sanitize.js";
@@ -90,7 +90,7 @@ function extractWcag(tags: string[]): string | null {
 function mapAxeViolationToFindings(violation: AxeViolation, pageUrl: string): Finding[] {
   const id = plainRuleId(violation.id, "unknown-rule");
   const ruleId = `a11y/${id}`;
-  const entry = catalogLookup(ruleId);
+  const entry = catalog[ruleId];
 
   const severity = entry ? entry.default_severity : mapAxeImpactToSeverity(violation.impact);
   const effort = entry ? entry.default_effort : ("medium" as const);

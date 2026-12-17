@@ -3,7 +3,7 @@ import type { Page } from "playwright";
 import { z } from "zod";
 
 import { RunnerError } from "../errors.js";
-import { catalogLookup } from "./catalog-lookup.js";
+import { catalog } from "../catalog/index.js";
 import { buildSemanticPath, buildTextFingerprint } from "./finding-id.js";
 import { makeFinding } from "./make-finding.js";
 import { plainRuleId, sanitizeSelector } from "./sanitize.js";
@@ -120,7 +120,7 @@ const SEMANTIC_CHECKS_SCRIPT = `(() => {
 function mapSemanticResultToFindings(result: SemanticCheckResult, pageUrl: string): Finding[] {
   const check = plainRuleId(result.check, "unknown-check");
   const ruleId = `semantic/${check}`;
-  const entry = catalogLookup(ruleId);
+  const entry = catalog[ruleId];
 
   return result.issues.map((issue) => {
     const semanticPath = issue.outerHTML === null ? "" : buildSemanticPath(issue.outerHTML);

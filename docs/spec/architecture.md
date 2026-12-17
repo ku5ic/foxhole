@@ -275,7 +275,7 @@ The runner is responsible for:
 - Setting `source: null` (source map resolution happens later, not in the runner)
 - Setting the URL of the page being audited
 
-If the vendor rule id is not in the findings catalog, the runner still emits a `Finding`: axe misses get a title and description foxhole writes itself, naming the rule, and a recommendation pointing at axe's rule list; Lighthouse misses keep the audit's own title and description, with a link to its docs. With `FOXHOLE_DEBUG=1`, `catalogLookup` writes a debug line naming the missing rule.
+If the vendor rule id is not in the findings catalog, the runner still emits a `Finding`: axe misses get a title and description foxhole writes itself, naming the rule, and a recommendation pointing at axe's rule list; Lighthouse misses keep the audit's own title and description, with a link to its docs. With `FOXHOLE_DEBUG=1`, `runChecks` logs one debug line per missing rule after each check.
 
 ## 6. Error handling and partial failure
 

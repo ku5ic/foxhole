@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { describe, it, expect, vi } from "vitest";
+import { describe, it, expect } from "vitest";
 
 import {
   mapAxeViolationToFindings,
@@ -112,34 +112,6 @@ describe("mapAxeViolationToFindings - catalog miss fallback", () => {
       PAGE_URL,
     );
     expect(finding?.wcag).toBeNull();
-  });
-
-  it("emits debug warning to stderr when FOXHOLE_DEBUG=1", () => {
-    const stderr = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
-    const prev = process.env.FOXHOLE_DEBUG;
-    process.env.FOXHOLE_DEBUG = "1";
-
-    mapAxeViolationToFindings(makeViolation({ id: "custom-unknown-rule" }), PAGE_URL);
-
-    expect(stderr).toHaveBeenCalledWith(
-      "[foxhole:debug] catalog gap: ruleId=a11y/custom-unknown-rule\n",
-    );
-
-    process.env.FOXHOLE_DEBUG = prev;
-    stderr.mockRestore();
-  });
-
-  it("does not emit debug warning when FOXHOLE_DEBUG is unset", () => {
-    const stderr = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
-    const prev = process.env.FOXHOLE_DEBUG;
-    delete process.env.FOXHOLE_DEBUG;
-
-    mapAxeViolationToFindings(makeViolation({ id: "custom-unknown-rule" }), PAGE_URL);
-
-    expect(stderr).not.toHaveBeenCalled();
-
-    process.env.FOXHOLE_DEBUG = prev;
-    stderr.mockRestore();
   });
 });
 

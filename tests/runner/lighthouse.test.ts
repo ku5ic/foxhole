@@ -213,19 +213,6 @@ describe("mapLighthouseAuditToFinding - catalog miss fallback", () => {
     );
     expect(finding?.title).toBe("Custom audit title");
   });
-
-  it("emits debug warning to stderr when FOXHOLE_DEBUG=1", () => {
-    const stderr = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
-    const prev = process.env.FOXHOLE_DEBUG;
-    process.env.FOXHOLE_DEBUG = "1";
-
-    mapLighthouseAuditToFinding(makeAudit({ id: "unknown-audit", score: 0.4 }), PAGE_URL);
-
-    expect(stderr).toHaveBeenCalledWith("[foxhole:debug] catalog gap: ruleId=perf/unknown-audit\n");
-
-    process.env.FOXHOLE_DEBUG = prev;
-    stderr.mockRestore();
-  });
 });
 
 describe("mapLighthouseAuditToFinding - ID stability", () => {
