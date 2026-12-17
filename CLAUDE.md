@@ -8,7 +8,7 @@ Frontend audit CLI and MCP server. Audits URLs, local builds, and SPA route list
 - Language: TypeScript (strict)
 - Browser automation: Playwright
 - Accessibility: axe-core
-- Performance: Lighthouse CI
+- Performance: Lighthouse
 - CLI: Commander.js
 - Validation: Zod
 - Tests: Vitest

@@ -51,6 +51,13 @@ describe("catalog structure", () => {
     }
   });
 
+  it("every title_template is under 80 characters, as findings-catalog.md requires", () => {
+    const tooLong = Object.entries(catalog)
+      .filter(([, entry]) => entry.title_template.length >= 80)
+      .map(([key]) => key);
+    expect(tooLong).toEqual([]);
+  });
+
   it("wcag is null for non-a11y entries", () => {
     for (const entry of Object.values(catalog)) {
       if (entry.category !== "a11y") {

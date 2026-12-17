@@ -1,9 +1,9 @@
 # Foxhole schemas spec
 
-Version: 1.0.0
-Status: Draft, pending review
+Version: 2.0.0
+Status: Accepted
 Owner: Sinisa
-Last updated: 2026-04-30
+Last updated: 2026-12-17
 Depends on: docs/spec/v1.md, docs/spec/architecture.md
 
 This document is the canonical data contract for Foxhole v1. Every TypeScript interface, every JSON shape, every wire format used between modules is defined here. The product spec describes what Foxhole does. The architecture spec describes how it is built. This document describes the data that flows between the modules.
@@ -30,18 +30,18 @@ Effort has three levels matching severity. `low` is "minutes", `medium` is "an a
 
 ### 1.2 SourceLocation
 
-Added by the v1 product spec discussion. The result of source map resolution.
+Added by the v1 product spec discussion, for the result of source map resolution. Source maps are not resolved yet (`docs/spec/v1.md` section 10), so no finding carries one: `Finding.source` is always `null`.
 
 ```typescript
 export interface SourceLocation {
-  file: string; // absolute path on disk in --build mode, URL in --url mode
+  file: string; // absolute path on disk, or the source URL for a remote source map
   line: number; // 1-indexed
   column: number; // 1-indexed
   snippet: string | null; // the offending line of source, with at most 1 line of context above and below, joined with newlines. null if the file could not be read.
 }
 ```
 
-`file` is always absolute. The renderer is responsible for displaying it relative to a project root if the user wants that; the schema does not assume any working directory.
+`file` is always absolute, a path or a URL. The renderer is responsible for displaying it relative to a project root if the user wants that; the schema does not assume any working directory.
 
 `snippet` is null when the file resolved but could not be read (permissions, deleted between build and audit, etc.). A successful resolution with no snippet is rare but valid.
 
@@ -60,7 +60,7 @@ export interface Finding {
   selector: string | null; // CSS selector for DOM-based findings, null for network-based
   wcag: string | null; // e.g. "1.4.3" for color contrast, null if not applicable
   impact: string | null; // short impact statement from vendor (axe especially), null if absent
-  source: SourceLocation | null; // resolved post-runner, null if resolution failed or disabled
+  source: SourceLocation | null; // reserved for source map resolution; always null today
   kind: "framework" | "application" | null; // bundle only: JS chunk origin; null for all other findings
   url: string; // canonical URL of the page on which this finding was raised
   accepted: boolean; // true when the run's --baseline report has this finding; left out of every score
@@ -92,7 +92,7 @@ export interface Fix {
 }
 ```
 
-Two changes from the v1 spec draft:
+Three changes from the v1 spec draft:
 
 1. `rule_id` is added for the same reason as on `Finding`.
 2. `pages_affected` is the denormalized view promised by the architecture spec. It is the union of `url` values from all `finding_ids`. Required for the top-fixes table in the markdown report.
@@ -136,7 +136,7 @@ export interface PerformanceMetrics {
   tbt: number | null; // milliseconds
   performance_score: number | null; // 0-100 from Lighthouse, null if perf check did not run
   accessibility_score: number | null; // 0-100 from Lighthouse a11y, separate from Foxhole a11y score
-  bundle_size: number | null; // total JS transferred bytes, null if bundle check did not run
+  bundle_size: number | null; // total JS bytes, decoded, null if bundle check did not run
   framework_bundle_size: number | null; // framework-classified JS bytes; null if none classified or bundle check did not run
 }
 ```
@@ -145,7 +145,7 @@ Every field is nullable because every field can be missing for a legitimate reas
 
 `accessibility_score` is Lighthouse's own a11y score, captured as a metric for completeness. It is not the score Foxhole computes for the `a11y` category, which is derived from finding severity and count via `audit/score.ts`. Consumers comparing the two scores should expect divergence; the rendering layer surfaces both.
 
-`bundle_size` is total transferred JS bytes. `framework_bundle_size` is the subset classified as framework (by URL pattern or content signature). Application bytes are derived as `bundle_size - framework_bundle_size` where both are non-null. Decoded and gzipped sizes are not reported. If a future version adds them, they go on a new structured `BundleBreakdown` object, not as additional top-level fields.
+`bundle_size` is total JS bytes, decoded (the response body length; `Content-Length` only for an uncompressed response). `framework_bundle_size` is the subset classified as framework (by URL pattern or content signature). Application bytes are derived as `bundle_size - framework_bundle_size` where both are non-null. Compressed transfer sizes are not reported. If a future version adds them, they go on a new structured `BundleBreakdown` object, not as additional top-level fields.
 
 ### 1.7 PageResult
 
@@ -178,7 +178,7 @@ export interface RunMeta {
   platform: string; // process.platform + arch, e.g. "darwin-arm64"
   audited_at: string; // ISO 8601 timestamp of when the run started
   input_mode: InputMode;
-  checks_run: CheckCategory[]; // categories actually executed (excludes skipped)
+  checks_run: CheckCategory[]; // categories requested for the run
   page_count: number;
   duration_ms: number; // total wall-clock for the entire run
   threshold: number | null;
@@ -200,7 +200,7 @@ export interface RunMeta {
 }
 ```
 
-Three changes from the v1 spec draft:
+Two changes from the v1 spec draft:
 
 1. `crawl_depth` removed. Crawling is deferred to v2; the field has no meaning in v1.
 2. `concurrency`, `perf_runs`, `perf_profile`, `source_maps`, and `dependencies` added. The architecture spec's accuracy concerns require capturing the run configuration in the report so two reports can be meaningfully compared. A perf score from a `none` profile is not comparable to one from a `mobile` profile, and the report must show that. `perf_profile` carries the Lighthouse throttling preset used for the run: `desktop` (simulated dense-4G, desktop form factor), `mobile` (simulated slow-4G, 4x CPU, mobile form factor), or `none` (observed conditions, no simulation).
@@ -224,7 +224,7 @@ export interface AuditReport {
 
 Unchanged from the v1 spec draft. The top-level shape is intentionally minimal: a version, a summary, a score, the pages, the fixes, the metadata.
 
-The `score` field is the headline number. It is computed by averaging page scores, weighted equally. Future versions may introduce category weighting; v1 keeps it simple.
+The `score` field is the headline number: the mean of the ok pages' scores, weighted equally (0 when every page errored). Future versions may introduce category weighting; v1 keeps it simple.
 
 ### 1.10 RunDiff
 
@@ -239,7 +239,7 @@ export interface RunDiff {
   regressions: Finding[]; // findings present in after, absent in before
   improvements: Finding[]; // findings present in before, absent in after
   unchanged: Finding[]; // findings present in both
-  metrics_delta: Partial<PerformanceMetrics>; // per-metric delta, null entries omitted
+  metrics_delta: Partial<PerformanceMetrics>; // first page's per-metric delta, null entries omitted
   summary: string; // deterministic, generated by audit/diff.ts
 }
 ```
@@ -249,7 +249,7 @@ Four changes from the v1 spec draft:
 1. `before_meta` and `after_meta` are added. The diff needs to surface what configurations were compared.
 2. `comparable` and `comparability_notes` are added. The diff is not comparable when the two runs differ in perf profile, checks run, framework exclusion, input mode, or the set of audited pages (compared by path and query, so `--build` runs on different ports match), or when foxhole's or an engine's major version changed. Finding IDs changed in foxhole 2.0, so a 1.x report never compares with a 2.x one. The flag lets consumers decide what to do; the notes explain why. Findings on a page or category that errored in either run count as neither regressions nor improvements.
 3. `audited_at` is referenced here via `Pick` and defined in section 1.8.
-4. `metrics_delta` is `Partial<PerformanceMetrics>` with null entries omitted. Only metrics that changed appear.
+4. `metrics_delta` is `Partial<PerformanceMetrics>` from the first page of each report. A metric appears when both runs measured it, with a delta of 0 when it did not change; a metric null in either run is omitted.
 
 ## 2. Finding ID generation
 
@@ -279,8 +279,8 @@ Where:
 
 - `page_path` is the path and query of the page's URL (the `url` field of `PageResult`), without the origin, so a `--build` run on a new port, or the same site on another host, keeps its IDs
 - `rule_id` is the catalog rule id (e.g. `"a11y/color-contrast"`)
-- `semantic_path` is the chain of ancestor landmarks and headings from the document root to the offending element, joined by `/`. See 2.3.
-- `text_fingerprint` is the finding's primary text content, in full. See 2.4.
+- `semantic_path` names the offending element, or the resource for bundle findings. See 2.3.
+- `text_fingerprint` is `<rule>: <detail>`, in full. See 2.4.
 - `\0` is a NUL byte separator. Prevents fingerprint collisions where field boundaries are ambiguous.
 
 The hash is truncated to 16 hex characters (64 bits). Collision probability within a single page is negligible.
@@ -289,32 +289,29 @@ The hash is truncated to 16 hex characters (64 bits). Collision probability with
 
 ### 2.3 Semantic path
 
-For DOM-based findings (a11y, semantic), the semantic path is built by walking from the offending element up to the document root, collecting only elements that contribute structural meaning:
+`buildSemanticPath` in `src/runner/finding-id.ts` reads the offending element's own opening tag from its HTML and returns the first of:
 
-- Landmarks: `main`, `nav`, `header`, `footer`, `aside`, `section[aria-label]`, `section[aria-labelledby]`
-- Headings: `h1` through `h6`, identified by their text content
-- Forms: `form[name]` or `form[id]`
+- `tag#id` when the element has an id (`button#checkout`)
+- `tag:label` when it has an `aria-label` (`nav:Main`)
+- `tag[role=x]` when it has a role (`div[role=button]`)
+- the bare tag name otherwise
 
-A typical path: `main/section:Pricing/h2:Plans/form:checkout`. The path is built from outermost to innermost, joined by `/`.
-
-Elements without semantic role contribute nothing to the path. Two findings on different `<div>` siblings with the same parents and the same text fingerprint produce the same id. This is intentional: if a div is interchangeable with its siblings, the finding is morally the same.
-
-For network-based findings (perf, bundle), the semantic path is the bundle URL or resource path. `/assets/main.js`, `/api/users`, etc.
+Ancestors are not walked. Findings with no element (page-level axe rules, perf audits, size totals) have an empty path; per-resource bundle findings use the sanitized resource URL.
 
 ### 2.4 Text fingerprint
 
-The most identifying text, in full:
+`<rule>: <detail>`, where the detail is:
 
-- For a11y: the violation message from axe combined with a short selector tail (`color-contrast: 3.1:1 on .btn-secondary`)
-- For semantic: the issue title and the offending text (`heading-skip: h2 -> h4`)
-- For perf: the audit id and the offending resource (`render-blocking: /css/main.css`)
-- For bundle: the rule id and the resource path (`oversized-js: /assets/main-a8f3.js`)
+- For a11y: axe's raw target selector for the node
+- For semantic: the issue's detail text (`Heading level skipped from h2 to h4`)
+- For perf: the audit's display value for binary audits, its title otherwise
+- For bundle: the resource URL for per-resource findings, empty for totals
 
 The text is not truncated, since two selectors sharing a long prefix would otherwise hash alike. It carries no counts (such as the number of h1 elements), which change between runs without the issue changing.
 
 ### 2.5 Stability across builds
 
-The semantic path is more stable than CSS selectors but less stable than user intent. A heading rename ("Plans" to "Pricing tiers") changes the path and produces a new finding id. This is correct: the heading was renamed, the surrounding content is now in a different semantic location, and treating that as the same finding would be misleading.
+An element's id, label or role is more stable than a CSS path, but renaming any of them changes the semantic path and produces a new finding id. For a11y findings the axe selector in the fingerprint also changes when the element's selector does.
 
 A bundle hash change (`main-a8f3.js` to `main-b9c4.js`) changes the text fingerprint for bundle findings. The schema accepts this; bundle findings are inherently per-build, and a regression detector that ignores hash changes would be more confusing than helpful.
 
@@ -324,7 +321,7 @@ For users who want hash-insensitive bundle finding ids, that is a v2 enhancement
 
 ### 3.1 Encoding
 
-UTF-8. Pretty-printed with 2-space indentation when written to a file. Single-line when emitted to stdout in `--quiet` mode and when returned over MCP.
+UTF-8. Pretty-printed with 2-space indentation in files and on stdout, `--quiet` or not. Single-line when returned over MCP.
 
 ### 3.2 Field ordering
 
@@ -381,7 +378,7 @@ Consumers (the markdown renderer, the MCP server, third-party tooling) must:
 - Treat unknown enum values as a recognized fallback (e.g. unknown severity treated as `major`, unknown status treated as `errored`)
 - Never crash on schema content they do not recognize
 
-This is documented in the README.
+The README does not cover this yet.
 
 ## 5. Zod schemas
 
@@ -403,7 +400,7 @@ Zod is not used to validate the orchestrator's own output. The orchestrator buil
 
 Unknown keys in config files are a hard error, not a warning. The reasoning: a typo in a config field is silently ignored otherwise, and the user spends an hour wondering why their setting is not applied. Failing fast is friendlier.
 
-For input JSON to `compare` and `report`, strict mode is also enabled. Reports from a future Foxhole version that adds fields will fail to parse on an older Foxhole. This is acceptable: the alternative (silently ignoring fields) breaks the forward compatibility promise above. The error message points at the version mismatch.
+For input JSON to `compare` and `report`, the report, page, meta and diff objects are strict; nested finding, fix, category and metrics objects drop unknown keys. A report from a future Foxhole version that adds a top-level, page or meta field fails to parse on an older Foxhole; a new finding field is dropped. This is acceptable: the alternative (silently ignoring fields) breaks the forward compatibility promise above. The error lists each failing field.
 
 This is the one place the architecture spec's forward compatibility rule and the strict mode rule conflict. The resolution: the markdown renderer ignores unknown fields (forward-compatible consumer), but the JSON schema validator is strict (validation surface). Both are correct for their respective contexts.
 
@@ -413,7 +410,7 @@ The three open questions from section 15 of the architecture spec, resolved:
 
 ### 6.1 Should `Finding.id` be globally unique within a report, or unique only within a page?
 
-Globally unique within a report. The hash inputs include `page_url`, so collisions across pages are not a concern, and `Fix.finding_ids` becomes a flat list of unambiguous references.
+Globally unique within a report. The hash inputs include the page path and query; a repeat on the same path, or on the same path of another origin, gets an occurrence-indexed rehash (section 2.2), so `Fix.finding_ids` is a flat list of unambiguous references.
 
 ### 6.2 How are runner errors expressed at the report level when no findings exist for that category?
 
@@ -429,7 +426,7 @@ Specified in section 2 above.
 
 A few relationships worth stating explicitly because they constrain implementation:
 
-1. Every `Finding.id` referenced in `Fix.finding_ids` must exist in some `PageResult.findings` array within the same report. The orchestrator validates this in development builds; production builds skip the check for performance.
+1. Every `Finding.id` referenced in `Fix.finding_ids` exists in some `PageResult.findings` array within the same report. It holds by construction, since `prioritizeFindings` builds each fix from the report's own findings; nothing checks it at run time.
 
 2. `Fix.pages_affected` is the unique set of `Finding.url` values across `Fix.finding_ids`. Always derivable from the finding ids; never authored separately.
 
@@ -437,7 +434,7 @@ A few relationships worth stating explicitly because they constrain implementati
 
 4. `RunMeta.passed` is `true` if and only if every page has `status: "ok"`, no requested category has `status: "errored"`, and `AuditReport.score >= threshold` (or no threshold is set). A single errored page or check makes the run not passed, even if everything else scored well, and `foxhole run` then exits 2 after writing the report.
 
-5. `RunMeta.checks_run` reflects what was requested via `--checks` minus any categories that errored on every single page. A category that errored on some pages but succeeded on others is still in `checks_run`.
+5. `RunMeta.checks_run` is the list requested via `--checks`. A category that errored is still listed; its failure shows in `PageResult.categories` and makes `passed` false.
 
 ## 8. Findings catalog format
 
@@ -470,6 +467,8 @@ The full catalog content is out of scope for this spec; it lives in its own docu
 
 ### 9.1 A minimal AuditReport
 
+The example shortens `categories` to the a11y entry; a real report always has four.
+
 ```json
 {
   "version": 1,
@@ -495,24 +494,21 @@ The full catalog content is out of scope for this spec; it lives in its own docu
       ],
       "findings": [
         {
-          "id": "a3f9c2e1d4b6",
+          "id": "a3f9c2e1d4b60f7a",
           "category": "a11y",
           "severity": "major",
           "effort": "low",
-          "rule_id": "a11y/label-missing",
-          "title": "Form input missing associated label",
+          "rule_id": "a11y/label",
+          "title": "Form elements must have labels",
           "description": "The card number input has no associated label.",
           "recommendation": "Add a label element with for matching the input id, or wrap the input in a label.",
           "selector": "input[placeholder='Card number']",
           "wcag": "1.3.1",
           "impact": "Screen reader users cannot identify this input.",
-          "source": {
-            "file": "/abs/path/src/components/CheckoutForm.tsx",
-            "line": 24,
-            "column": 7,
-            "snippet": "      <input type=\"text\" placeholder=\"Card number\" />\n"
-          },
-          "url": "https://example.com/checkout"
+          "source": null,
+          "kind": null,
+          "url": "https://example.com/checkout",
+          "accepted": false
         }
       ],
       "metrics": {
@@ -534,10 +530,10 @@ The full catalog content is out of scope for this spec; it lives in its own docu
   "prioritized_fixes": [
     {
       "rank": 1,
-      "finding_ids": ["a3f9c2e1d4b6"],
-      "rule_id": "a11y/label-missing",
-      "title": "Form input missing associated label",
-      "description": "The card number input has no associated label.",
+      "finding_ids": ["a3f9c2e1d4b60f7a"],
+      "rule_id": "a11y/label",
+      "title": "Form elements must have labels",
+      "description": "1 major accessibility finding that should be addressed.",
       "recommendation": "Add a label element with for matching the input id, or wrap the input in a label.",
       "effort": "low",
       "severity": "major",

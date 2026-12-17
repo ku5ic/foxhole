@@ -61,7 +61,7 @@ Must match the `rule_id` field used by the runner that produces this finding. Th
 
 **`source`**
 
-Which runner produced the finding: `"axe"`, `"lighthouse"`, `"semantic"`, or `"bundle"`. Set to the sub-catalog's scope literal. Used downstream to distinguish framework findings from application findings in scoring and reporting.
+Which runner produces the finding: `"axe"`, `"lighthouse"`, `"semantic"`, or `"bundle"`. Set to the sub-catalog's scope literal; the catalog test checks it matches the category namespace. Framework and application findings are told apart by `Finding.kind`, not by this field.
 
 **`vendor_rule_id`**
 
@@ -126,7 +126,7 @@ Map from axe-core rule IDs to WCAG clauses using the axe-core tags array. The ta
 
 **`description_template`**
 
-One sentence explaining what the problem is. Rendered in the detail section of the finding. Complements `title_template` (which names the rule) with context about why it matters. Starts with a noun phrase or subject.
+One sentence explaining what the problem is. Rendered in the detail section of the finding. Complements `title_template` (which names the rule) with context about why it matters. Starts with a noun phrase or subject. Entries taken from axe-core's own rule text keep its "Ensure ..." wording.
 
 Good: `"Images without alt text are invisible to screen reader users."`
 Bad: `"This is a WCAG violation."` (too generic, no context)
@@ -142,24 +142,13 @@ Bad: `"The image element must include a non-empty alt attribute per WCAG Success
 
 ## Fallback behavior (ADR 2)
 
-Runners look up the catalog for each finding before constructing the `Finding` object:
-
-```typescript
-const entry = catalog[ruleId];
-findings.push({
-  severity: entry?.default_severity ?? fallbackSeverity,
-  title: entry?.title_template ?? fallbackTitle,
-  // ...
-});
-```
-
-If the entry is missing, the runner falls back to vendor data (axe-core impact, Lighthouse score range, etc.) and emits a debug line to stderr when `FOXHOLE_DEBUG=1`:
+Runners look up each finding's rule with `catalogLookup(ruleId)` (`src/runner/catalog-lookup.ts`) before building the `Finding`. When the entry is missing, the runner builds title, description, recommendation, severity and effort from vendor data: axe-core's impact and help text, or for Lighthouse the audit's weight in the performance category and a link to its docs. With `FOXHOLE_DEBUG=1`, the lookup writes a line to stderr:
 
 ```
-[foxhole:debug] catalog gap: a11y/unknown-rule
+[foxhole:debug] catalog gap: ruleId=a11y/unknown-rule
 ```
 
-A catalog gap is a bug. Every rule a runner can produce must have a catalog entry. The debug flag makes gaps visible during development without polluting normal output.
+Every axe-core rule enabled by default has an entry, and the catalog test enforces it, so an axe gap is a bug. A Lighthouse performance audit without an entry still becomes a finding, with the fallback text and weight-based severity `describeAudit` in `src/runner/lighthouse.ts` builds.
 
 ---
 
@@ -171,7 +160,7 @@ A catalog gap is a bug. Every rule a runner can produce must have a catalog entr
 4. Add a test in the corresponding runner test file that asserts the `title` field matches the `title_template`. The runner tests already do this for existing rules - see `tests/runner/bundle.test.ts` for examples.
 5. Run `pnpm run typecheck` and `pnpm run lint`. The spread in `catalog/index.ts` verifies structural compatibility at compile time.
 
-No separate test file for the catalog itself is required. Correctness is verified by runner tests that assert on specific field values produced from catalog lookups.
+`tests/catalog/index.test.ts` checks the catalog itself: entry structure and keys, title length, that every Lighthouse entry names an audit the installed Lighthouse scores under performance, and that every axe-core rule enabled by default has an entry. Runner tests assert on field values produced from catalog lookups.
 
 ---
 

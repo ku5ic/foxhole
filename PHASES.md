@@ -1,18 +1,18 @@
 # Foxhole Development Phases
 
-This document is the canonical roadmap for Foxhole v1.0.0. It describes what each phase delivers, what success looks like, and which architectural decisions apply. Detailed implementation instructions for each phase live in `docs/phases/phase-N.md`, written just before the phase begins.
+This document is the roadmap Foxhole v1.0.0 was built from. It describes what each phase delivers, what success looks like, and which architectural decisions apply. Detailed implementation instructions for each phase live in `docs/phases/phase-N.md`, written just before the phase begins.
 
 ---
 
 ## Current state
 
-Phases 0-6 are complete. The full v1 feature set ships: all four runners, all five CLI commands including `foxhole mcp`, all six MCP tools, CI workflows, release infrastructure, and a verified exit-code contract. Phase 7 (CI hardening and publish) is in progress.
+Phases 0-7 are complete and shipped as 1.0.0 through 1.0.8. The phase sections below record what each phase delivered at the time; later releases changed some of it.
 
-Deferred items carried past v1.0.0:
+Release 2.0.0 moves to Node 24 and pnpm and adds: one Chromium per worker, which Lighthouse shares over its debugging port; `--perf-runs` with the median run reported; `--wait-for`, `--wait-timeout` and config page actions; `--header` and `--storage-state`; `--sitemap` and `--max-urls`; `--baseline` and `compare --fail-on-new`; SARIF and JUnit output with GitHub annotations; MCP report handles, filters, build audits and the private-network guard; and a catalog of 132 rules (91 axe-core, 30 Lighthouse, 7 semantic, 4 bundle).
 
-- `Finding.source` is always null; source map integration is deferred
-- Lighthouse and Playwright open separate Chromium instances per page; sharing a single Chrome process is deferred
-- `--perf-runs`, `--wait-for`, `--wait-timeout`, `--source-maps` CLI flags are not yet implemented
+Still deferred:
+
+- `Finding.source` is always null; source map integration and the `--source-maps` flag are deferred
 
 ---
 
@@ -63,8 +63,8 @@ Deferred items carried past v1.0.0:
 ### Deferred from Phase 1
 
 - **`Finding.source` (source map integration):** All runners set `source: null`. Resolving bundle coordinates to original source locations via source maps is deferred to Phase 3 or later. Tracked in architecture spec 13.3.
-- **Lighthouse + Playwright Chrome unification:** Lighthouse opens a separate Chromium instance from the Playwright page. Sharing the instance requires a Lighthouse custom connection adapter. Deferred; logged in `src/runner/lighthouse.ts`. Tracked in architecture spec 13.4.
-- **CLI flag wiring for `--checks` filtering:** `checks_run` is passed through but not yet validated against the config schema at the CLI layer. Deferred to Phase 4 when multi-URL and `--build` plumbing is finalized.
+- **Lighthouse + Playwright Chrome unification:** at Phase 1, Lighthouse opened a separate Chromium instance from the Playwright page. Resolved in 2.0.0: Lighthouse connects to the worker's Chromium over its debugging port.
+- **CLI flag wiring for `--checks` filtering:** at Phase 1, `checks_run` was passed through unvalidated. Resolved since: `validateChecks` in `src/config/validate.ts` rejects unknown checks.
 
 ### Relevant decisions
 
@@ -208,7 +208,7 @@ Deferred items carried past v1.0.0:
 ## Phase 7: CI hardening and release prep
 
 **Spec:** `docs/phases/phase-7.md`
-**Status:** In progress
+**Status:** Complete (1.0.0)
 
 ### Objectives
 

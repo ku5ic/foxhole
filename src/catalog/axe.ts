@@ -683,8 +683,7 @@ const axeCatalog: Record<string, AxeCatalogEntry> = {
     default_severity: "critical",
     default_effort: "low",
     wcag: "1.3.1",
-    title_template:
-      "<dl> elements must only directly contain properly-ordered <dt> and <dd> groups, <script>, <template> or <div> elements",
+    title_template: "Definition lists must directly contain only dt and dd groups",
     description_template: "Ensure <dl> elements are structured correctly",
     recommendation:
       "Keep only dt and dd groups, div, script or template elements directly inside each dl.",
@@ -928,8 +927,7 @@ const axeCatalog: Record<string, AxeCatalogEntry> = {
     default_severity: "major",
     default_effort: "low",
     wcag: null,
-    title_template:
-      "Landmarks should have a unique role or role/label/title (i.e. accessible name) combination",
+    title_template: "Landmarks must have a unique role or accessible name",
     description_template: "Ensure landmarks are unique",
     recommendation:
       "Give landmarks that share a role distinct accessible names with aria-label or aria-labelledby.",
