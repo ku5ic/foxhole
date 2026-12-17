@@ -4,7 +4,7 @@ const severitySchema = z.enum(["critical", "major", "minor"]);
 const effortSchema = z.enum(["low", "medium", "high"]);
 const checkCategorySchema = z.enum(["perf", "a11y", "semantic", "bundle"]);
 const categoryStatusSchema = z.enum(["ok", "errored", "skipped"]);
-const inputModeSchema = z.enum(["url", "urls", "build"]);
+const inputModeSchema = z.enum(["url", "urls", "build", "sitemap"]);
 const throttlingPresetSchema = z.enum(["desktop", "mobile", "none"]);
 const outputFormatSchema = z.enum(["markdown", "json", "sarif", "junit"]);
 

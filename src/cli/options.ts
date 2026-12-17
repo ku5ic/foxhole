@@ -20,4 +20,6 @@ export interface RunOptions {
   storageState?: string;
   waitFor?: string;
   waitTimeout?: number;
+  sitemap?: string;
+  maxUrls?: number;
 }

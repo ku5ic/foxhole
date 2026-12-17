@@ -5,7 +5,12 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { ConfigError } from "../../src/errors.js";
 import { handleRun } from "../../src/cli/commands/run.js";
 import { buildAuditReport } from "../../src/audit/index.js";
+import { resolveSitemapTargets } from "../../src/config/sitemap.js";
 import { emptyReport, makeFix } from "../helpers/reports.js";
+
+vi.mock("../../src/config/sitemap.js", () => ({
+  resolveSitemapTargets: vi.fn(),
+}));
 
 vi.mock(import("../../src/audit/index.js"), async (importOriginal) => ({
   ...(await importOriginal()),
@@ -96,6 +101,31 @@ describe("handleRun --header", () => {
     expect(buildAuditReport).toHaveBeenCalledWith(
       expect.objectContaining({ headers: { "x-auth": "1", "x-team": "web" } }),
     );
+  });
+});
+
+describe("handleRun --sitemap", () => {
+  it("audits the sitemap's URLs in sitemap mode, capped by --max-urls, and prints its notes", async () => {
+    vi.mocked(buildAuditReport).mockResolvedValue(emptyReport());
+    vi.mocked(resolveSitemapTargets).mockResolvedValue({
+      urls: ["https://example.com/", "https://example.com/about"],
+      notes: ["Dropped 1 sitemap URL on another origin."],
+      inputMode: "sitemap",
+    });
+    const stderr = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+
+    await handleRun({ sitemap: "https://example.com/sitemap.xml", maxUrls: 2 });
+
+    expect(resolveSitemapTargets).toHaveBeenCalledWith(
+      expect.objectContaining({ sitemap: "https://example.com/sitemap.xml", maxUrls: 2 }),
+    );
+    expect(buildAuditReport).toHaveBeenCalledWith(
+      expect.objectContaining({
+        urls: ["https://example.com/", "https://example.com/about"],
+        inputMode: "sitemap",
+      }),
+    );
+    expect(stderr).toHaveBeenCalledWith("[foxhole] Dropped 1 sitemap URL on another origin.\n");
   });
 });
 

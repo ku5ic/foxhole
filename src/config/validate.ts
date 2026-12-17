@@ -62,6 +62,13 @@ function validatePerfRuns(raw: number): number {
   return raw;
 }
 
+function validateMaxUrls(raw: number): number {
+  if (!Number.isSafeInteger(raw) || raw < 1) {
+    throw new ConfigError(`--max-urls must be a positive integer (got ${String(raw)})`);
+  }
+  return raw;
+}
+
 function validateWaitTimeout(raw: number): number {
   if (!Number.isSafeInteger(raw) || raw < 1) {
     throw new ConfigError(
@@ -76,6 +83,7 @@ export {
   validateChecks,
   validateThreshold,
   validateConcurrency,
+  validateMaxUrls,
   validatePerfRuns,
   validateWaitTimeout,
 };

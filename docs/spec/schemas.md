@@ -19,7 +19,7 @@ export type CheckCategory = "perf" | "a11y" | "semantic" | "bundle";
 export type Severity = "critical" | "major" | "minor";
 export type Effort = "low" | "medium" | "high";
 export type CategoryStatus = "ok" | "errored" | "skipped";
-export type InputMode = "url" | "urls" | "build";
+export type InputMode = "url" | "urls" | "build" | "sitemap"; // "sitemap" added in 2.0
 ```
 
 These are the only enum-like types in the system. Every other discriminated value is a string drawn from one of these unions.

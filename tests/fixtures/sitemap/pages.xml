@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url><loc>ORIGIN/</loc></url>
+  <url><loc> ORIGIN/about </loc><lastmod>2026-01-01</lastmod></url>
+  <url><loc>ORIGIN/search?q=a&amp;page=2</loc></url>
+  <url><loc><![CDATA[ORIGIN/cdata]]></loc></url>
+  <url><loc>ORIGIN/about</loc></url>
+  <url><loc>https://cdn.example.net/elsewhere</loc></url>
+</urlset>

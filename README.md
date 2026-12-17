@@ -102,6 +102,8 @@ Options:
   --url                Single target URL
   --urls               Comma-separated list of URLs or paths (SPA routes)
   --build              Path to a static build directory, serves on an internal port (requires --urls)
+  --sitemap            Sitemap or sitemap index URL; audits its same-origin page URLs
+  --max-urls           Most pages a --sitemap run audits (default: 50)
   --checks             Subset of checks to run: perf, a11y, semantic, bundle (default: all)
   --output             Output format: markdown | json | sarif | junit (default: markdown)
   --out                File path for output (default: stdout)

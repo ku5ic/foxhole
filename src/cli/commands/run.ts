@@ -10,6 +10,7 @@ import type { DiscoveredConfig } from "../../config/discover.js";
 import { resolveRunOptions, splitList } from "../../config/resolve-options.js";
 import { resolveTargets } from "../../config/resolve-targets.js";
 import { resolveAuth } from "../../config/auth.js";
+import { resolveSitemapTargets } from "../../config/sitemap.js";
 import { buildAuditReport, countAuditErrors } from "../../audit/index.js";
 import { renderReport } from "../../report/index.js";
 import type { RunOptions } from "../options.js";
@@ -17,10 +18,20 @@ import type { AuditReport, InputMode, OutputFormat } from "../../types/index.js"
 
 const CLI_TARGET_NAMES = { url: "--url", urls: "--urls", build: "--build" };
 
-function resolveCliTargets(
+async function resolveCliTargets(
   options: RunOptions,
   discovered: DiscoveredConfig | undefined,
-): { urls: string[]; inputMode: InputMode } {
+): Promise<{ urls: string[]; inputMode: InputMode }> {
+  if (options.sitemap !== undefined) {
+    const { notes, ...targets } = await resolveSitemapTargets({
+      ...options,
+      sitemap: options.sitemap,
+    });
+    if (options.quiet !== true) {
+      for (const note of notes) process.stderr.write(`[foxhole] ${note}\n`);
+    }
+    return targets;
+  }
   return resolveTargets(
     { url: options.url, urls: options.urls === undefined ? undefined : splitList(options.urls) },
     discovered?.config,
@@ -39,6 +50,8 @@ function registerRunCommand(program: Command): void {
     .option("--url <url>", "target URL")
     .option("--urls <urls>", "comma-separated list of URLs")
     .option("--build <path>", "path to static build directory")
+    .option("--sitemap <url>", "sitemap or sitemap index whose same-origin page URLs to audit")
+    .option("--max-urls <n>", "most pages a --sitemap run audits (default 50)", Number.parseInt)
     .option("--checks <checks>", "comma-separated checks: perf,a11y,semantic,bundle")
     .option("--output <format>", "output format: markdown, json, sarif, or junit")
     .option("--out <path>", "file path for output")
@@ -149,7 +162,7 @@ async function handleRun(options: RunOptions): Promise<number> {
     process.stderr.write(`Using config: ${discovered.path}\n`);
   }
 
-  const targets = resolveCliTargets(options, discovered);
+  const targets = await resolveCliTargets(options, discovered);
 
   const { outputFormat, out, ...settings } = resolveRunOptions(options, discovered?.config);
 
