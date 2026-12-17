@@ -49,6 +49,21 @@ export default defineConfig([
     },
   },
   {
+    // Size limits for source; the catalog files are rule data, one row per rule.
+    files: ["src/**/*.ts"],
+    ignores: [
+      "src/catalog/axe.ts",
+      "src/catalog/lighthouse.ts",
+      "src/catalog/semantic.ts",
+      "src/catalog/bundle.ts",
+    ],
+    rules: {
+      "max-lines": ["error", { max: 500, skipBlankLines: true, skipComments: true }],
+      "max-lines-per-function": ["error", { max: 50, skipBlankLines: true, skipComments: true }],
+      "max-params": ["error", 4],
+    },
+  },
+  {
     // Folder direction and cycles are in .dependency-cruiser.js.
     files: ["src/**/*.ts"],
     ignores: ["src/runner/**"],

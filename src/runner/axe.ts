@@ -8,6 +8,7 @@ import { RunnerError } from "../errors.js";
 import { catalog } from "../catalog/index.js";
 import { buildSemanticPath, buildTextFingerprint } from "./finding-id.js";
 import { makeFinding } from "./make-finding.js";
+import type { MakeFindingArgs } from "./make-finding.js";
 import { plainRuleId, sanitizeSelector } from "./sanitize.js";
 import type { Finding, Severity } from "../types/index.js";
 
@@ -87,64 +88,61 @@ function extractWcag(tags: string[]): string | null {
   return null;
 }
 
+type AxeRuleText = Pick<
+  MakeFindingArgs,
+  "severity" | "effort" | "wcag" | "title" | "description" | "recommendation"
+>;
+
+// The catalog's text for a rule, or text built here for one the catalog lacks: axe runs inside
+// the audited page, so its own help text and URL are page-controlled.
+function describeAxeRule(id: string, violation: AxeViolation): AxeRuleText {
+  const entry = catalog[`a11y/${id}`];
+  if (entry) {
+    return {
+      severity: entry.default_severity,
+      effort: entry.default_effort,
+      wcag: entry.wcag,
+      title: entry.title_template,
+      description: entry.description_template,
+      recommendation: entry.recommendation,
+    };
+  }
+  return {
+    severity: mapAxeImpactToSeverity(violation.impact),
+    effort: "medium",
+    wcag: extractWcag(violation.tags),
+    title: `Accessibility rule ${id} failed`,
+    description: `axe-core reported a violation of ${id}, a rule the foxhole catalog does not describe.`,
+    recommendation: `Look up ${id} in the axe-core rule list: ${AXE_RULE_LIST_URL}`,
+  };
+}
+
 function mapAxeViolationToFindings(violation: AxeViolation, pageUrl: string): Finding[] {
   const id = plainRuleId(violation.id, "unknown-rule");
-  const ruleId = `a11y/${id}`;
-  const entry = catalog[ruleId];
-
-  const severity = entry ? entry.default_severity : mapAxeImpactToSeverity(violation.impact);
-  const effort = entry ? entry.default_effort : ("medium" as const);
-  const wcag = entry ? entry.wcag : extractWcag(violation.tags);
-  // axe runs inside the audited page, so its help text and URL are page-controlled; a rule
-  // the catalog lacks gets text built here instead.
-  const title = entry ? entry.title_template : `Accessibility rule ${id} failed`;
-  const description = entry
-    ? entry.description_template
-    : `axe-core reported a violation of ${id}, a rule the foxhole catalog does not describe.`;
-  const recommendation = entry
-    ? entry.recommendation
-    : `Look up ${id} in the axe-core rule list: ${AXE_RULE_LIST_URL}`;
+  const shared = {
+    ...describeAxeRule(id, violation),
+    category: "a11y" as const,
+    ruleId: `a11y/${id}`,
+    pageUrl,
+    impact: violation.impact ?? null,
+  };
 
   if (violation.nodes.length === 0) {
     return [
       makeFinding({
-        category: "a11y",
-        ruleId,
-        pageUrl,
-        severity,
-        effort,
-        title,
-        description,
-        recommendation,
+        ...shared,
         textFingerprint: buildTextFingerprint({ ruleId: id, detail: "" }),
-        wcag,
-        impact: violation.impact ?? null,
       }),
     ];
   }
 
   return violation.nodes.map((node) => {
     const selectorRaw = node.target[0];
-    const selector = selectorRaw === undefined ? null : sanitizeSelector(selectorRaw);
-    const semanticPath = buildSemanticPath(node.html);
-    const textFingerprint = buildTextFingerprint({
-      ruleId: id,
-      detail: selectorRaw ?? "",
-    });
     return makeFinding({
-      category: "a11y",
-      ruleId,
-      pageUrl,
-      severity,
-      effort,
-      title,
-      description,
-      recommendation,
-      textFingerprint,
-      semanticPath,
-      selector,
-      wcag,
-      impact: violation.impact ?? null,
+      ...shared,
+      textFingerprint: buildTextFingerprint({ ruleId: id, detail: selectorRaw ?? "" }),
+      semanticPath: buildSemanticPath(node.html),
+      selector: selectorRaw === undefined ? null : sanitizeSelector(selectorRaw),
     });
   });
 }

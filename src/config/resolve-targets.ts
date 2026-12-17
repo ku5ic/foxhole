@@ -42,21 +42,26 @@ function buildTargets(source: TargetInput, names: TargetNames): string[] {
   return source.urls;
 }
 
+// How an entry point names its inputs in errors, and its error when no target is given.
+interface TargetMessages {
+  names: TargetNames;
+  missing: string;
+}
+
 // One rule for the CLI and MCP, which name the inputs differently in errors.
 function resolveTargets(
   input: TargetInput,
   config: FoxholeConfig | undefined,
   build: boolean,
-  names: TargetNames,
-  missing: string,
+  messages: TargetMessages,
 ): { urls: string[]; inputMode: InputMode } {
-  const source = chooseSource(input, config, names);
-  if (build) return { urls: buildTargets(source, names), inputMode: "build" };
+  const source = chooseSource(input, config, messages.names);
+  if (build) return { urls: buildTargets(source, messages.names), inputMode: "build" };
   if (source.url !== undefined) return { urls: [source.url], inputMode: "url" };
   if (source.urls !== undefined && source.urls.length > 0) {
     return { urls: source.urls, inputMode: "urls" };
   }
-  throw new ConfigError(missing);
+  throw new ConfigError(messages.missing);
 }
 
 export { resolveTargets };

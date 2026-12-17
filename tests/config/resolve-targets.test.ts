@@ -4,8 +4,10 @@ import { resolveTargets } from "../../src/config/resolve-targets.js";
 import { foxholeConfigSchema } from "../../src/config/schema.js";
 import { ConfigError } from "../../src/errors.js";
 
-const NAMES = { url: "url", urls: "urls", build: "build" };
-const MISSING = "No URL provided.";
+const MESSAGES = {
+  names: { url: "url", urls: "urls", build: "build" },
+  missing: "No URL provided.",
+};
 const config = (fields: object): ReturnType<typeof foxholeConfigSchema.parse> =>
   foxholeConfigSchema.parse(fields);
 
@@ -13,23 +15,21 @@ describe("resolveTargets", () => {
   it("lets the flag or input win over the config as a whole", () => {
     const fromConfig = config({ urls: ["https://config.example/"] });
 
-    expect(
-      resolveTargets({ url: "https://flag.example/" }, fromConfig, false, NAMES, MISSING),
-    ).toEqual({
+    expect(resolveTargets({ url: "https://flag.example/" }, fromConfig, false, MESSAGES)).toEqual({
       urls: ["https://flag.example/"],
       inputMode: "url",
     });
   });
 
   it("falls back to the config's urls", () => {
-    expect(resolveTargets({}, config({ urls: ["/a", "/b"] }), false, NAMES, MISSING)).toEqual({
+    expect(resolveTargets({}, config({ urls: ["/a", "/b"] }), false, MESSAGES)).toEqual({
       urls: ["/a", "/b"],
       inputMode: "urls",
     });
   });
 
   it("serves a build's urls in build mode", () => {
-    expect(resolveTargets({ urls: ["/index.html"] }, undefined, true, NAMES, MISSING)).toEqual({
+    expect(resolveTargets({ urls: ["/index.html"] }, undefined, true, MESSAGES)).toEqual({
       urls: ["/index.html"],
       inputMode: "build",
     });
@@ -58,9 +58,9 @@ describe("resolveTargets", () => {
       "url and build are mutually exclusive",
     ],
     ["a build without urls", {}, undefined, true, "build requires urls"],
-    ["no target at all", {}, undefined, false, MISSING],
+    ["no target at all", {}, undefined, false, MESSAGES.missing],
   ])("refuses %s", (_case, input, fromConfig, build, message) => {
-    expect(() => resolveTargets(input, fromConfig, build, NAMES, MISSING)).toThrow(
+    expect(() => resolveTargets(input, fromConfig, build, MESSAGES)).toThrow(
       new ConfigError(message),
     );
   });

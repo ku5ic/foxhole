@@ -10,7 +10,7 @@ import type { AuditSettings } from "../config/resolve-options.js";
 import { validateUrl } from "../config/validate.js";
 import { serveStaticBuild } from "../server/static.js";
 import { readFoxholeVersion, readDependencyVersion } from "../version.js";
-import type { AuditReport, Finding, InputMode, PageResult } from "../types/index.js";
+import type { AuditReport, Finding, InputMode, PageResult, RunMeta } from "../types/index.js";
 
 type BuildAuditOptions = AuditSettings & {
   urls: string[];
@@ -81,6 +81,40 @@ function acceptBaselineFindings(pages: PageResult[], baseline: AuditReport): Pag
   }));
 }
 
+function buildRunMeta(
+  options: BuildAuditOptions,
+  run: { startTime: number; durationMs: number; pageCount: number; passed: boolean },
+): RunMeta {
+  return {
+    foxhole_version: readFoxholeVersion(),
+    node_version: process.version,
+    platform: `${process.platform}-${process.arch}`,
+    audited_at: new Date(run.startTime).toISOString(),
+    input_mode: options.inputMode,
+    checks_run: options.checks,
+    page_count: run.pageCount,
+    duration_ms: run.durationMs,
+    threshold: options.threshold ?? null,
+    passed: run.passed,
+    concurrency: options.concurrency,
+    perf_runs: options.perfRuns,
+    perf_profile: options.throttling,
+    source_maps: options.sourceMaps,
+    exclude_framework: options.excludeFramework,
+    run_id: null,
+    // project_id: stable hash of the normalized target identity (host + pathname,
+    // scheme and trailing slash normalized away). Reserved for the hosted tier.
+    project_id: null,
+    commit_sha: null,
+    branch: null,
+    dependencies: {
+      axe_core: readDependencyVersion("axe-core"),
+      lighthouse: readDependencyVersion("lighthouse"),
+      playwright: readDependencyVersion("playwright"),
+    },
+  };
+}
+
 async function auditUrls(
   options: BuildAuditOptions,
   urls: string[],
@@ -125,34 +159,12 @@ async function auditUrls(
     score: overallScore,
     pages: scoredPages,
     prioritized_fixes: prioritizedFixes,
-    meta: {
-      foxhole_version: readFoxholeVersion(),
-      node_version: process.version,
-      platform: `${process.platform}-${process.arch}`,
-      audited_at: new Date(startTime).toISOString(),
-      input_mode: options.inputMode,
-      checks_run: options.checks,
-      page_count: normalizedUrls.length,
-      duration_ms: durationMs,
-      threshold: options.threshold ?? null,
+    meta: buildRunMeta(options, {
+      startTime,
+      durationMs,
+      pageCount: normalizedUrls.length,
       passed,
-      concurrency: options.concurrency,
-      perf_runs: options.perfRuns,
-      perf_profile: options.throttling,
-      source_maps: options.sourceMaps,
-      exclude_framework: options.excludeFramework,
-      run_id: null,
-      // project_id: stable hash of the normalized target identity (host + pathname,
-      // scheme and trailing slash normalized away). Reserved for the hosted tier.
-      project_id: null,
-      commit_sha: null,
-      branch: null,
-      dependencies: {
-        axe_core: readDependencyVersion("axe-core"),
-        lighthouse: readDependencyVersion("lighthouse"),
-        playwright: readDependencyVersion("playwright"),
-      },
-    },
+    }),
   };
 }
 

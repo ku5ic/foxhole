@@ -94,15 +94,13 @@ async function resolveMcpAuditOptions(
   const config = discovered?.config;
   const build =
     input.build === undefined ? undefined : await resolvePathInsideCwd(input.build, "build");
-  const targets = resolveTargets(
-    input,
-    config,
-    build !== undefined,
-    { url: "url", urls: "urls", build: "build" },
-    discovered === undefined
-      ? "No URL provided. Pass url or urls, or set one in foxhole.config.json."
-      : `${discovered.path} does not specify url or urls, and no url or urls were passed`,
-  );
+  const targets = resolveTargets(input, config, build !== undefined, {
+    names: { url: "url", urls: "urls", build: "build" },
+    missing:
+      discovered === undefined
+        ? "No URL provided. Pass url or urls, or set one in foxhole.config.json."
+        : `${discovered.path} does not specify url or urls, and no url or urls were passed`,
+  });
 
   const auth = await resolveAuth({}, discovered);
 

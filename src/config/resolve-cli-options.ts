@@ -60,10 +60,13 @@ async function resolveCliTargets(
     { url: input.url, urls: input.urls === undefined ? undefined : splitList(input.urls) },
     discovered?.config,
     input.build !== undefined,
-    CLI_TARGET_NAMES,
-    discovered === undefined
-      ? "one of --url, --urls, or --build is required\nRun 'foxhole run --help' for usage."
-      : `${discovered.path} does not specify url or urls, and no --url, --urls, or --build flag was given`,
+    {
+      names: CLI_TARGET_NAMES,
+      missing:
+        discovered === undefined
+          ? "one of --url, --urls, or --build is required\nRun 'foxhole run --help' for usage."
+          : `${discovered.path} does not specify url or urls, and no --url, --urls, or --build flag was given`,
+    },
   );
   return { ...targets, notes: [] };
 }
