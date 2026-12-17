@@ -10,6 +10,7 @@ import {
 import { errors } from "playwright";
 
 import { RunnerError } from "../../src/errors.js";
+import { stubLog } from "../helpers/log.js";
 
 const { mockLaunchServer, mockConnect, mockExecPath, mockAccess } = vi.hoisted(() => ({
   mockLaunchServer: vi.fn(),
@@ -149,16 +150,15 @@ describe("createPage", () => {
 
 describe("waitForPageReady", () => {
   it("warns and keeps the loaded DOM when the network never goes idle", async () => {
-    const stderr = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+    const log = stubLog();
     const page = {
       waitForLoadState: vi.fn().mockRejectedValue(new errors.TimeoutError("timed out")),
       waitForTimeout: vi.fn(() => Promise.resolve()),
       url: (): string => "https://example.com/live",
     } as unknown as Page;
 
-    await expect(waitForPageReady(page)).resolves.toBeUndefined();
-    expect(String(stderr.mock.calls[0]?.[0])).toContain("network did not go idle");
-    stderr.mockRestore();
+    await expect(waitForPageReady(page, log)).resolves.toBeUndefined();
+    expect(log.warn).toHaveBeenCalledWith(expect.stringContaining("network did not go idle"));
   });
 
   it("throws RunnerError with the original cause when waitForLoadState rejects", async () => {
@@ -168,10 +168,10 @@ describe("waitForPageReady", () => {
       waitForTimeout: vi.fn(),
     } as unknown as Page;
 
-    await expect(waitForPageReady(page)).rejects.toMatchObject({
+    await expect(waitForPageReady(page, stubLog())).rejects.toMatchObject({
       message: "Page did not reach ready state",
       cause,
     });
-    await expect(waitForPageReady(page)).rejects.toBeInstanceOf(RunnerError);
+    await expect(waitForPageReady(page, stubLog())).rejects.toBeInstanceOf(RunnerError);
   });
 });

@@ -9,6 +9,7 @@ import { runLighthouseQueued } from "./lighthouse-queue.js";
 import { runSemanticChecks } from "./semantic.js";
 import { analyzeBundle, watchBundleResources } from "./bundle.js";
 import type { BundleRunnerResult } from "./bundle.js";
+import type { RunnerLog } from "./log.js";
 import type { BrowserSession, PageContext, RunnerOptions } from "./options.js";
 import { createSessionPool } from "./session-pool.js";
 import { withTimeout } from "./timeout.js";
@@ -157,12 +158,12 @@ function refusalReason(response: Response | null, page: Page): string | undefine
     : undefined;
 }
 
-async function navigate(page: Page, url: string): Promise<void> {
+async function navigate(page: Page, url: string, log: RunnerLog): Promise<void> {
   let refusal: string | undefined;
   try {
     const response = await page.goto(url, { waitUntil: "domcontentloaded" });
     refusal = refusalReason(response, page);
-    if (refusal === undefined) await waitForPageReady(page);
+    if (refusal === undefined) await waitForPageReady(page, log);
   } catch (cause) {
     throw new RunnerError("Failed to navigate to page", cause);
   }
@@ -204,11 +205,12 @@ async function prepareState(
   page: Page,
   waitFor: string | undefined,
   actions: PageAction[],
+  log: RunnerLog,
 ): Promise<void> {
   if (waitFor !== undefined) await waitForSelector(page, waitFor);
   if (actions.length === 0) return;
   await runPageActions(page, actions);
-  await waitForPageReady(page);
+  await waitForPageReady(page, log);
 }
 
 async function auditPage(
@@ -227,10 +229,10 @@ async function auditPage(
     const stopBundleWatch = options.checks.includes("bundle")
       ? watchBundleResources(page, options.log)
       : undefined;
-    await navigate(page, url);
+    await navigate(page, url, options.log);
     const bundleResources = stopBundleWatch?.() ?? Promise.resolve({ js: [], css: [], http: [] });
     const actions = options.actions.get(url) ?? [];
-    await prepareState(page, options.waitFor, actions);
+    await prepareState(page, options.waitFor, actions, options.log);
     const { findings, metrics, unscored } = await runChecks({
       url,
       page,

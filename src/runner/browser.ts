@@ -5,6 +5,7 @@ import { chromium, errors } from "playwright";
 import type { Browser, BrowserServer, Page } from "playwright";
 
 import { RunnerError } from "../errors.js";
+import type { RunnerLog } from "./log.js";
 import type { PageAction, StorageState } from "../types/index.js";
 
 const DEFAULT_VIEWPORT = { width: 1280, height: 800 };
@@ -149,20 +150,18 @@ async function createPage(browser: Browser, setup: PageSetup): Promise<Page> {
 }
 
 // A page that polls or streams never goes idle; it is audited as loaded, with a warning.
-async function waitForNetworkIdle(page: Page): Promise<void> {
+async function waitForNetworkIdle(page: Page, log: RunnerLog): Promise<void> {
   try {
     await page.waitForLoadState("networkidle");
   } catch (error) {
     if (!(error instanceof errors.TimeoutError)) throw error;
-    process.stderr.write(
-      `[foxhole] warning: network did not go idle on ${page.url()}; auditing the loaded page\n`,
-    );
+    log.warn(`warning: network did not go idle on ${page.url()}; auditing the loaded page`);
   }
 }
 
-async function waitForPageReady(page: Page): Promise<void> {
+async function waitForPageReady(page: Page, log: RunnerLog): Promise<void> {
   try {
-    await waitForNetworkIdle(page);
+    await waitForNetworkIdle(page, log);
     await page.waitForTimeout(NETWORK_IDLE_BUFFER_MS);
   } catch (cause) {
     throw new RunnerError("Page did not reach ready state", cause);
