@@ -3,7 +3,7 @@ import type { Command } from "commander";
 import { ConfigError } from "../../errors.js";
 import { runAction } from "../action.js";
 import { readAuditReport } from "../../audit/read-report.js";
-import { diffReports, newFindingsAtOrAbove } from "../../audit/diff.js";
+import { compareVerdict, diffReports } from "../../audit/diff.js";
 import { parseChoice } from "../../config/resolve-options.js";
 import { severitySchema } from "../../types/schema.js";
 
@@ -31,9 +31,7 @@ async function handleCompare(
 
   process.stdout.write(JSON.stringify(diff, null, 2));
 
-  const belowThreshold = options.threshold !== undefined && diff.score_delta < options.threshold;
-  const newFailure = failOnNew !== undefined && newFindingsAtOrAbove(diff, failOnNew).length > 0;
-  return belowThreshold || newFailure ? 1 : 0;
+  return compareVerdict(diff, { threshold: options.threshold, failOnNew }) === "fail" ? 1 : 0;
 }
 
 function registerCompareCommand(program: Command): void {

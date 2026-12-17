@@ -212,4 +212,17 @@ function newFindingsAtOrAbove(diff: RunDiff, floor: Severity): Finding[] {
   );
 }
 
-export { diffReports, newFindingsAtOrAbove };
+interface CompareCriteria {
+  threshold?: number | undefined;
+  failOnNew?: Severity | undefined;
+}
+
+// Fails when the score dropped below the threshold, or a new finding is at or above the floor.
+function compareVerdict(diff: RunDiff, criteria: CompareCriteria): "pass" | "fail" {
+  const belowThreshold = criteria.threshold !== undefined && diff.score_delta < criteria.threshold;
+  const newFailure =
+    criteria.failOnNew !== undefined && newFindingsAtOrAbove(diff, criteria.failOnNew).length > 0;
+  return belowThreshold || newFailure ? "fail" : "pass";
+}
+
+export { compareVerdict, diffReports };

@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 
-import { diffReports } from "../../src/audit/diff.js";
-import type { AuditReport, Finding, PageResult } from "../../src/types/index.js";
+import { compareVerdict, diffReports } from "../../src/audit/diff.js";
+import type { AuditReport, Finding, PageResult, RunDiff, Severity } from "../../src/types/index.js";
 import { emptyMetrics } from "../../src/runner/index.js";
 
 function makeFinding(overrides: Partial<Finding> = {}): Finding {
@@ -326,5 +326,59 @@ describe("diffReports comparability", () => {
     const after = makeReport({ pages: [basePage({ url: "https://example.com/other" })] });
 
     expect(diffReports(before, after).comparable).toBe(false);
+  });
+});
+
+interface CompareCase {
+  case: string;
+  diff: Partial<RunDiff>;
+  options: { threshold?: number; failOnNew?: Severity };
+  verdict: "pass" | "fail";
+}
+
+function diffWith(overrides: Partial<RunDiff>): RunDiff {
+  return { ...diffReports(makeReport(), makeReport()), ...overrides };
+}
+
+describe("compareVerdict", () => {
+  it.each<CompareCase>([
+    {
+      case: "no threshold or severity floor",
+      diff: { score_delta: -50 },
+      options: {},
+      verdict: "pass",
+    },
+    {
+      case: "a delta below the threshold",
+      diff: { score_delta: -3 },
+      options: { threshold: -2 },
+      verdict: "fail",
+    },
+    {
+      case: "a delta at the threshold",
+      diff: { score_delta: -2 },
+      options: { threshold: -2 },
+      verdict: "pass",
+    },
+    {
+      case: "a new finding at the floor",
+      diff: { regressions: [makeFinding({ severity: "major" })] },
+      options: { failOnNew: "major" },
+      verdict: "fail",
+    },
+    {
+      case: "a new finding below the floor",
+      diff: { regressions: [makeFinding({ severity: "major" })] },
+      options: { failOnNew: "critical" },
+      verdict: "pass",
+    },
+    {
+      case: "a new finding the baseline accepted",
+      diff: { regressions: [makeFinding({ severity: "critical", accepted: true })] },
+      options: { failOnNew: "minor" },
+      verdict: "pass",
+    },
+  ])("returns $verdict for $case", ({ diff, options, verdict }) => {
+    expect(compareVerdict(diffWith(diff), options)).toBe(verdict);
   });
 });

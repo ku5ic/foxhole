@@ -77,6 +77,18 @@ function countAuditErrors(pages: PageResult[]): { pages: number; checks: number 
   };
 }
 
+// What went unaudited, for the error a caller raises, or undefined when every page and check ran.
+function describeAuditErrors(pages: PageResult[]): string | undefined {
+  const errors = countAuditErrors(pages);
+  const parts = [
+    errors.pages > 0
+      ? `${String(errors.pages)} of ${String(pages.length)} pages could not be audited`
+      : "",
+    errors.checks > 0 ? `${String(errors.checks)} checks errored` : "",
+  ].filter((part) => part !== "");
+  return parts.length === 0 ? undefined : `${parts.join(" and ")}; the report lists each error`;
+}
+
 // Path and query plus ID, so a baseline from a --build run on another port still matches.
 function baselineKey(finding: Finding): string {
   return `${pageKey(finding.url)} ${finding.id}`;
@@ -184,4 +196,4 @@ async function auditUrls(
   };
 }
 
-export { buildAuditReport, countAuditErrors };
+export { buildAuditReport, describeAuditErrors };
