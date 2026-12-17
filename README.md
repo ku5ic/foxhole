@@ -112,6 +112,7 @@ Options:
   --perf-runs          Lighthouse runs per page, 1 to 10; the median run is reported (default: 1)
   --exclude-framework  Exclude framework JS findings from score computation
   --no-sandbox         Run Chromium without its sandbox (FOXHOLE_NO_SANDBOX=1 does the same)
+  --baseline           Earlier JSON report; findings it already has are accepted and left out of the score
   --quiet              Suppress progress output to stderr
 ```
 
@@ -129,7 +130,12 @@ foxhole compare ./before.json ./after.json --threshold 0
 
 # Require a minimum improvement: exit 1 if score did not rise by at least 5
 foxhole compare ./before.json ./after.json --threshold 5
+
+# Exit 1 if the after run has any new major or critical finding
+foxhole compare ./before.json ./after.json --fail-on-new major
 ```
+
+To adopt foxhole on a site with existing issues, save one JSON report and pass it to later runs as `--baseline`. Findings already in it are marked `accepted` and left out of the score, so `--threshold` fails only on new ones.
 
 ### `foxhole report`
 

@@ -82,9 +82,11 @@ function buildSkippedCategorySummary(category: CheckCategory): CategorySummary {
 function scorePage(pageResult: PageResult, options: ScorePageOptions = {}): PageResult {
   const { requestedChecks = ALL_CATEGORIES, excludeFramework = false } = options;
 
+  // Findings a --baseline report accepted are counted but never scored.
+  const unacceptedFindings = pageResult.findings.filter((finding) => !finding.accepted);
   const scoringFindings = excludeFramework
-    ? excludeFrameworkFromScoring(pageResult.findings, pageResult.metrics)
-    : pageResult.findings;
+    ? excludeFrameworkFromScoring(unacceptedFindings, pageResult.metrics)
+    : unacceptedFindings;
 
   const erroredByCategory = new Map<CheckCategory, CategorySummary>(
     pageResult.categories.filter((c) => c.status === "errored").map((c) => [c.category, c]),

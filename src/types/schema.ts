@@ -30,6 +30,7 @@ const findingSchema = z.object({
   source: sourceLocationSchema.nullable(),
   kind: z.enum(["framework", "application"]).nullable(),
   url: z.string(),
+  accepted: z.boolean().optional().default(false),
 });
 
 const fixSchema = z.object({

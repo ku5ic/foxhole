@@ -1,11 +1,18 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import { buildAuditReport } from "../../src/audit/index.js";
+import { readAuditReport } from "../../src/audit/read-report.js";
 import { runAudit } from "../../src/runner/index.js";
 import { serveStaticBuild } from "../../src/server/static.js";
+import { makeFinding, makePage, makeReport, okCategory } from "../helpers/reports.js";
 
-vi.mock("../../src/runner/index.js", () => ({
+vi.mock(import("../../src/runner/index.js"), async (importOriginal) => ({
+  ...(await importOriginal()),
   runAudit: vi.fn(),
+}));
+
+vi.mock("../../src/audit/read-report.js", () => ({
+  readAuditReport: vi.fn(),
 }));
 
 vi.mock("../../src/server/static.js", () => ({
@@ -111,6 +118,44 @@ describe("buildAuditReport passed", () => {
       urls: ["https://example.com"],
     });
 
+    expect(report.meta.passed).toBe(false);
+  });
+});
+
+describe("buildAuditReport with a baseline", () => {
+  const missingAlt = makeFinding({
+    id: "img-alt-1",
+    severity: "critical",
+    url: "http://localhost:1234/index.html",
+  });
+
+  function auditAgainstBaseline(baselineUrl: string): ReturnType<typeof buildAuditReport> {
+    vi.mocked(runAudit).mockResolvedValue([makePage([okCategory()], [missingAlt])]);
+    const baselinePage = makePage([okCategory()], [{ ...missingAlt, url: baselineUrl }]);
+    vi.mocked(readAuditReport).mockResolvedValue(makeReport([baselinePage]));
+    return buildAuditReport({
+      ...BASE_OPTIONS,
+      inputMode: "urls",
+      urls: ["https://example.com"],
+      threshold: 90,
+      baseline: "baseline.json",
+    });
+  }
+
+  it("accepts a finding the baseline has on the same path, on any origin, and leaves it out of the score", async () => {
+    const report = await auditAgainstBaseline("http://localhost:5678/index.html");
+
+    expect(readAuditReport).toHaveBeenCalledWith("baseline.json");
+    expect(report.pages[0]?.findings[0]?.accepted).toBe(true);
+    expect(report.score).toBe(100);
+    expect(report.meta.passed).toBe(true);
+  });
+
+  it("does not accept the same finding ID on another path", async () => {
+    const report = await auditAgainstBaseline("http://localhost:5678/about.html");
+
+    expect(report.pages[0]?.findings[0]?.accepted).toBe(false);
+    expect(report.score).toBe(78);
     expect(report.meta.passed).toBe(false);
   });
 });

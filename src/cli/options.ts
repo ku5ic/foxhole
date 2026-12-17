@@ -15,4 +15,5 @@ export interface RunOptions {
   quiet?: boolean;
   excludeFramework?: boolean;
   sandbox?: boolean;
+  baseline?: string;
 }

@@ -63,15 +63,17 @@ export interface Finding {
   source: SourceLocation | null; // resolved post-runner, null if resolution failed or disabled
   kind: "framework" | "application" | null; // bundle only: JS chunk origin; null for all other findings
   url: string; // canonical URL of the page on which this finding was raised
+  accepted: boolean; // true when the run's --baseline report has this finding; left out of every score
 }
 ```
 
-Four additions over the v1 spec's draft schema:
+Five additions over the v1 spec's draft schema:
 
 1. `rule_id` is now explicit. The architecture spec requires it for catalog lookup; making it part of the schema makes it queryable from consumers.
 2. `source` is the new field for source map resolution.
 3. `id` is now defined as a stable hash, specified in section 2.
 4. `kind` classifies `bundle/large-javascript-chunk` findings as `"framework"` or `"application"` based on the chunk URL. All other findings carry `null`. The total-JS finding (`bundle/total-js-size`) also carries `null` because the total spans both origins. Populated by the bundle runner; all other runners set it to `null`.
+5. `accepted` (2.0) is true when `foxhole run --baseline <report>` found the same `id` on the same page path and query in that report. An accepted finding is still reported and counted in `CategorySummary` counts, but no page, category or report score includes it, so a threshold gates only findings the baseline lacks. A report written before 2.0 has no `accepted` field; it reads as `false`.
 
 ### 1.4 Fix
 

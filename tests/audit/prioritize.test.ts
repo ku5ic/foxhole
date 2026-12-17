@@ -8,6 +8,7 @@ function makeFinding(overrides: Partial<Finding> = {}): Finding {
   return {
     id: "f1",
     kind: null,
+    accepted: false,
     category: "a11y",
     severity: "minor",
     effort: "low",

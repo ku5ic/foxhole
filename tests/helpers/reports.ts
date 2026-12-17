@@ -97,6 +97,7 @@ function makeFinding(overrides: Partial<Finding> = {}): Finding {
     impact: null,
     source: null,
     kind: null,
+    accepted: false,
     url: "https://example.com",
     ...overrides,
   };

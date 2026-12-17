@@ -5,13 +5,15 @@ import { ConfigError } from "../../src/errors.js";
 import { handleCompare } from "../../src/cli/commands/compare.js";
 import { readAuditReport } from "../../src/audit/read-report.js";
 import { diffReports } from "../../src/audit/diff.js";
-import type { RunDiff } from "../../src/types/index.js";
+import type { Finding, RunDiff } from "../../src/types/index.js";
+import { makeFinding } from "../helpers/reports.js";
 
 vi.mock("../../src/audit/read-report.js", () => ({
   readAuditReport: vi.fn(),
 }));
 
-vi.mock("../../src/audit/diff.js", () => ({
+vi.mock(import("../../src/audit/diff.js"), async (importOriginal) => ({
+  ...(await importOriginal()),
   diffReports: vi.fn(),
 }));
 
@@ -39,6 +41,10 @@ function makeDiff(scoreDelta: number): RunDiff {
     metrics_delta: {},
     summary: "test diff",
   };
+}
+
+function diffWithNew(finding: Finding): RunDiff {
+  return { ...makeDiff(0), regressions: [finding] };
 }
 
 let stdoutSpy: MockInstance;
@@ -106,6 +112,39 @@ describe("handleCompare: threshold validation", () => {
     const p = handleCompare("a.json", "b.json", { threshold: NaN });
     await expect(p).rejects.toThrow(ConfigError);
     await expect(p).rejects.toThrow("--threshold must be a number");
+  });
+});
+
+describe("handleCompare: --fail-on-new", () => {
+  it.each([
+    ["critical", 1],
+    ["major", 1],
+    ["minor", 0],
+  ] as const)(
+    "a new %s finding with --fail-on-new major resolves to %i",
+    async (severity, exit) => {
+      vi.mocked(diffReports).mockReturnValue(diffWithNew(makeFinding({ severity })));
+
+      const code = await handleCompare("a.json", "b.json", { failOnNew: "major" });
+
+      expect(code).toBe(exit);
+    },
+  );
+
+  it("ignores a new finding the after run accepted from its baseline", async () => {
+    vi.mocked(diffReports).mockReturnValue(
+      diffWithNew(makeFinding({ severity: "critical", accepted: true })),
+    );
+
+    const code = await handleCompare("a.json", "b.json", { failOnNew: "minor" });
+
+    expect(code).toBe(0);
+  });
+
+  it("throws ConfigError for an unknown severity", async () => {
+    const p = handleCompare("a.json", "b.json", { failOnNew: "serious" });
+    await expect(p).rejects.toThrow(ConfigError);
+    await expect(p).rejects.toThrow("--fail-on-new must be one of: critical, major, minor");
   });
 });
 

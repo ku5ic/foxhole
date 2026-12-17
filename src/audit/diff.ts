@@ -1,6 +1,14 @@
-import type { AuditReport, Finding, PerformanceMetrics, RunDiff, RunMeta } from "../types/index.js";
+import type {
+  AuditReport,
+  Finding,
+  PerformanceMetrics,
+  RunDiff,
+  RunMeta,
+  Severity,
+} from "../types/index.js";
 import { pageKey } from "../runner/finding-id.js";
 import { emptyMetrics } from "../runner/index.js";
+import { SEVERITY_RANK } from "./prioritize.js";
 import { ALL_CATEGORIES } from "./score.js";
 
 type RunMetaSnapshot = Pick<
@@ -198,4 +206,11 @@ function diffReports(before: AuditReport, after: AuditReport): RunDiff {
   };
 }
 
-export { diffReports };
+// New findings at least as severe as `floor`, other than those the after run's baseline accepted.
+function newFindingsAtOrAbove(diff: RunDiff, floor: Severity): Finding[] {
+  return diff.regressions.filter(
+    (finding) => !finding.accepted && SEVERITY_RANK[finding.severity] <= SEVERITY_RANK[floor],
+  );
+}
+
+export { diffReports, newFindingsAtOrAbove };

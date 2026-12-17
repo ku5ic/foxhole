@@ -84,4 +84,4 @@ function filterFixes(fixes: Fix[], filters: FixFilters): Fix[] {
   return matching.slice(0, filters.limit);
 }
 
-export { filterFixes, prioritizeFindings };
+export { filterFixes, prioritizeFindings, SEVERITY_RANK };

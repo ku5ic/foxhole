@@ -53,6 +53,10 @@ function registerRunCommand(program: Command): void {
     .option("--quiet", "suppress progress output")
     .option("--exclude-framework", "exclude framework findings from score computation")
     .option(
+      "--baseline <report>",
+      "audit JSON whose findings count as accepted: reported, but left out of the score",
+    )
+    .option(
       "--no-sandbox",
       "run Chromium without its sandbox (for root in a container); FOXHOLE_NO_SANDBOX=1 does the same",
     )
@@ -91,6 +95,7 @@ function auditTargets(
     ...targets,
     sourceMaps: "auto",
     build: targets.inputMode === "build" ? options.build : undefined,
+    baseline: options.baseline,
   });
 }
 

@@ -87,6 +87,18 @@ describe("handleRun --build", () => {
   });
 });
 
+describe("handleRun --baseline", () => {
+  it("passes the baseline report path to the audit layer", async () => {
+    vi.mocked(buildAuditReport).mockResolvedValue(emptyReport());
+
+    await handleRun({ url: "https://example.com", baseline: "baseline.json" });
+
+    expect(buildAuditReport).toHaveBeenCalledWith(
+      expect.objectContaining({ baseline: "baseline.json" }),
+    );
+  });
+});
+
 describe("handleRun inputMode", () => {
   it("passes inputMode: 'build' to buildAuditReport when --build is set", async () => {
     vi.mocked(buildAuditReport).mockResolvedValue(emptyReport());

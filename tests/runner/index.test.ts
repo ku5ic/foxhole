@@ -236,6 +236,7 @@ describe("runAudit - per-category error isolation", () => {
         {
           id: "abcdef1234567890",
           kind: null,
+          accepted: false,
           category: "semantic",
           severity: "minor",
           effort: "low",

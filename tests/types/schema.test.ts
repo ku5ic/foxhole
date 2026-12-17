@@ -101,6 +101,11 @@ describe("findingSchema", () => {
     });
     expect(result.success).toBe(true);
   });
+
+  it("reads a finding written before baselines existed as not accepted", () => {
+    const result = findingSchema.parse(validFinding);
+    expect(result.accepted).toBe(false);
+  });
 });
 
 describe("runMetaSchema", () => {

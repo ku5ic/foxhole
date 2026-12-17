@@ -1,4 +1,6 @@
 import { runAudit } from "../runner/index.js";
+import { pageKey } from "../runner/finding-id.js";
+import { readAuditReport } from "./read-report.js";
 import { scorePage, scoreReport } from "./score.js";
 import type { ScorePageOptions } from "./score.js";
 import { prioritizeFindings } from "./prioritize.js";
@@ -9,6 +11,7 @@ import { readFoxholeVersion, readDependencyVersion } from "../version.js";
 import type {
   AuditReport,
   CheckCategory,
+  Finding,
   InputMode,
   PageResult,
   ThrottlingPreset,
@@ -29,17 +32,22 @@ interface BuildAuditOptions {
   blockPrivateNetwork?: boolean;
   // A local build directory to serve; root-relative urls ("/about.html") resolve against it.
   build?: string | undefined;
+  // An earlier report's path; findings it has on the same page path are marked accepted.
+  baseline?: string | undefined;
   // Called as each page finishes, with how many are done out of how many.
   onPageAudited?: ((done: number, total: number, url: string) => void) | undefined;
 }
 
 async function buildAuditReport(options: BuildAuditOptions): Promise<AuditReport> {
-  if (options.build === undefined) return auditUrls(options, options.urls);
+  // Read before auditing, so a bad baseline file fails in milliseconds, not after the run.
+  const baseline =
+    options.baseline === undefined ? undefined : await readAuditReport(options.baseline);
+  if (options.build === undefined) return auditUrls(options, options.urls, baseline);
 
   const server = await serveStaticBuild(options.build);
   try {
     const urls = options.urls.map((url) => (url.startsWith("/") ? `${server.url}${url}` : url));
-    return await auditUrls(options, urls);
+    return await auditUrls(options, urls, baseline);
   } finally {
     await server.close();
   }
@@ -56,7 +64,29 @@ function countAuditErrors(pages: PageResult[]): { pages: number; checks: number 
   };
 }
 
-async function auditUrls(options: BuildAuditOptions, urls: string[]): Promise<AuditReport> {
+// Path and query plus ID, so a baseline from a --build run on another port still matches.
+function baselineKey(finding: Finding): string {
+  return `${pageKey(finding.url)} ${finding.id}`;
+}
+
+function acceptBaselineFindings(pages: PageResult[], baseline: AuditReport): PageResult[] {
+  const known = new Set(
+    baseline.pages.flatMap((page) => page.findings.map((finding) => baselineKey(finding))),
+  );
+  return pages.map((page) => ({
+    ...page,
+    findings: page.findings.map((finding) => ({
+      ...finding,
+      accepted: known.has(baselineKey(finding)),
+    })),
+  }));
+}
+
+async function auditUrls(
+  options: BuildAuditOptions,
+  urls: string[],
+  baseline: AuditReport | undefined,
+): Promise<AuditReport> {
   const normalizedUrls = urls.map((url) => validateUrl(url));
   const excludeFramework = options.excludeFramework ?? false;
 
@@ -75,7 +105,8 @@ async function auditUrls(options: BuildAuditOptions, urls: string[]): Promise<Au
   });
 
   const scoreOptions: ScorePageOptions = { requestedChecks: options.checks, excludeFramework };
-  const scoredPages = rawPages.map((page) => scorePage(page, scoreOptions));
+  const pages = baseline === undefined ? rawPages : acceptBaselineFindings(rawPages, baseline);
+  const scoredPages = pages.map((page) => scorePage(page, scoreOptions));
   const overallScore = scoreReport(scoredPages);
 
   const allFindings = scoredPages.flatMap((page) => page.findings);

@@ -39,6 +39,7 @@ function makeFinding(args: MakeFindingArgs): Finding {
     source: null,
     kind: args.kind ?? null,
     url: args.pageUrl,
+    accepted: false,
   };
 }
 

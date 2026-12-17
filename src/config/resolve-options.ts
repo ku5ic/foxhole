@@ -12,7 +12,7 @@ import {
   validateThreshold,
 } from "./validate.js";
 import { ConfigError } from "../errors.js";
-import { outputFormatSchema } from "../types/schema.js";
+import { outputFormatSchema, throttlingPresetSchema } from "../types/schema.js";
 import type { FoxholeConfig } from "./schema.js";
 import type { CheckCategory, OutputFormat } from "../types/index.js";
 import type { ThrottlingPreset } from "../types/index.js";
@@ -28,8 +28,6 @@ interface ResolvedRunOptions {
   excludeFramework: boolean;
   sandbox: boolean;
 }
-
-const VALID_THROTTLING: ReadonlySet<ThrottlingPreset> = new Set(["desktop", "mobile", "none"]);
 
 function splitList(raw: string): string[] {
   return raw.split(",").map((s) => s.trim());
@@ -54,21 +52,17 @@ function resolveThreshold(flag: number | undefined, config?: FoxholeConfig): num
   return raw === undefined ? undefined : validateThreshold(raw);
 }
 
-function parseOutputFormat(raw: string): OutputFormat {
-  const parsed = outputFormatSchema.safeParse(raw);
-  if (!parsed.success) {
-    throw new ConfigError(
-      `--output must be one of: ${outputFormatSchema.options.join(", ")} (got "${raw}")`,
-    );
+// The value of a flag that takes one of a fixed set of words.
+function parseChoice<const T extends string>(flag: string, choices: readonly T[], raw: string): T {
+  const choice = choices.find((candidate) => candidate === raw);
+  if (choice === undefined) {
+    throw new ConfigError(`${flag} must be one of: ${choices.join(", ")} (got "${raw}")`);
   }
-  return parsed.data;
+  return choice;
 }
 
-function parseThrottling(raw: string): ThrottlingPreset {
-  if (!VALID_THROTTLING.has(raw as ThrottlingPreset)) {
-    throw new ConfigError(`--throttling must be one of: desktop, mobile, none (got "${raw}")`);
-  }
-  return raw as ThrottlingPreset;
+function parseOutputFormat(raw: string): OutputFormat {
+  return parseChoice("--output", outputFormatSchema.options, raw);
 }
 
 function resolveRunOptions(
@@ -90,7 +84,9 @@ function resolveRunOptions(
     checks: resolveChecks(rawOptions.checks, config),
     threshold: resolveThreshold(rawOptions.threshold, config),
     outputFormat: parseOutputFormat(pick(rawOptions.output, fromConfig.output, DEFAULT_OUTPUT)),
-    throttling: parseThrottling(
+    throttling: parseChoice(
+      "--throttling",
+      throttlingPresetSchema.options,
       pick(rawOptions.throttling, fromConfig.throttling, DEFAULT_THROTTLING),
     ),
     concurrency: validateConcurrency(
@@ -104,6 +100,7 @@ function resolveRunOptions(
 }
 
 export {
+  parseChoice,
   parseOutputFormat,
   resolveRunOptions,
   resolveChecks,
