@@ -69,6 +69,10 @@ export default defineConfig([
     },
   },
   {
+    files: ["src/**/*.ts"],
+    rules: { "@typescript-eslint/no-unsafe-type-assertion": "error" },
+  },
+  {
     // Folder direction and cycles are in .dependency-cruiser.js.
     files: ["src/**/*.ts"],
     ignores: ["src/runner/**"],

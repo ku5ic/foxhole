@@ -14,21 +14,6 @@ interface LighthouseRunnerResult {
   findings: Finding[];
 }
 
-interface LighthouseAudit {
-  id: string;
-  title: string;
-  description: string;
-  score: number | null;
-  scoreDisplayMode?: string;
-  displayValue?: string;
-  numericValue?: number;
-}
-
-interface LighthouseCategory {
-  score: number | null;
-  auditRefs: { id: string; weight?: number }[];
-}
-
 // Throttling values sourced from lighthouse/core/config/constants.js at lighthouse@13.1.0.
 // desktopDense4G: 40ms RTT, 10 Mbps, 1x CPU -- desktop conditions, light simulation.
 const DESKTOP_THROTTLING = {
@@ -91,6 +76,9 @@ const lighthouseCategoryEntrySchema = z.object({
   auditRefs: z.array(lighthouseAuditRefSchema),
 });
 
+type LighthouseAudit = z.infer<typeof lighthouseAuditEntrySchema>;
+type LighthouseCategory = z.infer<typeof lighthouseCategoryEntrySchema>;
+
 const lighthouseLhrPartsSchema = z.object({
   audits: z.record(z.string(), lighthouseAuditEntrySchema),
   categories: z.record(z.string(), lighthouseCategoryEntrySchema),
@@ -112,13 +100,7 @@ function parseLighthouseResults(lhr: unknown): {
   if (runtimeError) {
     throw new RunnerError(`Lighthouse runtime error ${runtimeError.code}: ${runtimeError.message}`);
   }
-  // Cast is safe: the Zod schema validates the shape; the mismatch is a TypeScript
-  // exactOptionalPropertyTypes artefact (Zod infers `string | undefined` for optional
-  // fields, the interfaces declare only `string`).
-  return result.data as {
-    audits: Record<string, LighthouseAudit>;
-    categories: Record<string, LighthouseCategory>;
-  };
+  return { audits: result.data.audits, categories: result.data.categories };
 }
 
 interface LighthousePresetSettings {
@@ -295,6 +277,11 @@ function mapLighthouseAuditToFinding(
 
 type ParsedLighthouseResult = ReturnType<typeof parseLighthouseResults>;
 
+interface MedianRunInput {
+  index: number;
+  audits: Record<string, { numericValue?: number }>;
+}
+
 async function runLighthouseOnce(
   pageUrl: string,
   port: number,
@@ -315,12 +302,28 @@ async function runLighthouseOnce(
   return parseLighthouseResults(result.lhr);
 }
 
+// Lighthouse's median helpers type numericValue as `number`, never present-but-undefined, so
+// they get each run's timings with undefined values dropped, tagged with the run's index.
+function runTimings(run: ParsedLighthouseResult, index: number): MedianRunInput {
+  const audits = Object.fromEntries(
+    Object.entries(run.audits).map(([id, audit]) => [
+      id,
+      audit.numericValue === undefined ? {} : { numericValue: audit.numericValue },
+    ]),
+  );
+  return { index, audits };
+}
+
 // Lighthouse's own pick, the run closest to the median FCP and TTI, which lhci reports too.
 function medianRun(runs: ParsedLighthouseResult[]): ParsedLighthouseResult {
   const [onlyRun] = runs;
-  return onlyRun !== undefined && runs.length === 1
-    ? onlyRun
-    : computeMedianRun(filterToValidRuns(runs));
+  if (onlyRun !== undefined && runs.length === 1) return onlyRun;
+  const { index } = computeMedianRun(
+    filterToValidRuns(runs.map((run, index) => runTimings(run, index))),
+  );
+  const picked = runs[index];
+  if (picked === undefined) throw new RunnerError("Lighthouse returned no valid run");
+  return picked;
 }
 
 interface LighthouseRunSettings {

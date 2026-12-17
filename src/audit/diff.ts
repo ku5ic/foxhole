@@ -45,7 +45,7 @@ function computeMetricsDelta(
   before: PerformanceMetrics,
   after: PerformanceMetrics,
 ): Partial<PerformanceMetrics> {
-  const delta: Partial<PerformanceMetrics> = {};
+  const delta: Partial<Record<keyof PerformanceMetrics, number>> = {};
   const keys: (keyof PerformanceMetrics)[] = [
     "lcp",
     "fid",
@@ -63,7 +63,7 @@ function computeMetricsDelta(
     const beforeVal = before[key];
     const afterVal = after[key];
     if (beforeVal !== null && afterVal !== null) {
-      (delta as Partial<Record<keyof PerformanceMetrics, number>>)[key] = afterVal - beforeVal;
+      delta[key] = afterVal - beforeVal;
     }
   }
 

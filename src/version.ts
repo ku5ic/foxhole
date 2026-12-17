@@ -3,11 +3,15 @@ import { createRequire } from "node:module";
 import path from "node:path";
 import url from "node:url";
 
+import { z } from "zod";
+
+const packageVersionSchema = z.object({ version: z.string() });
+
 function readPackageJsonVersion(packageJsonPath: string): string {
   try {
     const raw = fs.readFileSync(packageJsonPath, "utf8");
-    const v = (JSON.parse(raw) as Record<string, unknown>)["version"];
-    return typeof v === "string" ? v : "unknown";
+    const parsed = packageVersionSchema.safeParse(JSON.parse(raw));
+    return parsed.success ? parsed.data.version : "unknown";
   } catch {
     return "unknown";
   }

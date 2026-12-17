@@ -64,8 +64,9 @@ function registerMcpTool<TInput extends z.ZodObject, TOutput extends z.ZodObject
         },
       };
       try {
+        // The SDK checked params against the shape; parsing again gives the handler its type.
         const output: Record<string, unknown> = await tool.handler(
-          params as z.infer<TInput>,
+          tool.inputSchema.parse(params),
           context,
         );
         return {

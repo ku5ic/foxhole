@@ -16,21 +16,6 @@ interface AxeRunnerResult {
   findings: Finding[];
 }
 
-interface AxeViolation {
-  id: string;
-  impact?: string;
-  description: string;
-  help: string;
-  helpUrl: string;
-  tags: string[];
-  nodes: AxeNode[];
-}
-
-interface AxeNode {
-  target: string[];
-  html: string;
-}
-
 const axeNodeSchema = z.object({
   target: z.array(z.string()),
   html: z.string(),
@@ -48,6 +33,8 @@ const axeViolationSchema = z.object({
 
 const axeViolationsSchema = z.array(axeViolationSchema);
 
+type AxeViolation = z.infer<typeof axeViolationSchema>;
+
 function parseAxeViolations(raw: unknown): AxeViolation[] {
   const result = axeViolationsSchema.safeParse(raw);
   if (!result.success) {
@@ -55,10 +42,7 @@ function parseAxeViolations(raw: unknown): AxeViolation[] {
     const detail = issue ? `${issue.path.join(".") || "root"}: ${issue.message}` : "unknown";
     throw new RunnerError(`Unexpected axe-core output shape: ${detail}`);
   }
-  // Cast is safe: the Zod schema validates the shape; the mismatch is a TypeScript
-  // exactOptionalPropertyTypes artefact (Zod infers `string | undefined` for optional
-  // fields, the interface declares only `string`).
-  return result.data as AxeViolation[];
+  return result.data;
 }
 
 const AXE_RULE_LIST_URL =
