@@ -109,6 +109,14 @@ describe("mapAxeViolationToFindings - catalog miss fallback", () => {
     expect(finding?.title).not.toContain("<script>");
   });
 
+  it("replaces a plain rule id longer than any axe id", () => {
+    const [finding] = mapAxeViolationToFindings(
+      makeViolation({ id: "r".repeat(100_000) }),
+      PAGE_URL,
+    );
+    expect(finding?.rule_id).toBe("a11y/unknown-rule");
+  });
+
   it("falls back to extractWcag from tags when rule is not in catalog", () => {
     const [finding] = mapAxeViolationToFindings(
       makeViolation({ id: "custom-unknown-rule", tags: ["wcag2a", "wcag143"] }),

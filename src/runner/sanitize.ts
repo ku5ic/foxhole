@@ -4,7 +4,8 @@ function sanitizeSelector(selector: string): string {
   return selector.replaceAll(/[<>`]/g, "").slice(0, 200);
 }
 
-const PLAIN_RULE_ID = /^[a-z0-9-]+$/;
+// The longest axe rule id is 35 characters; the cap keeps a page from padding one to megabytes.
+const PLAIN_RULE_ID = /^[a-z0-9-]{1,64}$/;
 
 // Rule ids come back from scripts running in the audited page, which can rewrite them.
 function plainRuleId(id: string, fallback: string): string {

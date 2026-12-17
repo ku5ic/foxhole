@@ -284,6 +284,13 @@ describe("renderMarkdownReport - what to do", () => {
     );
   });
 
+  it("leaves out the fix line when a 1.x report's fix has no recommendation", () => {
+    const report = makeReport([makePage([okCategory()])]);
+    report.prioritized_fixes = [makeFix({ recommendation: "" })];
+
+    expect(renderMarkdownReport(report)).not.toContain("**Fix:**");
+  });
+
   it("names the page of each finding", () => {
     const finding = makeFinding({ url: "https://example.com/pricing" });
     const report = makeReport([makePage([okCategory()], [finding])]);

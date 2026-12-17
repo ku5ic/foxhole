@@ -2,6 +2,7 @@ import type { Command } from "commander";
 
 import { ConfigError } from "../../errors.js";
 import { runAction } from "../action.js";
+import { parseNumberFlag } from "../options.js";
 import { readAuditReport } from "../../audit/read-report.js";
 import { compareVerdict, diffReports } from "../../audit/diff.js";
 import { parseChoice } from "../../config/resolve-options.js";
@@ -43,7 +44,7 @@ function registerCompareCommand(program: Command): void {
     .option(
       "--threshold <n>",
       "exit with code 1 if score_delta is below this value",
-      Number.parseFloat,
+      parseNumberFlag,
     )
     .option(
       "--fail-on-new <severity>",

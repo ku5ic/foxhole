@@ -12,6 +12,7 @@ import { debugEnabledByEnv } from "../../config/resolve-options.js";
 import { createStderrLogger } from "../../log.js";
 import { buildAuditReport, describeAuditErrors } from "../../audit/index.js";
 import { renderReport } from "../../report/index.js";
+import { parseNumberFlag } from "../options.js";
 import type { RunOptions } from "../options.js";
 import { checkCategorySchema } from "../../types/schema.js";
 import type { AuditReport, OutputFormat } from "../../types/index.js";
@@ -23,7 +24,7 @@ const RUN_OPTIONS: Option[] = [
   new Option("--build <path>", "path to static build directory"),
   new Option("--sitemap <url>", "sitemap or sitemap index whose same-origin page URLs to audit"),
   new Option("--max-urls <n>", "most pages a --sitemap run audits (default 50)").argParser(
-    Number.parseInt,
+    parseNumberFlag,
   ),
   new Option(
     "--checks <checks>",
@@ -32,15 +33,13 @@ const RUN_OPTIONS: Option[] = [
   new Option("--output <format>", "output format: markdown, json, sarif, or junit"),
   new Option("--out <path>", "file path for output"),
   new Option("--config <path>", "path to foxhole.config.json"),
-  new Option("--threshold <n>", "fail if score drops below this value").argParser(
-    Number.parseFloat,
-  ),
+  new Option("--threshold <n>", "fail if score drops below this value").argParser(parseNumberFlag),
   new Option("--throttling <preset>", "Lighthouse throttling preset: desktop, mobile, or none"),
-  new Option("--concurrency <n>", "number of URLs to audit in parallel").argParser(Number.parseInt),
+  new Option("--concurrency <n>", "number of URLs to audit in parallel").argParser(parseNumberFlag),
   new Option(
     "--perf-runs <n>",
     "Lighthouse runs per page; the median run is reported (1 to 10)",
-  ).argParser(Number.parseInt),
+  ).argParser(parseNumberFlag),
   new Option("--quiet", "suppress progress output"),
   new Option("--exclude-framework", "exclude framework findings from score computation"),
   new Option(
@@ -54,7 +53,7 @@ const RUN_OPTIONS: Option[] = [
   new Option(
     "--wait-timeout <ms>",
     "milliseconds allowed for navigation, --wait-for, and each config action (default 30000)",
-  ).argParser(Number.parseInt),
+  ).argParser(parseNumberFlag),
   new Option(
     "--baseline <report>",
     "audit JSON whose findings count as accepted: reported, but left out of the score",

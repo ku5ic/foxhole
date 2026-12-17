@@ -146,8 +146,10 @@ function renderFixes(fixes: Fix[]): string {
       "",
       fix.description,
       "",
-      `**Fix:** ${sanitizeMarkdownText(fix.recommendation)}`,
-      "",
+      // A 1.x report's fixes carry no recommendation.
+      ...(fix.recommendation === ""
+        ? []
+        : [`**Fix:** ${sanitizeMarkdownText(fix.recommendation)}`, ""]),
       `Resolves: ${fix.finding_ids.join(", ")}`,
       "",
       "---",
