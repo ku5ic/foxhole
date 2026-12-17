@@ -1,21 +1,17 @@
-import type { Browser, Page, Response } from "playwright";
+import type { Page, Response } from "playwright";
 
 import { RunnerError, formatErrorChain } from "../errors.js";
-import {
-  createBrowser,
-  createPage,
-  runPageActions,
-  waitForPageReady,
-  waitForSelector,
-} from "./browser.js";
+import { createPage, runPageActions, waitForPageReady, waitForSelector } from "./browser.js";
 import { disambiguateFindingIds } from "./finding-id.js";
-import { BLOCKED_HEADER, startNetworkGuard } from "./network-guard.js";
+import { BLOCKED_HEADER } from "./network-guard.js";
 import { runAxe } from "./axe.js";
-import { runLighthouse } from "./lighthouse.js";
-import type { LighthouseRunnerResult } from "./lighthouse.js";
+import { runLighthouseQueued } from "./lighthouse-queue.js";
 import { runSemanticChecks } from "./semantic.js";
 import { analyzeBundle, watchBundleResources } from "./bundle.js";
-import type { BundleRunnerResult, CollectedResources } from "./bundle.js";
+import type { BundleRunnerResult } from "./bundle.js";
+import type { BrowserSession, PageContext, RunnerOptions } from "./options.js";
+import { createSessionPool } from "./session-pool.js";
+import { withTimeout } from "./timeout.js";
 import type {
   CategorySummary,
   CategoryStatus,
@@ -24,38 +20,18 @@ import type {
   PageAction,
   PageResult,
   PerformanceMetrics,
-  StorageState,
-  ThrottlingPreset,
 } from "../types/index.js";
-
-interface RunnerOptions {
-  urls: string[];
-  checks: CheckCategory[];
-  quiet: boolean;
-  throttling: ThrottlingPreset;
-  concurrency: number;
-  // Lighthouse runs per page; the median run is reported.
-  perfRuns: number;
-  sandbox: boolean;
-  // Route Chromium through the network guard, refusing private and link-local addresses.
-  blockPrivateNetwork: boolean;
-  // Sent to each audited page's origin; Lighthouse has no per-origin option and sends them to
-  // every host.
-  headers: Record<string, string>;
-  storageState: StorageState | undefined;
-  // A selector every page must show before checks run.
-  waitFor: string | undefined;
-  // For navigation, waitFor, and each action.
-  waitTimeout: number;
-  // Steps run before a page's checks, keyed by the URL audited.
-  actions: Map<string, PageAction[]>;
-  // Called as each page finishes, with how many are done out of how many.
-  onPageAudited?: ((done: number, total: number, url: string) => void) | undefined;
-}
 
 interface CheckOutcome {
   findings: Finding[];
   metricsPatch?: Partial<PerformanceMetrics>;
+}
+
+interface CheckRunner {
+  run: (context: PageContext) => Promise<CheckOutcome>;
+  // Why the check cannot audit the state config actions leave, for a check that loads the page
+  // itself.
+  reloadsPage?: string;
 }
 
 function log(message: string, quiet: boolean): void {
@@ -116,121 +92,57 @@ function buildErroredPageResult(
   };
 }
 
-// Lighthouse uses process-global performance.mark()/clearMarks() internally.
-// Two concurrent Lighthouse runs in the same Node.js process stomp each other's
-// named marks, producing "mark not found" errors. This queue serializes them.
-async function settled(promise: Promise<unknown>): Promise<void> {
-  try {
-    await promise;
-  } catch {
-    // The task's own caller receives the rejection; the queue only waits for it.
-  }
-}
-
-// Runs tasks one at a time, in call order. A failed task does not block the next.
-function createSerialQueue(): <T>(task: () => Promise<T>) => Promise<T> {
-  let tail: Promise<void> = Promise.resolve();
-  return <T>(task: () => Promise<T>): Promise<T> => {
-    const previous = tail;
-    const run = (async (): Promise<T> => {
-      await previous;
-      return task();
-    })();
-    tail = settled(run);
-    return run;
-  };
-}
-
-// How long each engine may run before its check errors, so one hung call cannot stall the
-// page, or with Lighthouse the queue every page shares. Lighthouse's allowance covers its own
-// page load (45 s by default) plus a throttled run.
+// How long each engine may run before its check errors, so one hung call cannot stall the page.
 const AXE_TIMEOUT_MS = 60_000;
-const LIGHTHOUSE_TIMEOUT_MS = 180_000;
 const SEMANTIC_TIMEOUT_MS = 30_000;
 const BUNDLE_TIMEOUT_MS = 60_000;
 
-async function withTimeout<T>(work: Promise<T>, timeoutMs: number, engine: string): Promise<T> {
-  let timer: NodeJS.Timeout | undefined;
-  const timeout = new Promise<never>((_resolve, reject) => {
-    timer = setTimeout(() => {
-      reject(new RunnerError(`${engine} did not finish within ${String(timeoutMs / 1000)} s`));
-    }, timeoutMs);
-  });
-  try {
-    return await Promise.race([work, timeout]);
-  } finally {
-    clearTimeout(timer);
-  }
-}
+// Lighthouse loads each page afresh, and its snapshot mode, which could audit the current state,
+// scores no performance metric (Lighthouse 13), so perf does not run after actions.
+const PERF_AFTER_ACTIONS =
+  "Lighthouse loads the page itself, so it cannot measure the state the config actions leave";
 
-const enqueueLighthouse = createSerialQueue();
-
-// How much longer a run past its timeout holds the queue, unless it settles first: a slow run
-// then never overlaps the next, while a hung one still frees the queue.
-const LIGHTHOUSE_SLOT_GRACE_MS = 60_000;
-
-// The timeout starts with the run, not the wait for a turn, and the caller gets its rejection on
-// time; the queue slot waits for the run itself, up to the grace period. The run is boxed so the
-// started promise resolves when it starts, not when it settles.
-async function runLighthouseQueued(
-  url: string,
-  cdpPort: number,
-  options: RunnerOptions,
-): Promise<LighthouseRunnerResult> {
-  const timeoutMs = LIGHTHOUSE_TIMEOUT_MS * options.perfRuns;
-  const started = Promise.withResolvers<{ run: Promise<LighthouseRunnerResult> }>();
-  void enqueueLighthouse(async () => {
-    const run = runLighthouse(url, cdpPort, {
-      throttling: options.throttling,
-      runCount: options.perfRuns,
-      extraHeaders: options.headers,
-    });
-    started.resolve({ run });
-    await settled(withTimeout(run, timeoutMs + LIGHTHOUSE_SLOT_GRACE_MS, "Lighthouse"));
-  });
-  const { run } = await started.promise;
-  return withTimeout(run, timeoutMs, "Lighthouse");
-}
-
-interface PageContext {
-  url: string;
-  page: Page;
-  cdpPort: number;
-  options: RunnerOptions;
-  // What the page loaded, recorded during its one navigation; empty unless bundle runs.
-  bundleResources: Promise<CollectedResources>;
-  // Config actions changed the page after it loaded, a state Lighthouse cannot reach.
-  changedByActions: boolean;
-}
-
-const CHECK_RUNNERS: Record<CheckCategory, (context: PageContext) => Promise<CheckOutcome>> = {
-  a11y: async ({ page, url }) => {
-    const { findings } = await withTimeout(runAxe(page, url), AXE_TIMEOUT_MS, "axe-core");
-    return { findings };
+const CHECK_RUNNERS: Record<CheckCategory, CheckRunner> = {
+  a11y: {
+    run: async ({ page, url }) => {
+      const { findings } = await withTimeout(runAxe(page, url), AXE_TIMEOUT_MS, "axe-core");
+      return { findings };
+    },
   },
-  perf: async ({ url, cdpPort, options }) => {
-    const result = await runLighthouseQueued(url, cdpPort, options);
-    return { findings: result.findings, metricsPatch: result.metrics };
+  perf: {
+    run: async ({ url, cdpPort, options }) => {
+      const result = await runLighthouseQueued(url, cdpPort, {
+        throttling: options.throttling,
+        runs: options.perfRuns,
+        headers: options.headers,
+      });
+      return { findings: result.findings, metricsPatch: result.metrics };
+    },
+    reloadsPage: PERF_AFTER_ACTIONS,
   },
-  semantic: async ({ page, url }) => {
-    const { findings } = await withTimeout(
-      runSemanticChecks(page, url),
-      SEMANTIC_TIMEOUT_MS,
-      "Semantic checks",
-    );
-    return { findings };
+  semantic: {
+    run: async ({ page, url }) => {
+      const { findings } = await withTimeout(
+        runSemanticChecks(page, url),
+        SEMANTIC_TIMEOUT_MS,
+        "Semantic checks",
+      );
+      return { findings };
+    },
   },
-  bundle: async ({ page, url, bundleResources }) => {
-    const analyze = async (): Promise<BundleRunnerResult> =>
-      analyzeBundle(page, url, await bundleResources);
-    const result = await withTimeout(analyze(), BUNDLE_TIMEOUT_MS, "Bundle analysis");
-    return {
-      findings: result.findings,
-      metricsPatch: {
-        bundle_size: result.bundle_size,
-        framework_bundle_size: result.framework_bundle_size,
-      },
-    };
+  bundle: {
+    run: async ({ page, url, bundleResources }) => {
+      const analyze = async (): Promise<BundleRunnerResult> =>
+        analyzeBundle(page, url, await bundleResources);
+      const result = await withTimeout(analyze(), BUNDLE_TIMEOUT_MS, "Bundle analysis");
+      return {
+        findings: result.findings,
+        metricsPatch: {
+          bundle_size: result.bundle_size,
+          framework_bundle_size: result.framework_bundle_size,
+        },
+      };
+    },
   },
 };
 
@@ -263,11 +175,6 @@ async function navigate(page: Page, url: string): Promise<void> {
   if (refusal !== undefined) throw new RunnerError(refusal);
 }
 
-// Lighthouse loads each page afresh, and its snapshot mode, which could audit the current state,
-// scores no performance metric (Lighthouse 13), so perf does not run after actions.
-const PERF_AFTER_ACTIONS =
-  "Lighthouse loads the page itself, so it cannot measure the state the config actions leave";
-
 async function runChecks(
   context: PageContext,
 ): Promise<{ findings: Finding[]; metrics: PerformanceMetrics; unscored: CategorySummary[] }> {
@@ -278,13 +185,14 @@ async function runChecks(
 
   for (const category of CHECK_ORDER) {
     if (!options.checks.includes(category)) continue;
-    if (category === "perf" && context.changedByActions) {
-      unscored.push(buildUnscoredCategorySummary(category, "skipped", PERF_AFTER_ACTIONS));
+    const runner = CHECK_RUNNERS[category];
+    if (runner.reloadsPage !== undefined && context.changedByActions) {
+      unscored.push(buildUnscoredCategorySummary(category, "skipped", runner.reloadsPage));
       continue;
     }
     log(`Running ${category} checks`, options.quiet);
     try {
-      const result = await CHECK_RUNNERS[category](context);
+      const result = await runner.run(context);
       findings.push(...result.findings);
       metrics = { ...metrics, ...result.metricsPatch };
     } catch (error) {
@@ -294,73 +202,6 @@ async function runChecks(
     }
   }
   return { findings, metrics, unscored };
-}
-
-interface BrowserSession {
-  browser: Browser;
-  cdpPort: number;
-  close: () => Promise<void>;
-}
-
-// A Chromium for one worker, behind the network guard when private destinations are refused.
-async function openSession(options: RunnerOptions): Promise<BrowserSession> {
-  const guard = options.blockPrivateNetwork ? await startNetworkGuard() : undefined;
-  try {
-    const { browser, server, cdpPort } = await createBrowser({
-      sandbox: options.sandbox,
-      ...(guard !== undefined && { proxyServer: guard.url }),
-      cookies: options.storageState?.cookies ?? [],
-    });
-    const close = async (): Promise<void> => {
-      try {
-        await browser.close();
-      } finally {
-        try {
-          await server.close();
-        } finally {
-          await guard?.close();
-        }
-      }
-    };
-    return { browser, cdpPort, close };
-  } catch (error) {
-    await guard?.close();
-    throw error;
-  }
-}
-
-interface SessionPool {
-  acquire: (worker: number) => Promise<BrowserSession>;
-  closeAll: () => Promise<void>;
-}
-
-// A failed cleanup is reported and does not discard the pages already audited.
-async function closeSession(session: BrowserSession): Promise<void> {
-  try {
-    await session.close();
-  } catch (error) {
-    process.stderr.write(`[foxhole] warning: browser cleanup failed: ${formatErrorChain(error)}\n`);
-  }
-}
-
-// One browser per worker, reused for each of its pages and relaunched if it disconnects, so a
-// crash on one page does not fail the worker's later pages.
-function createSessionPool(options: RunnerOptions): SessionPool {
-  const sessions = new Map<number, BrowserSession>();
-  return {
-    acquire: async (worker): Promise<BrowserSession> => {
-      const current = sessions.get(worker);
-      if (current?.browser.isConnected()) return current;
-      sessions.delete(worker);
-      if (current !== undefined) await closeSession(current);
-      const session = await openSession(options);
-      sessions.set(worker, session);
-      return session;
-    },
-    closeAll: async (): Promise<void> => {
-      await Promise.all(sessions.values().map(closeSession));
-    },
-  };
 }
 
 // Brings a loaded page to the state its checks audit: the waitFor selector, then the config

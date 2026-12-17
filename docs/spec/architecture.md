@@ -38,7 +38,11 @@ Does not own: scoring, prioritization, rendering, orchestration across pages. Ru
 
 Key files:
 
-- `index.ts`: exports `runAudit`, the concurrency harness (`runWithConcurrency`) and `emptyMetrics`; it navigates each page and owns the browser sessions. A formal `Runner` interface and category registry are the intended design but are not yet implemented.
+- `index.ts`: exports `runAudit`, the concurrency harness (`runWithConcurrency`), `emptyMetrics` and `CHECK_ORDER`; it navigates each page and runs its checks from the `CHECK_RUNNERS` table. A formal `Runner` interface is the intended design but is not yet implemented.
+- `options.ts`: the `RunnerOptions`, `BrowserSession` and `PageContext` types, a leaf so split-out runner modules never import `index.ts`
+- `session-pool.ts`: one browser session per worker, relaunched when it disconnects
+- `lighthouse-queue.ts`: the serial Lighthouse queue, its per-run timeout and grace period
+- `timeout.ts`: `withTimeout`, which errors a check whose engine does not finish in time
 - `browser.ts`: launches Chromium, creates pages, waits for page readiness, and runs `--wait-for` and config actions
 - `lighthouse.ts`, `axe.ts`, `semantic.ts`, `bundle.ts`: one file per runner, each exposes a typed async function. They do not yet implement a shared `Runner` interface.
 
@@ -204,7 +208,7 @@ The MCP path is identical from step 3 onward. Only the entry point differs. This
 
 ### 4.1 Single browser, single context per page
 
-One Chromium per concurrency worker (`createSessionPool` in `runner/index.ts`), launched with a remote-debugging port, reused for each of the worker's pages, and relaunched if it disconnects. One `BrowserContext` per audited URL, created fresh and torn down after the page is audited. Within a context, one `Page`. Lighthouse connects to the same Chromium over the debugging port, so a worker never starts a second browser.
+One Chromium per concurrency worker (`createSessionPool` in `runner/session-pool.ts`), launched with a remote-debugging port, reused for each of the worker's pages, and relaunched if it disconnects. One `BrowserContext` per audited URL, created fresh and torn down after the page is audited. Within a context, one `Page`. Lighthouse connects to the same Chromium over the debugging port, so a worker never starts a second browser.
 
 ### 4.2 Checks per page
 
@@ -212,8 +216,8 @@ Each page loads once. Checks run one after another in a fixed order: a11y, perf,
 
 - axe and semantic read the loaded page.
 - Bundle records the page's responses during its one navigation (its listener is attached before `goto`), then measures them.
-- Lighthouse takes the worker's CDP port, not the `Page`. It opens the URL in its own tab, with its own throttling and navigation, through a queue that lets one Lighthouse run at a time in the process.
-- After config actions changed the page, perf is skipped, with the reason, since Lighthouse's own navigation cannot reach that state.
+- Lighthouse takes the worker's CDP port, not the `Page`. It opens the URL in its own tab, with its own throttling and navigation, through a queue in `runner/lighthouse-queue.ts` that lets one Lighthouse run at a time in the process.
+- After config actions changed the page, a check whose `CHECK_RUNNERS` entry has a `reloadsPage` reason is skipped with that reason. Only perf has one, since Lighthouse's own navigation cannot reach that state.
 
 A check that was not requested does not run.
 

@@ -1,0 +1,48 @@
+import type { Browser, Page } from "playwright";
+
+import type { CollectedResources } from "./bundle.js";
+import type { CheckCategory, PageAction, StorageState, ThrottlingPreset } from "../types/index.js";
+
+interface RunnerOptions {
+  urls: string[];
+  checks: CheckCategory[];
+  quiet: boolean;
+  throttling: ThrottlingPreset;
+  concurrency: number;
+  // Lighthouse runs per page; the median run is reported.
+  perfRuns: number;
+  sandbox: boolean;
+  // Route Chromium through the network guard, refusing private and link-local addresses.
+  blockPrivateNetwork: boolean;
+  // Sent to each audited page's origin; Lighthouse has no per-origin option and sends them to
+  // every host.
+  headers: Record<string, string>;
+  storageState: StorageState | undefined;
+  // A selector every page must show before checks run.
+  waitFor: string | undefined;
+  // For navigation, waitFor, and each action.
+  waitTimeout: number;
+  // Steps run before a page's checks, keyed by the URL audited.
+  actions: Map<string, PageAction[]>;
+  // Called as each page finishes, with how many are done out of how many.
+  onPageAudited?: ((done: number, total: number, url: string) => void) | undefined;
+}
+
+interface BrowserSession {
+  browser: Browser;
+  cdpPort: number;
+  close: () => Promise<void>;
+}
+
+interface PageContext {
+  url: string;
+  page: Page;
+  cdpPort: number;
+  options: RunnerOptions;
+  // What the page loaded, recorded during its one navigation; empty unless bundle runs.
+  bundleResources: Promise<CollectedResources>;
+  // Config actions changed the page after it loaded, a state Lighthouse cannot reach.
+  changedByActions: boolean;
+}
+
+export type { BrowserSession, PageContext, RunnerOptions };
