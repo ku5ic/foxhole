@@ -1,4 +1,5 @@
 import { CATEGORY_LABELS } from "./labels.js";
+import { wasRequested } from "./requested.js";
 import type {
   AuditReport,
   CategorySummary,
@@ -80,37 +81,41 @@ function renderScore(report: AuditReport): string {
   return lines.join("\n");
 }
 
-// Returns the category table rows and optional Errors list as lines, without a section heading.
-// Returns an empty array when all categories are skipped.
+// "**Errors:**" or "**Skipped:**" and each category's message, or nothing when none has that status.
+function messageListLines(
+  title: string,
+  status: CategorySummary["status"],
+  categories: CategorySummary[],
+): string[] {
+  const entries = categories
+    .filter((cat) => cat.status === status)
+    .map(
+      (cat) =>
+        `- ${CATEGORY_LABELS[cat.category]}: ${sanitizeMarkdownText(cat.error?.message ?? "")}`,
+    );
+  return entries.length === 0 ? [] : ["", `**${title}:**`, "", ...entries];
+}
+
+function categoryRow(cat: CategorySummary): string {
+  const label = CATEGORY_LABELS[cat.category];
+  return cat.status === "ok"
+    ? `| ${label} | ${String(cat.score)} | ${String(cat.critical_count)} | ${String(cat.major_count)} | ${String(cat.minor_count)} |`
+    : `| ${label} | ${cat.status} | - | - | - |`;
+}
+
+// Returns the category table rows and the Errors and Skipped lists as lines, without a section
+// heading. Returns an empty array when no category was requested.
 function renderCategoryTableLines(categories: CategorySummary[]): string[] {
-  const renderable = categories.filter((c) => c.status !== "skipped");
+  const renderable = categories.filter((cat) => wasRequested(cat));
   if (renderable.length === 0) return [];
 
-  const lines = [
+  return [
     "| Category | Score | Critical | Major | Minor |",
     "| --- | --- | --- | --- | --- |",
+    ...renderable.map((cat) => categoryRow(cat)),
+    ...messageListLines("Errors", "errored", renderable),
+    ...messageListLines("Skipped", "skipped", renderable),
   ];
-
-  for (const cat of renderable) {
-    lines.push(
-      cat.status === "errored"
-        ? `| ${CATEGORY_LABELS[cat.category]} | errored | - | - | - |`
-        : `| ${CATEGORY_LABELS[cat.category]} | ${String(cat.score)} | ${String(cat.critical_count)} | ${String(cat.major_count)} | ${String(cat.minor_count)} |`,
-    );
-  }
-
-  const erroredEntries = renderable.filter(
-    (c): c is CategorySummary & { error: { message: string } } =>
-      c.status === "errored" && c.error !== null,
-  );
-  if (erroredEntries.length > 0) {
-    lines.push("", "**Errors:**", "");
-    for (const cat of erroredEntries) {
-      lines.push(`- ${CATEGORY_LABELS[cat.category]}: ${sanitizeMarkdownText(cat.error.message)}`);
-    }
-  }
-
-  return lines;
 }
 
 function renderCategories(categories: CategorySummary[]): string {
@@ -189,8 +194,8 @@ function renderFindings(findings: Finding[]): string {
   return lines.join("\n");
 }
 
-function metricsTable(metrics: PerformanceMetrics): string[] {
-  const lines = ["| Metric | Value |", "| --- | --- |"];
+function metricRows(metrics: PerformanceMetrics): string[] {
+  const lines: string[] = [];
 
   if (metrics.lcp !== null) lines.push(`| LCP | ${formatMs(metrics.lcp)} |`);
   // Lighthouse lab runs have no real input, so this is max-potential-fid, not field FID.
@@ -217,15 +222,22 @@ function metricsTable(metrics: PerformanceMetrics): string[] {
   return lines;
 }
 
-// One table for a single page; with several, one table under each page's URL.
-function renderMetrics(pages: PageResult[]): string {
-  const [onlyPage] = pages;
-  if (onlyPage !== undefined && pages.length === 1) {
-    return ["## Performance metrics", "", ...metricsTable(onlyPage.metrics), ""].join("\n");
+const METRICS_TABLE_HEADER = ["| Metric | Value |", "| --- | --- |"];
+
+// One table for a single page; with several, one table under each measured page's URL. Nothing
+// when no page has a metric, as when perf errored or was skipped everywhere.
+function renderMetrics(pages: PageResult[]): string | undefined {
+  const measured = pages
+    .map((page) => ({ url: page.url, rows: metricRows(page.metrics) }))
+    .filter(({ rows }) => rows.length > 0);
+  const [onlyPage] = measured;
+  if (onlyPage === undefined) return undefined;
+  if (pages.length === 1) {
+    return ["## Performance metrics", "", ...METRICS_TABLE_HEADER, ...onlyPage.rows, ""].join("\n");
   }
   const lines = ["## Performance metrics", ""];
-  for (const page of pages) {
-    lines.push(`### ${sanitizeMarkdownText(page.url)}`, "", ...metricsTable(page.metrics), "");
+  for (const { url, rows } of measured) {
+    lines.push(`### ${sanitizeMarkdownText(url)}`, "", ...METRICS_TABLE_HEADER, ...rows, "");
   }
   return lines.join("\n");
 }
@@ -274,9 +286,8 @@ function renderMarkdownReport(report: AuditReport): string {
 
   const sections = [...summarySections(report), renderFindings(allFindings)];
 
-  if (hasPerf && report.pages.length > 0) {
-    sections.push(renderMetrics(report.pages));
-  }
+  const metrics = hasPerf ? renderMetrics(report.pages) : undefined;
+  if (metrics !== undefined) sections.push(metrics);
 
   sections.push(renderMeta(report));
 

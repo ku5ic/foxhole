@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Tabs fixture</title>
+  </head>
+  <body>
+    <main>
+      <h1>Tabs</h1>
+      <label for="search">Search</label>
+      <input id="search" />
+      <button id="show" type="button">Show gallery</button>
+      <div id="panel" hidden>
+        <img src="data:image/gif;base64,R0lGODlhAQABAAAAACwAAAAAAQABAAA=" />
+      </div>
+    </main>
+    <script>
+      // The gallery opens only after a search term is typed and the button is clicked.
+      document.getElementById("show").addEventListener("click", () => {
+        if (document.getElementById("search").value === "cats") {
+          document.getElementById("panel").hidden = false;
+        }
+      });
+    </script>
+  </body>
+</html>

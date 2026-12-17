@@ -53,6 +53,24 @@ async function auditBuildPage(
   return auditReportSchema.parse(JSON.parse(stdout));
 }
 
+function hasImageAlt(report: AuditReport): boolean {
+  return report.pages[0]?.findings.some((finding) => finding.rule_id === "a11y/image-alt") ?? false;
+}
+
+// A run that exits 2 still prints its report; execFile rejects with stdout on the error.
+async function auditErroredBuildPage(
+  page: string,
+  checks: string,
+  extraArgs: string[],
+): Promise<AuditReport> {
+  try {
+    return await auditBuildPage(page, checks, extraArgs);
+  } catch (error) {
+    const stdout = (error as { stdout?: string }).stdout ?? "";
+    return auditReportSchema.parse(JSON.parse(stdout));
+  }
+}
+
 function findingIds(report: AuditReport): string[] {
   return report.pages.flatMap((page) => page.findings.map((finding) => finding.id));
 }
@@ -81,6 +99,26 @@ describe("foxhole run --build", () => {
     expect(first.pages[0]?.url).not.toBe(second.pages[0]?.url);
     expect(findingIds(first).length).toBeGreaterThan(0);
     expect(findingIds(second)).toEqual(findingIds(first));
+  });
+
+  it("audits content that renders late only when --wait-for names it", async () => {
+    const withoutWait = await auditBuildPage("/delayed.html", "a11y");
+    const withWait = await auditBuildPage("/delayed.html", "a11y", ["--wait-for", "#late"]);
+
+    expect(hasImageAlt(withoutWait)).toBe(false);
+    expect(hasImageAlt(withWait)).toBe(true);
+  });
+
+  it("errors a page whose --wait-for selector never appears within --wait-timeout", async () => {
+    const report = await auditErroredBuildPage("/index.html", "a11y", [
+      "--wait-for",
+      "#never",
+      "--wait-timeout",
+      "1000",
+    ]);
+
+    expect(report.pages[0]?.status).toBe("errored");
+    expect(report.pages[0]?.error?.message).toContain("#never");
   });
 
   it("records --perf-runs in the report", async () => {

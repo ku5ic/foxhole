@@ -158,6 +158,13 @@ const storageStateSchema = z.object({
   origins: z.array(storageOriginSchema),
 });
 
+// A step run on a page after it loads and before checks run, from the config's `actions`.
+const pageActionSchema = z.discriminatedUnion("action", [
+  z.object({ action: z.literal("click"), selector: z.string() }).strict(),
+  z.object({ action: z.literal("fill"), selector: z.string(), value: z.string() }).strict(),
+  z.object({ action: z.literal("wait"), selector: z.string() }).strict(),
+]);
+
 const runDiffSchema = z
   .object({
     before_meta: runMetaSnapshotSchema,
@@ -192,4 +199,5 @@ export {
   auditReportSchema,
   runDiffSchema,
   storageStateSchema,
+  pageActionSchema,
 };

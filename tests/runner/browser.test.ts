@@ -125,7 +125,12 @@ describe("findFreePort", () => {
   });
 });
 
-const NO_AUTH = { origin: "https://example.com", headers: {}, storageState: undefined };
+const NO_AUTH = {
+  origin: "https://example.com",
+  headers: {},
+  storageState: undefined,
+  timeoutMs: 30_000,
+};
 
 describe("createPage", () => {
   it("throws RunnerError with the original cause when browser.newPage rejects", async () => {

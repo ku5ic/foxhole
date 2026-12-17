@@ -120,7 +120,7 @@ export interface CategorySummary {
 Two changes from the v1 spec draft:
 
 1. `status` and `error` are added per the architecture spec. This is the partial-failure semantics surfacing in the schema.
-2. `error` is `null`, not `undefined`, when status is `ok` or `skipped`. JSON does not represent `undefined`; using explicit `null` makes the wire format consistent.
+2. `error` is `null`, not `undefined`, when status is `ok`, or `skipped` for a check that was not requested. JSON does not represent `undefined`; using explicit `null` makes the wire format consistent. A requested check skipped on one page (2.0: `perf` on a page with config actions) has status `skipped` and the reason in `error.message`.
 
 When status is `errored`, all numeric fields are 0 and the report consumer is expected to treat the category as having no data, not as having a perfect score.
 

@@ -4,17 +4,19 @@ import {
   DEFAULT_OUTPUT,
   DEFAULT_PERF_RUNS,
   DEFAULT_THROTTLING,
+  DEFAULT_WAIT_TIMEOUT_MS,
 } from "./defaults.js";
 import {
   validateChecks,
   validateConcurrency,
   validatePerfRuns,
   validateThreshold,
+  validateWaitTimeout,
 } from "./validate.js";
 import { ConfigError } from "../errors.js";
 import { outputFormatSchema, throttlingPresetSchema } from "../types/schema.js";
 import type { FoxholeConfig } from "./schema.js";
-import type { CheckCategory, OutputFormat } from "../types/index.js";
+import type { CheckCategory, OutputFormat, PageAction } from "../types/index.js";
 import type { ThrottlingPreset } from "../types/index.js";
 
 interface ResolvedRunOptions {
@@ -27,6 +29,9 @@ interface ResolvedRunOptions {
   out: string | undefined;
   excludeFramework: boolean;
   sandbox: boolean;
+  waitFor: string | undefined;
+  waitTimeout: number;
+  actions: Record<string, PageAction[]>;
 }
 
 function splitList(raw: string): string[] {
@@ -65,6 +70,22 @@ function parseOutputFormat(raw: string): OutputFormat {
   return parseChoice("--output", outputFormatSchema.options, raw);
 }
 
+type PageSetup = Pick<ResolvedRunOptions, "waitFor" | "waitTimeout" | "actions">;
+
+// What each page waits for and does before its checks. Actions come from the config only.
+function resolvePageSetup(
+  flags: { waitFor?: string | undefined; waitTimeout?: number | undefined },
+  config: Partial<FoxholeConfig>,
+): PageSetup {
+  return {
+    waitFor: flags.waitFor ?? config.wait_for,
+    waitTimeout: validateWaitTimeout(
+      pick(flags.waitTimeout, config.wait_timeout, DEFAULT_WAIT_TIMEOUT_MS),
+    ),
+    actions: config.actions ?? {},
+  };
+}
+
 function resolveRunOptions(
   rawOptions: {
     checks?: string;
@@ -76,6 +97,8 @@ function resolveRunOptions(
     out?: string;
     excludeFramework?: boolean;
     sandbox?: boolean;
+    waitFor?: string;
+    waitTimeout?: number;
   },
   config?: FoxholeConfig,
 ): ResolvedRunOptions {
@@ -96,6 +119,7 @@ function resolveRunOptions(
     out: rawOptions.out ?? fromConfig.out,
     excludeFramework: pick(rawOptions.excludeFramework, fromConfig.exclude_framework, false),
     sandbox: rawOptions.sandbox !== false && sandboxAllowedByEnv(),
+    ...resolvePageSetup(rawOptions, fromConfig),
   };
 }
 
@@ -104,6 +128,7 @@ export {
   parseOutputFormat,
   resolveRunOptions,
   resolveChecks,
+  resolvePageSetup,
   resolveThreshold,
   sandboxAllowedByEnv,
   splitList,

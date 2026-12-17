@@ -88,13 +88,15 @@ function scorePage(pageResult: PageResult, options: ScorePageOptions = {}): Page
     ? excludeFrameworkFromScoring(unacceptedFindings, pageResult.metrics)
     : unacceptedFindings;
 
-  const erroredByCategory = new Map<CheckCategory, CategorySummary>(
-    pageResult.categories.filter((c) => c.status === "errored").map((c) => [c.category, c]),
+  // The runner reports only checks it could not score: errored ones, and ones it skipped on
+  // this page with the reason.
+  const unscoredByCategory = new Map<CheckCategory, CategorySummary>(
+    pageResult.categories.filter((c) => c.status !== "ok").map((c) => [c.category, c]),
   );
 
   const categories: CategorySummary[] = ALL_CATEGORIES.map((cat) => {
-    const errored = erroredByCategory.get(cat);
-    if (errored !== undefined) return errored;
+    const unscored = unscoredByCategory.get(cat);
+    if (unscored !== undefined) return unscored;
     if (!requestedChecks.includes(cat)) return buildSkippedCategorySummary(cat);
     return buildCategorySummary(cat, pageResult.findings, scoringFindings);
   });

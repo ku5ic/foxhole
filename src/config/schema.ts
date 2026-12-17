@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { MAX_PERF_RUNS } from "./defaults.js";
-import { outputFormatSchema, throttlingPresetSchema } from "../types/schema.js";
+import { outputFormatSchema, pageActionSchema, throttlingPresetSchema } from "../types/schema.js";
 
 const foxholeConfigSchema = z
   .object({
@@ -26,6 +26,12 @@ const foxholeConfigSchema = z
     header_origins: z.array(z.url()).optional(),
     // A Playwright storage state file, relative to this config file.
     storage_state: z.string().optional(),
+    // A selector every page must show before checks run.
+    wait_for: z.string().optional(),
+    // Milliseconds allowed for navigation, wait_for, and each action.
+    wait_timeout: z.number().int().min(1).optional(),
+    // Steps run on a page before its checks, keyed by the url or urls entry as written.
+    actions: z.record(z.string(), z.array(pageActionSchema)).optional(),
   })
   // Rejects unknown keys so typos in config files surface as errors rather than silently being ignored.
   .strict();

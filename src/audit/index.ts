@@ -5,7 +5,9 @@ import { scorePage, scoreReport } from "./score.js";
 import type { ScorePageOptions } from "./score.js";
 import { prioritizeFindings } from "./prioritize.js";
 import { summarizeReport } from "./summarize.js";
+import { DEFAULT_WAIT_TIMEOUT_MS } from "../config/defaults.js";
 import { validateUrl } from "../config/validate.js";
+import { ConfigError } from "../errors.js";
 import { serveStaticBuild } from "../server/static.js";
 import { readFoxholeVersion, readDependencyVersion } from "../version.js";
 import type {
@@ -13,6 +15,7 @@ import type {
   CheckCategory,
   Finding,
   InputMode,
+  PageAction,
   PageResult,
   StorageState,
   ThrottlingPreset,
@@ -36,6 +39,12 @@ interface BuildAuditOptions {
   // Sent to each audited page's origin, and by Lighthouse to every host.
   headers?: Record<string, string> | undefined;
   storageState?: StorageState | undefined;
+  // A selector each page must show before checks run, and the time allowed for navigation,
+  // that wait, and each action.
+  waitFor?: string | undefined;
+  waitTimeout?: number | undefined;
+  // Steps run on a page before its checks, keyed by the urls entry as written.
+  actions?: Record<string, PageAction[]> | undefined;
   // An earlier report's path; findings it has on the same page path are marked accepted.
   baseline?: string | undefined;
   // Called as each page finishes, with how many are done out of how many.
@@ -43,6 +52,12 @@ interface BuildAuditOptions {
 }
 
 async function buildAuditReport(options: BuildAuditOptions): Promise<AuditReport> {
+  const unknownTarget = Object.keys(options.actions ?? {}).find(
+    (target) => !options.urls.includes(target),
+  );
+  if (unknownTarget !== undefined) {
+    throw new ConfigError(`actions names "${unknownTarget}", which is not in url or urls`);
+  }
   // Read before auditing, so a bad baseline file fails in milliseconds, not after the run.
   const baseline =
     options.baseline === undefined ? undefined : await readAuditReport(options.baseline);
@@ -92,6 +107,14 @@ async function auditUrls(
   baseline: AuditReport | undefined,
 ): Promise<AuditReport> {
   const normalizedUrls = urls.map((url) => validateUrl(url));
+  // urls is options.urls with build paths served, in the same order.
+  const actions = new Map(
+    options.urls.flatMap((target, index) => {
+      const steps = options.actions?.[target];
+      const url = normalizedUrls[index];
+      return steps === undefined || url === undefined ? [] : [[url, steps] as const];
+    }),
+  );
   const excludeFramework = options.excludeFramework ?? false;
 
   const startTime = Date.now();
@@ -108,6 +131,9 @@ async function auditUrls(
     blockPrivateNetwork: options.blockPrivateNetwork ?? false,
     headers: options.headers ?? {},
     storageState: options.storageState,
+    waitFor: options.waitFor,
+    waitTimeout: options.waitTimeout ?? DEFAULT_WAIT_TIMEOUT_MS,
+    actions,
   });
 
   const scoreOptions: ScorePageOptions = { requestedChecks: options.checks, excludeFramework };

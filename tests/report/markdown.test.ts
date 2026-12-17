@@ -45,6 +45,27 @@ describe("renderMarkdownReport categories table", () => {
     expect(output).toContain("- Accessibility: Failed to run axe-core");
   });
 
+  it("lists a check skipped on the page with its reason", () => {
+    const skipped = skippedCategory({ error: { message: "Lighthouse cannot measure it" } });
+    const report = makeReport([makePage([okCategory(), skipped])]);
+
+    const output = renderMarkdownReport(report);
+
+    expect(output).toContain("| Performance | skipped | - | - | - |");
+    expect(output).toContain("**Skipped:**");
+    expect(output).toContain("- Performance: Lighthouse cannot measure it");
+  });
+
+  it("leaves out the metrics section when perf produced no metric on any page", () => {
+    const skipped = skippedCategory({ error: { message: "Lighthouse cannot measure it" } });
+    const report = makeReport([makePage([okCategory(), skipped])]);
+    report.meta.checks_run = ["a11y", "perf"];
+
+    const output = renderMarkdownReport(report);
+
+    expect(output).not.toContain("## Performance metrics");
+  });
+
   it("does not render the Errors list when all categories are ok", () => {
     const report = makeReport([makePage([okCategory()])]);
 

@@ -159,3 +159,33 @@ describe("buildAuditReport with a baseline", () => {
     expect(report.meta.passed).toBe(false);
   });
 });
+
+describe("buildAuditReport with page actions", () => {
+  const click = { action: "click" as const, selector: "#tab" };
+
+  it("hands the runner each page's actions under the URL it audits", async () => {
+    await buildAuditReport({
+      ...BASE_OPTIONS,
+      build: "./dist",
+      urls: ["/index.html", "/about.html"],
+      actions: { "/about.html": [click] },
+    });
+
+    expect(runAudit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        actions: new Map([["http://localhost:1234/about.html", [click]]]),
+      }),
+    );
+  });
+
+  it("rejects actions for a URL the run does not audit", async () => {
+    await expect(
+      buildAuditReport({
+        ...BASE_OPTIONS,
+        inputMode: "urls",
+        urls: ["https://example.com/"],
+        actions: { "https://example.com/other": [click] },
+      }),
+    ).rejects.toThrow('actions names "https://example.com/other", which is not in url or urls');
+  });
+});

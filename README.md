@@ -115,6 +115,8 @@ Options:
   --baseline           Earlier JSON report; findings it already has are accepted and left out of the score
   --header             HTTP header as name:value, repeatable (see Authenticated pages)
   --storage-state      Playwright storage state file whose cookies the audit sends
+  --wait-for           CSS selector every page must show before checks run
+  --wait-timeout       Milliseconds for navigation, --wait-for and each config action (default: 30000)
   --quiet              Suppress progress output to stderr
 ```
 
@@ -182,11 +184,21 @@ Store project settings in `foxhole.config.json`. CLI flags always take precedenc
   "exclude_framework": false,
   "headers": { "x-preview-token": "..." },
   "header_origins": ["https://example.com"],
-  "storage_state": "./auth/state.json"
+  "storage_state": "./auth/state.json",
+  "wait_for": "main",
+  "actions": {
+    "https://example.com/dashboard": [
+      { "action": "fill", "selector": "#search", "value": "invoices" },
+      { "action": "click", "selector": "#apply" },
+      { "action": "wait", "selector": ".results" }
+    ]
+  }
 }
 ```
 
-All fields are optional. Unknown fields cause a validation error. `storage_state` is relative to the config file. Any `--header` flag replaces the config's `headers`. MCP audits use the config's `storage_state`, and its `headers` only when every audited URL's origin is in `header_origins`, since the agent picks the URLs; otherwise they go without headers. Set `url` or `urls`, not both. A `--url` or `--urls` flag, or an MCP tool's `url` or `urls` input, replaces both config fields.
+All fields are optional. Unknown fields cause a validation error. `storage_state` is relative to the config file. Any `--header` flag replaces the config's `headers`. MCP audits use the config's `storage_state`, and its `headers` only when every audited URL's origin is in `header_origins`, since the agent picks the URLs; otherwise they go without headers.
+
+`actions` audit a page in the state a user reaches: each key is a `url` or `urls` entry as written, and its steps (`click`, `fill`, `wait` for a selector) run in order after the page loads and before the checks. Lighthouse loads each page itself, so `perf` is skipped on a page with actions, and the report says why. Set `url` or `urls`, not both. A `--url` or `--urls` flag, or an MCP tool's `url` or `urls` input, replaces both config fields.
 
 ```bash
 foxhole run --config foxhole.config.json

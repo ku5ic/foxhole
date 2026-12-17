@@ -62,4 +62,20 @@ function validatePerfRuns(raw: number): number {
   return raw;
 }
 
-export { validateUrl, validateChecks, validateThreshold, validateConcurrency, validatePerfRuns };
+function validateWaitTimeout(raw: number): number {
+  if (!Number.isSafeInteger(raw) || raw < 1) {
+    throw new ConfigError(
+      `--wait-timeout must be a positive number of milliseconds (got ${String(raw)})`,
+    );
+  }
+  return raw;
+}
+
+export {
+  validateUrl,
+  validateChecks,
+  validateThreshold,
+  validateConcurrency,
+  validatePerfRuns,
+  validateWaitTimeout,
+};

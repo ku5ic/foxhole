@@ -18,4 +18,6 @@ export interface RunOptions {
   baseline?: string;
   header?: string[];
   storageState?: string;
+  waitFor?: string;
+  waitTimeout?: number;
 }

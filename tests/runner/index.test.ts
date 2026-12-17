@@ -6,6 +6,7 @@ import { runAxe } from "../../src/runner/axe.js";
 import { runLighthouse } from "../../src/runner/lighthouse.js";
 import { runSemanticChecks } from "../../src/runner/semantic.js";
 import type { CollectedResources } from "../../src/runner/bundle.js";
+import type { PageAction } from "../../src/types/index.js";
 import { RunnerError } from "../../src/errors.js";
 
 vi.mock("../../src/runner/browser.js", () => ({
@@ -102,6 +103,9 @@ const RUNNER_DEFAULTS = {
   blockPrivateNetwork: false,
   headers: {},
   storageState: undefined,
+  waitFor: undefined,
+  waitTimeout: 30_000,
+  actions: new Map<string, PageAction[]>(),
 } as const;
 
 describe("runAudit - navigation failure", () => {

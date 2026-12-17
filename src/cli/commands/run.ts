@@ -60,6 +60,12 @@ function registerRunCommand(program: Command): void {
         previous === undefined ? [value] : [...previous, value],
     )
     .option("--storage-state <file>", "Playwright storage state file with cookies to send")
+    .option("--wait-for <selector>", "CSS selector every page must show before checks run")
+    .option(
+      "--wait-timeout <ms>",
+      "milliseconds allowed for navigation, --wait-for, and each config action (default 30000)",
+      Number.parseInt,
+    )
     .option(
       "--baseline <report>",
       "audit JSON whose findings count as accepted: reported, but left out of the score",
@@ -93,6 +99,9 @@ type AuditSettings = Pick<
   | "sandbox"
   | "headers"
   | "storageState"
+  | "waitFor"
+  | "waitTimeout"
+  | "actions"
 >;
 
 function auditTargets(

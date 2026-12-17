@@ -80,6 +80,9 @@ async function runMcpAudit(
     build: resolved.build,
     headers: resolved.headers,
     storageState: resolved.storageState,
+    waitFor: resolved.waitFor,
+    waitTimeout: resolved.waitTimeout,
+    actions: resolved.actions,
     onPageAudited: context.reportProgress,
   });
   return { report, reportId: cacheReport(report) };

@@ -1,7 +1,13 @@
 import type { Browser, Page, Response } from "playwright";
 
 import { RunnerError, formatErrorChain } from "../errors.js";
-import { createBrowser, createPage, waitForPageReady } from "./browser.js";
+import {
+  createBrowser,
+  createPage,
+  runPageActions,
+  waitForPageReady,
+  waitForSelector,
+} from "./browser.js";
 import { disambiguateFindingIds } from "./finding-id.js";
 import { BLOCKED_HEADER, startNetworkGuard } from "./network-guard.js";
 import { runAxe } from "./axe.js";
@@ -12,8 +18,10 @@ import { analyzeBundle, watchBundleResources } from "./bundle.js";
 import type { BundleRunnerResult, CollectedResources } from "./bundle.js";
 import type {
   CategorySummary,
+  CategoryStatus,
   CheckCategory,
   Finding,
+  PageAction,
   PageResult,
   PerformanceMetrics,
   StorageState,
@@ -35,6 +43,12 @@ interface RunnerOptions {
   // every host.
   headers: Record<string, string>;
   storageState: StorageState | undefined;
+  // A selector every page must show before checks run.
+  waitFor: string | undefined;
+  // For navigation, waitFor, and each action.
+  waitTimeout: number;
+  // Steps run before a page's checks, keyed by the URL audited.
+  actions: Map<string, PageAction[]>;
   // Called as each page finishes, with how many are done out of how many.
   onPageAudited?: ((done: number, total: number, url: string) => void) | undefined;
 }
@@ -65,10 +79,15 @@ function emptyMetrics(): PerformanceMetrics {
   };
 }
 
-function buildErroredCategorySummary(category: CheckCategory, message: string): CategorySummary {
+// A requested check with no score: one that errored, or one skipped on this page, with why.
+function buildUnscoredCategorySummary(
+  category: CheckCategory,
+  status: Exclude<CategoryStatus, "ok">,
+  message: string,
+): CategorySummary {
   return {
     category,
-    status: "errored",
+    status,
     error: { message },
     score: 0,
     findings_count: 0,
@@ -89,7 +108,7 @@ function buildErroredPageResult(
     status: "errored",
     error: { message },
     score: 0,
-    categories: checks.map((c) => buildErroredCategorySummary(c, message)),
+    categories: checks.map((c) => buildUnscoredCategorySummary(c, "errored", message)),
     findings: [],
     metrics: emptyMetrics(),
     audited_at: new Date().toISOString(),
@@ -172,6 +191,8 @@ interface PageContext {
   options: RunnerOptions;
   // What the page loaded, recorded during its one navigation; empty unless bundle runs.
   bundleResources: Promise<CollectedResources>;
+  // Config actions changed the page after it loaded, a state Lighthouse cannot reach.
+  changedByActions: boolean;
 }
 
 const CHECK_RUNNERS: Record<CheckCategory, (context: PageContext) => Promise<CheckOutcome>> = {
@@ -234,16 +255,25 @@ async function navigate(page: Page, url: string): Promise<void> {
   if (refusal !== undefined) throw new RunnerError(refusal);
 }
 
+// Lighthouse loads each page afresh, and its snapshot mode, which could audit the current state,
+// scores no performance metric (Lighthouse 13), so perf does not run after actions.
+const PERF_AFTER_ACTIONS =
+  "Lighthouse loads the page itself, so it cannot measure the state the config actions leave";
+
 async function runChecks(
   context: PageContext,
-): Promise<{ findings: Finding[]; metrics: PerformanceMetrics; errored: CategorySummary[] }> {
+): Promise<{ findings: Finding[]; metrics: PerformanceMetrics; unscored: CategorySummary[] }> {
   const { options } = context;
   const findings: Finding[] = [];
-  const errored: CategorySummary[] = [];
+  const unscored: CategorySummary[] = [];
   let metrics = emptyMetrics();
 
   for (const category of CHECK_ORDER) {
     if (!options.checks.includes(category)) continue;
+    if (category === "perf" && context.changedByActions) {
+      unscored.push(buildUnscoredCategorySummary(category, "skipped", PERF_AFTER_ACTIONS));
+      continue;
+    }
     log(`Running ${category} checks`, options.quiet);
     try {
       const result = await CHECK_RUNNERS[category](context);
@@ -252,10 +282,10 @@ async function runChecks(
     } catch (error) {
       const msg = formatErrorChain(error);
       log(`${category} runner failed: ${msg}`, options.quiet);
-      errored.push(buildErroredCategorySummary(category, msg));
+      unscored.push(buildUnscoredCategorySummary(category, "errored", msg));
     }
   }
-  return { findings, metrics, errored };
+  return { findings, metrics, unscored };
 }
 
 interface BrowserSession {
@@ -325,6 +355,19 @@ function createSessionPool(options: RunnerOptions): SessionPool {
   };
 }
 
+// Brings a loaded page to the state its checks audit: the waitFor selector, then the config
+// actions, after which the page settles again before axe sees it.
+async function prepareState(
+  page: Page,
+  waitFor: string | undefined,
+  actions: PageAction[],
+): Promise<void> {
+  if (waitFor !== undefined) await waitForSelector(page, waitFor);
+  if (actions.length === 0) return;
+  await runPageActions(page, actions);
+  await waitForPageReady(page);
+}
+
 async function auditPage(
   url: string,
   session: BrowserSession,
@@ -335,6 +378,7 @@ async function auditPage(
     origin: new URL(url).origin,
     headers: options.headers,
     storageState: options.storageState,
+    timeoutMs: options.waitTimeout,
   });
   try {
     const stopBundleWatch = options.checks.includes("bundle")
@@ -342,19 +386,22 @@ async function auditPage(
       : undefined;
     await navigate(page, url);
     const bundleResources = stopBundleWatch?.() ?? Promise.resolve({ js: [], css: [], http: [] });
-    const { findings, metrics, errored } = await runChecks({
+    const actions = options.actions.get(url) ?? [];
+    await prepareState(page, options.waitFor, actions);
+    const { findings, metrics, unscored } = await runChecks({
       url,
       page,
       cdpPort: session.cdpPort,
       options,
       bundleResources,
+      changedByActions: actions.length > 0,
     });
     return {
       url,
       status: "ok",
       error: null,
       score: 0,
-      categories: errored,
+      categories: unscored,
       findings,
       metrics,
       audited_at: new Date().toISOString(),

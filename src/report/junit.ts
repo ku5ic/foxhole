@@ -1,10 +1,12 @@
 import { CATEGORY_LABELS } from "./labels.js";
+import { wasRequested } from "./requested.js";
 import { escapeXml } from "./xml.js";
 import { severitySchema } from "../types/schema.js";
 import type { AuditReport, CategorySummary, Finding, PageResult } from "../types/index.js";
 
-// One test case per page and requested check: findings fail it, an errored check errors it.
-type Outcome = "passed" | "failure" | "error";
+// One test case per page and requested check: findings fail it, an errored check errors it, and
+// a check skipped on that page is skipped.
+type Outcome = "passed" | "failure" | "error" | "skipped";
 
 interface TestCase {
   label: string;
@@ -16,6 +18,7 @@ interface Counts {
   tests: number;
   failures: number;
   errors: number;
+  skipped: number;
 }
 
 function describeFinding(finding: Finding): string {
@@ -37,6 +40,9 @@ function toTestCase(category: CategorySummary, findings: Finding[]): TestCase {
   if (category.status === "errored") {
     return { label, outcome: "error", detail: category.error?.message ?? "check errored" };
   }
+  if (category.status === "skipped") {
+    return { label, outcome: "skipped", detail: category.error?.message ?? "" };
+  }
   return findings.length === 0
     ? { label, outcome: "passed", detail: "" }
     : { label, outcome: "failure", detail: summarizeFindings(findings) };
@@ -48,8 +54,7 @@ interface PageTestCase {
 }
 
 function pageTestCases(page: PageResult): PageTestCase[] {
-  // A skipped category is a check nobody asked for, which the Markdown report hides too.
-  const requested = page.categories.filter((category) => category.status !== "skipped");
+  const requested = page.categories.filter((category) => wasRequested(category));
   return requested.map((category) => {
     const findings = page.findings.filter((finding) => finding.category === category.category);
     return { testCase: toTestCase(category, findings), findings };
@@ -62,11 +67,12 @@ function countOutcomes(outcomes: Outcome[]): Counts {
     tests: outcomes.length,
     failures: count("failure"),
     errors: count("error"),
+    skipped: count("skipped"),
   };
 }
 
 function countAttributes(counts: Counts): string {
-  return `tests="${String(counts.tests)}" failures="${String(counts.failures)}" errors="${String(counts.errors)}"`;
+  return `tests="${String(counts.tests)}" failures="${String(counts.failures)}" errors="${String(counts.errors)}" skipped="${String(counts.skipped)}"`;
 }
 
 function seconds(ms: number): string {
@@ -81,6 +87,9 @@ function testCaseBody(testCase: TestCase, findings: Finding[]): string | null {
     }
     case "error": {
       return `<error message="${detail}" type="errored"/>`;
+    }
+    case "skipped": {
+      return `<skipped message="${detail}"/>`;
     }
     case "failure": {
       const body = escapeXml(findings.map((finding) => describeFinding(finding)).join("\n"));

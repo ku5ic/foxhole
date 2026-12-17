@@ -4,12 +4,17 @@ import { resolvePathInsideCwd } from "./cwd-path.js";
 import { discoverConfig } from "./discover.js";
 import { resolveTargets } from "./resolve-targets.js";
 import { resolveAuth } from "./auth.js";
-import { resolveChecks, resolveThreshold, sandboxAllowedByEnv } from "./resolve-options.js";
+import {
+  resolveChecks,
+  resolvePageSetup,
+  resolveThreshold,
+  sandboxAllowedByEnv,
+} from "./resolve-options.js";
 import { DEFAULT_CONCURRENCY, DEFAULT_PERF_RUNS, DEFAULT_THROTTLING } from "./defaults.js";
 import { validatePerfRuns } from "./validate.js";
 import { ConfigError } from "../errors.js";
 import type { FoxholeConfig } from "./schema.js";
-import type { CheckCategory, InputMode, StorageState } from "../types/index.js";
+import type { CheckCategory, InputMode, PageAction, StorageState } from "../types/index.js";
 import type { ThrottlingPreset } from "../types/index.js";
 
 interface McpAuditInput {
@@ -39,6 +44,9 @@ interface ResolvedMcpAudit {
   // is in the config's header_origins.
   headers: Record<string, string>;
   storageState: StorageState | undefined;
+  waitFor: string | undefined;
+  waitTimeout: number;
+  actions: Record<string, PageAction[]>;
 }
 
 const MCP_CONFIG_NAME = "foxhole.config.json";
@@ -107,6 +115,7 @@ async function resolveMcpAuditOptions(
     ...configuredSettings(input, config ?? {}),
     headers: headersForTargets(auth.headers, targets.urls, config?.header_origins),
     storageState: auth.storageState,
+    ...resolvePageSetup({}, config ?? {}),
     ...targets,
     build,
     checks: forcedChecks ?? input.checks ?? resolveChecks(undefined, config),

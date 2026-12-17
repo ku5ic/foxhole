@@ -5,10 +5,9 @@ import { chromium, errors } from "playwright";
 import type { Browser, BrowserServer, Page } from "playwright";
 
 import { RunnerError } from "../errors.js";
-import type { StorageState } from "../types/index.js";
+import type { PageAction, StorageState } from "../types/index.js";
 
 const DEFAULT_VIEWPORT = { width: 1280, height: 800 };
-const DEFAULT_NAV_TIMEOUT_MS = 30_000;
 const NETWORK_IDLE_BUFFER_MS = 500;
 
 // Asks the OS for a free TCP port by binding to :0 and reading back the
@@ -113,16 +112,18 @@ async function createBrowser(options: {
   }
 }
 
-interface PageAuth {
+interface PageSetup {
   // The audited page's origin, the only one that gets the headers.
   origin: string;
   headers: Record<string, string>;
   storageState: StorageState | undefined;
+  // For navigation, selector waits, and each action.
+  timeoutMs: number;
 }
 
 // Headers go only to the audited origin, and to redirects its requests start, so a token never
 // reaches a third-party script or CDN host.
-async function sendHeadersToOrigin(page: Page, auth: PageAuth): Promise<void> {
+async function sendHeadersToOrigin(page: Page, auth: PageSetup): Promise<void> {
   await page.route("**/*", (route, request) =>
     new URL(request.url()).origin === auth.origin
       ? route.continue({ headers: { ...request.headers(), ...auth.headers } })
@@ -130,16 +131,16 @@ async function sendHeadersToOrigin(page: Page, auth: PageAuth): Promise<void> {
   );
 }
 
-async function createPage(browser: Browser, auth: PageAuth): Promise<Page> {
+async function createPage(browser: Browser, setup: PageSetup): Promise<Page> {
   try {
     // A strict page CSP would otherwise block the axe script foxhole injects.
     const page = await browser.newPage({
       viewport: DEFAULT_VIEWPORT,
       bypassCSP: true,
-      ...(auth.storageState !== undefined && { storageState: auth.storageState }),
+      ...(setup.storageState !== undefined && { storageState: setup.storageState }),
     });
-    page.setDefaultNavigationTimeout(DEFAULT_NAV_TIMEOUT_MS);
-    if (Object.keys(auth.headers).length > 0) await sendHeadersToOrigin(page, auth);
+    page.setDefaultTimeout(setup.timeoutMs);
+    if (Object.keys(setup.headers).length > 0) await sendHeadersToOrigin(page, setup);
     return page;
   } catch (cause) {
     throw new RunnerError("Failed to create browser page", cause);
@@ -167,7 +168,41 @@ async function waitForPageReady(page: Page): Promise<void> {
   }
 }
 
-export { createBrowser, createPage, waitForPageReady };
+// A selector the audit needs that never shows errors the page, naming the selector.
+async function waitForSelector(page: Page, selector: string): Promise<void> {
+  try {
+    await page.waitForSelector(selector);
+  } catch (cause) {
+    throw new RunnerError(`Waiting for ${selector} failed`, cause);
+  }
+}
+
+function runAction(page: Page, step: PageAction): Promise<unknown> {
+  switch (step.action) {
+    case "click": {
+      return page.click(step.selector);
+    }
+    case "fill": {
+      return page.fill(step.selector, step.value);
+    }
+    case "wait": {
+      return page.waitForSelector(step.selector);
+    }
+  }
+}
+
+// Errors name the action and selector, never a fill value, which may be a credential.
+async function runPageActions(page: Page, actions: PageAction[]): Promise<void> {
+  for (const step of actions) {
+    try {
+      await runAction(page, step);
+    } catch (cause) {
+      throw new RunnerError(`Action ${step.action} on ${step.selector} failed`, cause);
+    }
+  }
+}
+
+export { createBrowser, createPage, runPageActions, waitForPageReady, waitForSelector };
 /**
 @internal
 */

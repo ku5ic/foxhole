@@ -43,9 +43,9 @@ describe("renderJunitReport", () => {
     const output = renderJunitReport(report);
 
     expect(output).toContain(
-      '<testsuites name="foxhole" tests="2" failures="1" errors="1" time="0">',
+      '<testsuites name="foxhole" tests="2" failures="1" errors="1" skipped="0" time="0">',
     );
-    expect(output).toContain('tests="2" failures="1" errors="1" timestamp=');
+    expect(output).toContain('tests="2" failures="1" errors="1" skipped="0" timestamp=');
     expect(output).not.toContain('name="Bundle"');
   });
 
@@ -89,6 +89,18 @@ describe("renderJunitReport", () => {
     expect(output).toMatch(
       /name="Performance" time="0">\s*<error message="Lighthouse timed out" type="errored"\/>/,
     );
+  });
+
+  it("reports a check skipped on the page, with its reason, as skipped", () => {
+    const skipped = skippedCategory({ error: { message: "Lighthouse cannot measure it" } });
+    const report = makeReport([makePage([okCategory(), skipped])]);
+
+    const output = renderJunitReport(report);
+
+    expect(output).toMatch(
+      /name="Performance" time="0">\s*<skipped message="Lighthouse cannot measure it"\/>/,
+    );
+    expect(output).toContain('tests="2" failures="0" errors="0" skipped="1"');
   });
 
   it("escapes markup and drops characters XML 1.0 cannot carry", () => {

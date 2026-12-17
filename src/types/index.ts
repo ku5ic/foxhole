@@ -9,6 +9,7 @@ import type {
   findingSchema,
   fixSchema,
   inputModeSchema,
+  pageActionSchema,
   pageResultSchema,
   performanceMetricsSchema,
   runDiffSchema,
@@ -37,5 +38,6 @@ export type RunDiff = z.infer<typeof runDiffSchema>;
 export type ThrottlingPreset = z.infer<typeof throttlingPresetSchema>;
 export type OutputFormat = z.infer<typeof outputFormatSchema>;
 export type StorageState = z.infer<typeof storageStateSchema>;
+export type PageAction = z.infer<typeof pageActionSchema>;
 
 export type PageStatus = PageResult["status"];
