@@ -46,21 +46,32 @@ function disambiguateFindingIds(pages: PageResult[]): PageResult[] {
   }));
 }
 
+// The opening tag's name and attribute text, quoted values kept whole, so a descendant's
+// attributes never count.
+const OPENING_TAG = /^<([a-z][a-z0-9-]*)((?:[^>"']|"[^"]*"|'[^']*')*)/i;
+
+function attributeValue(
+  attributes: string,
+  name: "id" | "aria-label" | "role",
+): string | undefined {
+  return new RegExp(String.raw`\s${name}="([^"]+)"`).exec(attributes)?.[1];
+}
+
 function buildSemanticPath(html: string): string {
   const trimmed = html.trim();
-
-  const tagMatch = /^<([a-z][a-z0-9-]*)/i.exec(trimmed);
-  const tagRaw = tagMatch?.[1];
-  if (!tagRaw) return trimmed.slice(0, 64);
+  const match = OPENING_TAG.exec(trimmed);
+  const tagRaw = match?.[1];
+  if (match === null || tagRaw === undefined) return trimmed.slice(0, 64);
   const tag = tagRaw.toLowerCase();
+  const attributes = match[2] ?? "";
 
-  const idValue = /\sid="([^"]+)"/.exec(trimmed)?.[1];
+  const idValue = attributeValue(attributes, "id");
   if (idValue !== undefined) return `${tag}#${idValue}`;
 
-  const ariaLabel = /\saria-label="([^"]+)"/.exec(trimmed)?.[1];
+  const ariaLabel = attributeValue(attributes, "aria-label");
   if (ariaLabel !== undefined) return `${tag}:${ariaLabel}`;
 
-  const role = /\srole="([^"]+)"/.exec(trimmed)?.[1];
+  const role = attributeValue(attributes, "role");
   return role === undefined ? tag : `${tag}[role=${role}]`;
 }
 

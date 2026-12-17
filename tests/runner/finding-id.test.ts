@@ -109,6 +109,20 @@ describe("buildSemanticPath", () => {
     );
   });
 
+  it.each([
+    ['<div class="card"><button id="buy">Buy</button></div>'],
+    ['<div class="card"><nav aria-label="Main"></nav></div>'],
+    ['<div class="card"><span role="button">Go</span></div>'],
+  ])("reads attributes from the opening tag only, not a descendant: %s", (html) => {
+    expect(buildSemanticPath(html)).toBe("div");
+  });
+
+  it("keeps a quoted value whole when it contains a >", () => {
+    expect(buildSemanticPath('<button aria-label="Next > step">Go</button>')).toBe(
+      "button:Next > step",
+    );
+  });
+
   it("falls back to tag name when no identifying attributes", () => {
     expect(buildSemanticPath("<select><option>A</option></select>")).toBe("select");
   });

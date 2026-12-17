@@ -289,14 +289,14 @@ The hash is truncated to 16 hex characters (64 bits). Collision probability with
 
 ### 2.3 Semantic path
 
-`buildSemanticPath` in `src/runner/finding-id.ts` takes the element's HTML (axe's node HTML, or the first 500 characters of `outerHTML` for semantic findings), reads the tag name from its opening tag, and returns the first of:
+`buildSemanticPath` in `src/runner/finding-id.ts` takes the element's HTML (axe's node HTML, or the first 500 characters of `outerHTML` for semantic findings), reads its opening tag only, and returns the first of:
 
-- `tag#id` when the HTML has an `id` attribute (`button#checkout`)
+- `tag#id` when the element has an `id` (`button#checkout`)
 - `tag:label` when it has an `aria-label` (`nav:Main`)
 - `tag[role=x]` when it has a `role` (`div[role=button]`)
 - the bare tag name otherwise
 
-The attribute search covers the whole HTML string, so an element with no id of its own can take a descendant's id, label or role.
+A descendant's attributes never count, so a wrapper without an id of its own gets its bare tag name (2.0.0).
 
 Ancestors are not walked. Findings with no element (page-level axe rules, perf audits, size totals) have an empty path; per-resource bundle findings use the sanitized resource URL.
 
