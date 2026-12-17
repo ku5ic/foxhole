@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { CHECK_ORDER, runAudit, runWithConcurrency } from "../../src/runner/index.js";
+import { CHECK_ORDER } from "../../src/runner/check-order.js";
+import { runAudit, runWithConcurrency } from "../../src/runner/index.js";
 import { checkCategorySchema } from "../../src/types/schema.js";
 import { createBrowser, createPage } from "../../src/runner/browser.js";
 import { runAxe } from "../../src/runner/axe.js";

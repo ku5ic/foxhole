@@ -1,7 +1,7 @@
 import type { buildAuditReport } from "../../src/audit/index.js";
 import { DEFAULT_WAIT_TIMEOUT_MS } from "../../src/config/defaults.js";
 import { createStderrLogger } from "../../src/log.js";
-import { emptyMetrics } from "../../src/runner/index.js";
+import { emptyMetrics } from "../../src/runner/empty-metrics.js";
 import type {
   AuditReport,
   CategorySummary,

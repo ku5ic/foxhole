@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 
 import { renderMarkdownReport, renderMarkdownSummary } from "../../src/report/markdown.js";
-import { emptyMetrics } from "../../src/runner/index.js";
+import { emptyMetrics } from "../../src/runner/empty-metrics.js";
 import type { AuditReport, PageResult } from "../../src/types/index.js";
 import {
   erroredCategory,

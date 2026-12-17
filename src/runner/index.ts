@@ -12,6 +12,8 @@ import { analyzeBundle, watchBundleResources } from "./bundle.js";
 import type { BundleRunnerResult } from "./bundle.js";
 import type { RunnerLog } from "./log.js";
 import type { BrowserSession, PageContext, RunnerOptions } from "./options.js";
+import { CHECK_ORDER } from "./check-order.js";
+import { emptyMetrics } from "./empty-metrics.js";
 import { createSessionPool } from "./session-pool.js";
 import { withTimeout } from "./timeout.js";
 import type {
@@ -34,21 +36,6 @@ interface CheckRunner {
   // Why the check cannot audit the state config actions leave, for a check that loads the page
   // itself.
   reloadsPage?: string;
-}
-
-function emptyMetrics(): PerformanceMetrics {
-  return {
-    lcp: null,
-    fid: null,
-    cls: null,
-    fcp: null,
-    ttfb: null,
-    tbt: null,
-    performance_score: null,
-    accessibility_score: null,
-    bundle_size: null,
-    framework_bundle_size: null,
-  };
 }
 
 // A requested check with no score: one that errored, or one skipped on this page, with why.
@@ -141,9 +128,6 @@ const CHECK_RUNNERS: Record<CheckCategory, CheckRunner> = {
     },
   },
 };
-
-// Checks run in this order whatever order they were requested in.
-const CHECK_ORDER: CheckCategory[] = ["a11y", "perf", "semantic", "bundle"];
 
 // An error page's findings and scores describe the error page, so it is not audited.
 const FIRST_HTTP_ERROR_STATUS = 400;
@@ -336,7 +320,7 @@ async function runAudit(options: RunnerOptions): Promise<PageResult[]> {
   }
 }
 
-export { runAudit, emptyMetrics, CHECK_ORDER };
+export { runAudit };
 /**
 @internal
 */

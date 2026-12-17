@@ -73,15 +73,28 @@ export default {
     {
       name: "stable-dependencies",
       comment: "Depend in the direction of stability.",
-      severity: "warn",
-      from: { path: "^src/" },
-      to: { path: "^src/", moreUnstable: true },
+      severity: "error",
+      // cli and mcp are the outermost layer; only their own tool files depend on them.
+      from: { path: "^src/([^/]+)/", pathNot: "^src/(cli|mcp)/" },
+      to: {
+        path: "^src/",
+        pathNot: [
+          // Inside a folder, an index or queue composes its own parts.
+          "^src/$1/",
+          // Path and JSON-file guards whose instability is their node and errors imports.
+          "^src/parse-json[.]ts$",
+          "^src/config/cwd-path[.]ts$",
+          // The runner facade: audit/index.ts calling it is the data flow CLAUDE.md names.
+          "^src/runner/index[.]ts$",
+        ],
+        moreUnstable: true,
+      },
     },
     {
       name: "dependents-cap",
       comment:
         "A non-leaf module with more dependents than this is a hub that every change reopens.",
-      severity: "warn",
+      severity: "error",
       from: { path: "^src/" },
       module: { path: "^src/", pathNot: LEAF_MODULES, numberOfDependentsMoreThan: MAX_DEPENDENTS },
     },

@@ -14,10 +14,11 @@ import { runFullAuditTool } from "../../src/mcp/tools/run_full_audit.js";
 import { runAccessibilityAuditTool } from "../../src/mcp/tools/run_accessibility_audit.js";
 import { runPerformanceAuditTool } from "../../src/mcp/tools/run_performance_audit.js";
 import { NO_PROGRESS } from "../helpers/mcp.js";
-import { emptyMetrics } from "../../src/runner/index.js";
+import { emptyMetrics } from "../../src/runner/empty-metrics.js";
 import type { AuditReport, PageResult } from "../../src/types/index.js";
 import type { FoxholeConfig } from "../../src/config/schema.js";
 import type { DiscoveredConfig } from "../../src/config/discover.js";
+import { emptyReport } from "../helpers/reports.js";
 
 function makePage(url: string, error: { message: string } | null = null): PageResult {
   return {
@@ -34,31 +35,7 @@ function makePage(url: string, error: { message: string } | null = null): PageRe
 }
 
 function makeReport(pages: PageResult[] = []): AuditReport {
-  return {
-    version: 1,
-    summary: "test",
-    score: 100,
-    pages,
-    prioritized_fixes: [],
-    meta: {
-      foxhole_version: "test",
-      node_version: "test",
-      platform: "test-arm64",
-      audited_at: "2026-06-01T00:00:00.000Z",
-      input_mode: "url",
-      checks_run: [],
-      page_count: 0,
-      duration_ms: 0,
-      threshold: null,
-      passed: true,
-      concurrency: 1,
-      perf_runs: 1,
-      exclude_framework: false,
-      perf_profile: "none",
-      source_maps: "auto",
-      dependencies: { axe_core: "0.0.0", lighthouse: "0.0.0", playwright: "0.0.0" },
-    },
-  };
+  return { ...emptyReport(), pages };
 }
 
 function makeDiscovered(overrides: Partial<FoxholeConfig> = {}): DiscoveredConfig {
