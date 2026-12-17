@@ -151,6 +151,8 @@ Runners read each finding's rule from `catalog[ruleId]` (`src/catalog/index.ts`)
 [foxhole:debug] catalog gap: ruleId=a11y/unknown-rule
 ```
 
+A rule id or semantic check name that is empty, longer than 64 characters, or has characters other than a-z, 0-9 and hyphens comes from a page that rewrote the engine's results. It becomes `a11y/unknown-rule` or `semantic/unknown-check`, with a title that calls the id unreadable.
+
 Every axe-core rule enabled by default has an entry, and the catalog test enforces it, so an axe gap is a bug. A Lighthouse performance audit without an entry still becomes a finding, with the fallback text and weight-based severity `describeAudit` in `src/runner/lighthouse.ts` builds.
 
 ---

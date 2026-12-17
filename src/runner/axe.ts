@@ -73,6 +73,28 @@ type AxeRuleText = Pick<
   "severity" | "effort" | "wcag" | "title" | "description" | "recommendation"
 >;
 
+// What a violation's rule id becomes when it is not a plain axe rule id.
+const UNREADABLE_RULE_ID = "unknown-rule";
+
+function uncatalogedRuleText(
+  id: string,
+): Pick<AxeRuleText, "title" | "description" | "recommendation"> {
+  if (id === UNREADABLE_RULE_ID) {
+    return {
+      title: "Accessibility rule with an unreadable id failed",
+      description:
+        "axe-core reported a violation whose rule id is empty, longer than 64 characters, or has characters other than a-z, 0-9 and hyphens. No axe-core rule id looks like that, and axe runs inside the audited page, where a script can rewrite its results.",
+      recommendation:
+        "Check the page's scripts for code that changes axe-core results, then audit the page again.",
+    };
+  }
+  return {
+    title: `Accessibility rule ${id} failed`,
+    description: `axe-core reported a violation of ${id}, a rule the foxhole catalog does not describe.`,
+    recommendation: `Look up ${id} in the axe-core rule list: ${AXE_RULE_LIST_URL}`,
+  };
+}
+
 // The catalog's text for a rule, or text built here for one the catalog lacks: axe runs inside
 // the audited page, so its own help text and URL are page-controlled.
 function describeAxeRule(id: string, violation: AxeViolation): AxeRuleText {
@@ -91,14 +113,12 @@ function describeAxeRule(id: string, violation: AxeViolation): AxeRuleText {
     severity: mapAxeImpactToSeverity(violation.impact),
     effort: "medium",
     wcag: extractWcag(violation.tags),
-    title: `Accessibility rule ${id} failed`,
-    description: `axe-core reported a violation of ${id}, a rule the foxhole catalog does not describe.`,
-    recommendation: `Look up ${id} in the axe-core rule list: ${AXE_RULE_LIST_URL}`,
+    ...uncatalogedRuleText(id),
   };
 }
 
 function mapAxeViolationToFindings(violation: AxeViolation, pageUrl: string): Finding[] {
-  const id = plainRuleId(violation.id, "unknown-rule");
+  const id = plainRuleId(violation.id, UNREADABLE_RULE_ID);
   const shared = {
     ...describeAxeRule(id, violation),
     category: "a11y" as const,

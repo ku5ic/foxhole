@@ -115,6 +115,7 @@ describe("mapAxeViolationToFindings - catalog miss fallback", () => {
       PAGE_URL,
     );
     expect(finding?.rule_id).toBe("a11y/unknown-rule");
+    expect(finding?.title).toBe("Accessibility rule with an unreadable id failed");
   });
 
   it("falls back to extractWcag from tags when rule is not in catalog", () => {

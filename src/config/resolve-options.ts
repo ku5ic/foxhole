@@ -118,16 +118,16 @@ function resolvePageSetup(
 function resolveRunOptions(
   rawOptions: {
     checks?: string;
-    threshold?: number;
+    threshold?: number | undefined;
     output?: string;
     throttling?: string;
-    concurrency?: number;
-    perfRuns?: number;
+    concurrency?: number | undefined;
+    perfRuns?: number | undefined;
     out?: string;
     excludeFramework?: boolean;
     sandbox?: boolean;
     waitFor?: string;
-    waitTimeout?: number;
+    waitTimeout?: number | undefined;
   },
   config?: FoxholeConfig,
 ): ResolvedRunOptions {

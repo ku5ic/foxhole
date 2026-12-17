@@ -4,30 +4,46 @@ import { resolveRunOptions, splitList } from "./resolve-options.js";
 import type { AuditSettings } from "./resolve-options.js";
 import { resolveTargets } from "./resolve-targets.js";
 import { resolveSitemapTargets } from "./sitemap.js";
+import { parseNumberFlag } from "./validate.js";
 import type { InputMode } from "../types/index.js";
 
-// The run command's flags, as Commander parses them.
+// The run command's flags, as Commander parses them. Numeric flags stay as typed.
 interface CliAuditInput {
   url?: string;
   urls?: string;
   build?: string;
   sitemap?: string;
-  maxUrls?: number;
+  maxUrls?: string;
   config?: string;
   checks?: string;
   output?: string;
   out?: string;
-  threshold?: number;
+  threshold?: string;
   throttling?: string;
-  concurrency?: number;
-  perfRuns?: number;
+  concurrency?: string;
+  perfRuns?: string;
   excludeFramework?: boolean;
   sandbox?: boolean;
   header?: string[];
   storageState?: string;
   waitFor?: string;
-  waitTimeout?: number;
+  waitTimeout?: string;
   baseline?: string;
+}
+
+type NumberFlag = "threshold" | "concurrency" | "perfRuns" | "waitTimeout" | "maxUrls";
+
+type ParsedCliInput = Omit<CliAuditInput, NumberFlag> & Record<NumberFlag, number | undefined>;
+
+function parseNumberFlags(input: CliAuditInput): ParsedCliInput {
+  return {
+    ...input,
+    threshold: parseNumberFlag("--threshold", input.threshold),
+    concurrency: parseNumberFlag("--concurrency", input.concurrency),
+    perfRuns: parseNumberFlag("--perf-runs", input.perfRuns),
+    waitTimeout: parseNumberFlag("--wait-timeout", input.waitTimeout),
+    maxUrls: parseNumberFlag("--max-urls", input.maxUrls),
+  };
 }
 
 interface CliTargets {
@@ -47,7 +63,7 @@ type ResolvedCliAudit = AuditSettings &
 const CLI_TARGET_NAMES = { url: "--url", urls: "--urls", build: "--build" };
 
 async function resolveCliTargets(
-  input: CliAuditInput,
+  input: ParsedCliInput,
   discovered: DiscoveredConfig | undefined,
 ): Promise<CliTargets> {
   if (input.sitemap !== undefined) {
@@ -74,8 +90,10 @@ async function resolveCliAuditOptions(
   input: CliAuditInput,
   discovered: DiscoveredConfig | undefined,
 ): Promise<ResolvedCliAudit> {
-  const targets = await resolveCliTargets(input, discovered);
-  const settings = resolveRunOptions(input, discovered?.config);
+  const parsed = parseNumberFlags(input);
+  // Settings before targets, so a bad flag value shows before a target error or a sitemap fetch.
+  const settings = resolveRunOptions(parsed, discovered?.config);
+  const targets = await resolveCliTargets(parsed, discovered);
   const auth = await resolveAuth(input, discovered);
   return {
     ...settings,

@@ -1,15 +1,14 @@
 import type { Command } from "commander";
 
-import { ConfigError } from "../../errors.js";
 import { runAction } from "../action.js";
-import { parseNumberFlag } from "../options.js";
 import { readAuditReport } from "../../audit/read-report.js";
 import { compareVerdict, diffReports } from "../../audit/diff.js";
 import { parseChoice } from "../../config/resolve-options.js";
+import { parseNumberFlag } from "../../config/validate.js";
 import { severitySchema } from "../../types/schema.js";
 
 interface CompareOptions {
-  threshold?: number;
+  threshold?: string;
   failOnNew?: string;
 }
 
@@ -18,9 +17,7 @@ async function handleCompare(
   afterPath: string,
   options: CompareOptions,
 ): Promise<number> {
-  if (options.threshold !== undefined && Number.isNaN(options.threshold)) {
-    throw new ConfigError("--threshold must be a number");
-  }
+  const threshold = parseNumberFlag("--threshold", options.threshold);
   const failOnNew =
     options.failOnNew === undefined
       ? undefined
@@ -32,7 +29,7 @@ async function handleCompare(
 
   process.stdout.write(JSON.stringify(diff, null, 2));
 
-  return compareVerdict(diff, { threshold: options.threshold, failOnNew }) === "fail" ? 1 : 0;
+  return compareVerdict(diff, { threshold, failOnNew }) === "fail" ? 1 : 0;
 }
 
 function registerCompareCommand(program: Command): void {
@@ -41,11 +38,7 @@ function registerCompareCommand(program: Command): void {
     .description("Compare two audit reports and show regressions and improvements")
     .argument("<before>", "path to the baseline audit JSON file")
     .argument("<after>", "path to the new audit JSON file")
-    .option(
-      "--threshold <n>",
-      "exit with code 1 if score_delta is below this value",
-      parseNumberFlag,
-    )
+    .option("--threshold <n>", "exit with code 1 if score_delta is below this value")
     .option(
       "--fail-on-new <severity>",
       "exit with code 1 if the after report has a new finding this severe or worse: critical, major, or minor",

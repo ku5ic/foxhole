@@ -112,8 +112,17 @@ const SEMANTIC_CHECKS_SCRIPT = `(() => {
   return checks;
 })()`;
 
+// What a check name becomes when the audited page rewrote it into something other than a plain id.
+const UNREADABLE_CHECK = "unknown-check";
+
+function uncatalogedCheckTitle(check: string): string {
+  return check === UNREADABLE_CHECK
+    ? "Semantic check with an unreadable name failed"
+    : `Semantic check ${check} failed`;
+}
+
 function mapSemanticResultToFindings(result: SemanticCheckResult, pageUrl: string): Finding[] {
-  const check = plainRuleId(result.check, "unknown-check");
+  const check = plainRuleId(result.check, UNREADABLE_CHECK);
   const ruleId = `semantic/${check}`;
   const entry = catalog[ruleId];
 
@@ -126,7 +135,7 @@ function mapSemanticResultToFindings(result: SemanticCheckResult, pageUrl: strin
       pageUrl,
       severity: entry ? entry.default_severity : "minor",
       effort: entry ? entry.default_effort : "low",
-      title: entry ? entry.title_template : `Semantic check ${check} failed`,
+      title: entry ? entry.title_template : uncatalogedCheckTitle(check),
       description: issue.detail,
       recommendation: entry ? entry.recommendation : "Review and fix the semantic issue.",
       textFingerprint,

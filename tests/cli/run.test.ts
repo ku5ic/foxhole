@@ -64,6 +64,12 @@ describe("handleRun input validation", () => {
   it("throws ConfigError when --build is set without --urls", async () => {
     await expect(handleRun({ build: "./dist" })).rejects.toThrow("--build requires --urls");
   });
+
+  it("reports a bad flag value before a missing target", async () => {
+    await expect(handleRun({ build: "./dist", concurrency: "0" })).rejects.toThrow(
+      "--concurrency must be a positive integer (got 0)",
+    );
+  });
 });
 
 describe("handleRun --build", () => {
@@ -114,7 +120,7 @@ describe("handleRun --sitemap", () => {
     });
     const stderr = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
 
-    await handleRun({ sitemap: "https://example.com/sitemap.xml", maxUrls: 2 });
+    await handleRun({ sitemap: "https://example.com/sitemap.xml", maxUrls: "2" });
 
     expect(resolveSitemapTargets).toHaveBeenCalledWith(
       expect.objectContaining({ sitemap: "https://example.com/sitemap.xml", maxUrls: 2 }),
@@ -210,14 +216,14 @@ describe("handleRun resolver validation", () => {
     await expect(p).rejects.toThrow("notacheck");
   });
 
-  it("throws ConfigError for a NaN --threshold", async () => {
-    const p = handleRun({ url: "https://example.com", threshold: NaN });
+  it("throws ConfigError naming the text of a non-numeric --threshold", async () => {
+    const p = handleRun({ url: "https://example.com", threshold: "abc" });
     await expect(p).rejects.toThrow(ConfigError);
-    await expect(p).rejects.toThrow("threshold");
+    await expect(p).rejects.toThrow('--threshold must be a number (got "abc")');
   });
 
   it("throws ConfigError for an out-of-range --threshold", async () => {
-    await expect(handleRun({ url: "https://example.com", threshold: 150 })).rejects.toThrow(
+    await expect(handleRun({ url: "https://example.com", threshold: "150" })).rejects.toThrow(
       ConfigError,
     );
   });

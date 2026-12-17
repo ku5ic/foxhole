@@ -5,6 +5,7 @@ import {
   validateChecks,
   validateThreshold,
   validatePositiveInteger,
+  parseNumberFlag,
 } from "../../src/config/validate.js";
 import { ConfigError } from "../../src/errors.js";
 
@@ -126,4 +127,24 @@ describe("validatePositiveInteger", () => {
   it("error message names the flag and the bad value", () => {
     expect(() => validatePositiveInteger("--concurrency", 0)).toThrow(/--concurrency .*got 0/);
   });
+});
+
+describe("parseNumberFlag", () => {
+  it.each([
+    ["80.5", 80.5],
+    ["-5", -5],
+    ["0", 0],
+    [undefined, undefined],
+  ])("reads %j as %j", (raw, expected) => {
+    expect(parseNumberFlag("--threshold", raw)).toBe(expected);
+  });
+
+  it.each(["5000abc", "", " 5", "0x2", "1e1", "Infinity", "1.", ".5"])(
+    "rejects %j and shows the text as typed",
+    (raw) => {
+      expect(() => parseNumberFlag("--wait-timeout", raw)).toThrow(
+        new ConfigError(`--wait-timeout must be a number (got "${raw}")`),
+      );
+    },
+  );
 });

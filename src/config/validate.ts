@@ -53,6 +53,18 @@ function validatePositiveInteger(flag: string, raw: number, unit = "integer"): n
   return raw;
 }
 
+// Plain decimal text only: Number() alone also reads hex, binary, octal, exponents and spaces.
+const DECIMAL_NUMBER = /^-?\d+(\.\d+)?$/;
+
+// A numeric flag's text as typed, read once here so its error can quote it.
+function parseNumberFlag(flag: string, raw: string | undefined): number | undefined {
+  if (raw === undefined) return undefined;
+  if (!DECIMAL_NUMBER.test(raw)) {
+    throw new ConfigError(`${flag} must be a number (got "${raw}")`);
+  }
+  return Number(raw);
+}
+
 function validatePerfRuns(raw: number): number {
   if (!Number.isSafeInteger(raw) || raw < 1 || raw > MAX_PERF_RUNS) {
     throw new ConfigError(
@@ -68,4 +80,5 @@ export {
   validateThreshold,
   validatePerfRuns,
   validatePositiveInteger,
+  parseNumberFlag,
 };

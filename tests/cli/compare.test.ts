@@ -77,7 +77,7 @@ describe("handleCompare: threshold behavior", () => {
   it("resolves to 0 when score_delta equals threshold", async () => {
     vi.mocked(diffReports).mockReturnValue(makeDiff(0));
 
-    const code = await handleCompare("a.json", "b.json", { threshold: 0 });
+    const code = await handleCompare("a.json", "b.json", { threshold: "0" });
 
     expect(code).toBe(0);
   });
@@ -85,7 +85,7 @@ describe("handleCompare: threshold behavior", () => {
   it("resolves to 0 when score_delta is above threshold", async () => {
     vi.mocked(diffReports).mockReturnValue(makeDiff(5));
 
-    const code = await handleCompare("a.json", "b.json", { threshold: 0 });
+    const code = await handleCompare("a.json", "b.json", { threshold: "0" });
 
     expect(code).toBe(0);
   });
@@ -93,7 +93,7 @@ describe("handleCompare: threshold behavior", () => {
   it("resolves to 1 when score_delta is below threshold", async () => {
     vi.mocked(diffReports).mockReturnValue(makeDiff(-3));
 
-    const code = await handleCompare("a.json", "b.json", { threshold: 0 });
+    const code = await handleCompare("a.json", "b.json", { threshold: "0" });
 
     expect(code).toBe(1);
   });
@@ -101,17 +101,17 @@ describe("handleCompare: threshold behavior", () => {
   it("resolves to 1 when a positive threshold requires improvement and none occurred", async () => {
     vi.mocked(diffReports).mockReturnValue(makeDiff(2));
 
-    const code = await handleCompare("a.json", "b.json", { threshold: 5 });
+    const code = await handleCompare("a.json", "b.json", { threshold: "5" });
 
     expect(code).toBe(1);
   });
 });
 
 describe("handleCompare: threshold validation", () => {
-  it("throws ConfigError for a NaN threshold", async () => {
-    const p = handleCompare("a.json", "b.json", { threshold: NaN });
+  it("throws ConfigError naming the text of a non-numeric threshold", async () => {
+    const p = handleCompare("a.json", "b.json", { threshold: "abc" });
     await expect(p).rejects.toThrow(ConfigError);
-    await expect(p).rejects.toThrow("--threshold must be a number");
+    await expect(p).rejects.toThrow('--threshold must be a number (got "abc")');
   });
 });
 

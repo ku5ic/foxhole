@@ -246,7 +246,7 @@ describe("uncatalogued check", () => {
       makeResult("<b>injected</b>", single("detail")),
       PAGE_URL,
     );
-    expect(finding?.title).not.toContain("<b>");
+    expect(finding?.title).toBe("Semantic check with an unreadable name failed");
     expect(finding?.rule_id).toBe("semantic/unknown-check");
   });
 });

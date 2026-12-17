@@ -1,12 +1,5 @@
 import type { OutputFormat } from "../types/index.js";
 
-// A numeric flag's value, or NaN for anything that is not wholly a number, for the validators
-// to reject. Commander passes the previous value as a second argument, which parseInt would
-// take as a radix.
-export function parseNumberFlag(value: string): number {
-  return value.trim() === "" ? NaN : Number(value);
-}
-
 export interface RunOptions {
   url?: string;
   urls?: string;
@@ -15,10 +8,10 @@ export interface RunOptions {
   output?: OutputFormat;
   out?: string;
   config?: string;
-  threshold?: number;
+  threshold?: string;
   throttling?: string;
-  concurrency?: number;
-  perfRuns?: number;
+  concurrency?: string;
+  perfRuns?: string;
   quiet?: boolean;
   excludeFramework?: boolean;
   sandbox?: boolean;
@@ -26,7 +19,7 @@ export interface RunOptions {
   header?: string[];
   storageState?: string;
   waitFor?: string;
-  waitTimeout?: number;
+  waitTimeout?: string;
   sitemap?: string;
-  maxUrls?: number;
+  maxUrls?: string;
 }

@@ -14,18 +14,21 @@ async function parseRun(argv: string[]): Promise<Record<string, unknown>> {
   return run.opts();
 }
 
+// The config layer parses numeric flags, so its errors can show the text as typed.
 describe("run command numeric flags", () => {
   it.each([
     [
       "a repeated flag keeps the last value",
       ["--concurrency", "4", "--concurrency", "9"],
       "concurrency",
-      9,
+      "9",
     ],
-    ["a fraction stays a fraction for the validator", ["--concurrency", "1.5"], "concurrency", 1.5],
-    ["trailing text is not a number", ["--wait-timeout", "5000abc"], "waitTimeout", NaN],
-    ["an empty value is not a number", ["--max-urls", ""], "maxUrls", NaN],
-    ["a threshold parses as a number", ["--threshold", "80.5"], "threshold", 80.5],
+    [
+      "trailing text reaches the config layer as typed",
+      ["--wait-timeout", "5000abc"],
+      "waitTimeout",
+      "5000abc",
+    ],
   ])("%s", async (_case, argv, key, expected) => {
     const options = await parseRun(argv);
     expect(options[key]).toBe(expected);
