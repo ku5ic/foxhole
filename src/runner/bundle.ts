@@ -2,6 +2,7 @@ import type { Page, Response as PlaywrightResponse } from "playwright";
 
 import { catalogLookup } from "./catalog-lookup.js";
 import { buildTextFingerprint } from "./finding-id.js";
+import type { RunnerLog } from "./log.js";
 import { makeFinding } from "./make-finding.js";
 import { isLoopbackHostname } from "./network-guard.js";
 import type { MakeFindingArgs } from "./make-finding.js";
@@ -417,7 +418,7 @@ async function recordResponse(
 // Records the page's responses from before its one navigation, so bundle analysis needs no
 // second load. The returned function stops recording and resolves once every response already
 // seen has been measured.
-function watchBundleResources(page: Page, quiet: boolean): () => Promise<CollectedResources> {
+function watchBundleResources(page: Page, log: RunnerLog): () => Promise<CollectedResources> {
   const collected: CollectedResources = { js: [], css: [], http: [] };
   const measuring: Promise<void>[] = [];
 
@@ -426,11 +427,9 @@ function watchBundleResources(page: Page, quiet: boolean): () => Promise<Collect
       await recordResponse(response, collected);
     } catch (err) {
       // body may not be available for redirects or certain resource types; non-fatal
-      if (!quiet) {
-        process.stderr.write(
-          `[foxhole] bundle: could not measure ${sanitizeResourceUrl(response.url())}: ${String(err)}\n`,
-        );
-      }
+      log.progress(
+        `bundle: could not measure ${sanitizeResourceUrl(response.url())}: ${String(err)}`,
+      );
     }
   };
   const responseHandler = (response: PlaywrightResponse): void => {

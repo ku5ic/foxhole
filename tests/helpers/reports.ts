@@ -1,5 +1,6 @@
 import type { buildAuditReport } from "../../src/audit/index.js";
 import { DEFAULT_WAIT_TIMEOUT_MS } from "../../src/config/defaults.js";
+import { createStderrLogger } from "../../src/log.js";
 import { emptyMetrics } from "../../src/runner/index.js";
 import type {
   AuditReport,
@@ -165,7 +166,7 @@ function makeFix(overrides: Partial<Fix> = {}): Fix {
 
 // Every audit setting a test does not care about, as a quiet one-page run would resolve it.
 const AUDIT_DEFAULTS = {
-  quiet: true,
+  log: createStderrLogger({ quiet: true, debug: false }),
   sourceMaps: "auto",
   threshold: undefined,
   throttling: "none",

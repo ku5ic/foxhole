@@ -9,6 +9,7 @@ import { runSemanticChecks } from "../../src/runner/semantic.js";
 import type { CollectedResources } from "../../src/runner/bundle.js";
 import type { PageAction } from "../../src/types/index.js";
 import { RunnerError } from "../../src/errors.js";
+import { stubLog } from "../helpers/log.js";
 
 vi.mock("../../src/runner/browser.js", () => ({
   createBrowser: vi.fn(),
@@ -96,7 +97,7 @@ beforeEach(() => {
 
 // The options most runner cases leave at their defaults.
 const RUNNER_DEFAULTS = {
-  quiet: true,
+  log: stubLog(),
   throttling: "none",
   concurrency: 1,
   perfRuns: 1,
@@ -111,7 +112,6 @@ const RUNNER_DEFAULTS = {
 
 describe("runAudit - navigation failure", () => {
   it("emits an errored PageResult shaped per spec when browser creation fails", async () => {
-    const stderr = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
     vi.mocked(createBrowser).mockRejectedValue(new RunnerError("Failed to launch browser"));
 
     const results = await runAudit({
@@ -134,13 +134,12 @@ describe("runAudit - navigation failure", () => {
       message: "Failed to launch browser",
     });
 
-    expect(stderr).toHaveBeenCalledWith(
-      "[foxhole] failed https://example.com/a: Failed to launch browser\n",
+    expect(RUNNER_DEFAULTS.log.warn).toHaveBeenCalledWith(
+      "failed https://example.com/a: Failed to launch browser",
     );
   });
 
   it("continues to the next URL when one page throws", async () => {
-    vi.spyOn(process.stderr, "write").mockImplementation(() => true);
     vi.mocked(createBrowser)
       .mockRejectedValueOnce(new RunnerError("Failed to launch browser"))
       .mockResolvedValueOnce({
@@ -163,7 +162,6 @@ describe("runAudit - navigation failure", () => {
   });
 
   it("returns one errored entry per URL when every page fails, without throwing", async () => {
-    vi.spyOn(process.stderr, "write").mockImplementation(() => true);
     vi.mocked(createBrowser).mockRejectedValue(new RunnerError("Failed to launch browser"));
 
     const results = await runAudit({
@@ -177,7 +175,6 @@ describe("runAudit - navigation failure", () => {
   });
 
   it("propagates non-RunnerError so programming errors are not silently swallowed", async () => {
-    vi.spyOn(process.stderr, "write").mockImplementation(() => true);
     vi.mocked(createBrowser).mockRejectedValue(new TypeError("not a runner error"));
 
     await expect(
@@ -200,7 +197,6 @@ describe("runAudit - per-category error isolation", () => {
   });
 
   it("errors a page whose document answers with an HTTP error status", async () => {
-    vi.spyOn(process.stderr, "write").mockImplementation(() => true);
     const page = makeFakePage();
     page.goto.mockResolvedValue({ status: () => 404, headers: () => ({}) });
     vi.mocked(createPage).mockResolvedValueOnce(page as never);
@@ -217,7 +213,6 @@ describe("runAudit - per-category error isolation", () => {
   });
 
   it("produces an errored category for the failed runner and keeps page status ok", async () => {
-    vi.spyOn(process.stderr, "write").mockImplementation(() => true);
     vi.mocked(runAxe).mockRejectedValueOnce(new RunnerError("Failed to run axe-core"));
 
     const results = await runAudit({
@@ -236,7 +231,6 @@ describe("runAudit - per-category error isolation", () => {
   });
 
   it("successful runners still contribute findings when a sibling runner fails", async () => {
-    vi.spyOn(process.stderr, "write").mockImplementation(() => true);
     vi.mocked(runAxe).mockRejectedValueOnce(new RunnerError("Failed to run axe-core"));
     vi.mocked(runSemanticChecks).mockResolvedValueOnce({
       findings: [
@@ -271,7 +265,6 @@ describe("runAudit - per-category error isolation", () => {
   });
 
   it("page status stays ok even when multiple runners fail", async () => {
-    vi.spyOn(process.stderr, "write").mockImplementation(() => true);
     vi.mocked(runAxe).mockRejectedValueOnce(new RunnerError("axe failed"));
     vi.mocked(runSemanticChecks).mockRejectedValueOnce(new RunnerError("semantic failed"));
 
@@ -308,7 +301,6 @@ describe("runAudit - duration_ms", () => {
   });
 
   it("populates duration_ms on a navigation-failed page", async () => {
-    vi.spyOn(process.stderr, "write").mockImplementation(() => true);
     vi.mocked(createBrowser).mockRejectedValueOnce(new RunnerError("Failed to launch browser"));
 
     const results = await runAudit({
@@ -332,8 +324,6 @@ describe("runAudit - perf-noise warning", () => {
   });
 
   it("emits the perf-noise warning when concurrency > 1 and perf is checked", async () => {
-    const stderr = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
-
     await runAudit({
       urls: ["https://example.com/a", "https://example.com/b"],
       checks: ["perf", "a11y"],
@@ -341,29 +331,24 @@ describe("runAudit - perf-noise warning", () => {
       concurrency: 2,
     });
 
-    expect(stderr).toHaveBeenCalledWith(
+    expect(RUNNER_DEFAULTS.log.warn).toHaveBeenCalledWith(
       expect.stringContaining("--concurrency > 1 with perf checks"),
     );
   });
 
   it("does not emit the warning when concurrency is 1", async () => {
-    const stderr = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
-
     await runAudit({
       urls: ["https://example.com"],
       checks: ["perf"],
       ...RUNNER_DEFAULTS,
     });
 
-    const perfWarningCalls = stderr.mock.calls.filter((args) =>
-      String(args[0]).includes("--concurrency > 1"),
+    expect(RUNNER_DEFAULTS.log.warn).not.toHaveBeenCalledWith(
+      expect.stringContaining("--concurrency > 1"),
     );
-    expect(perfWarningCalls).toHaveLength(0);
   });
 
   it("does not emit the warning when concurrency > 1 but perf is not checked", async () => {
-    const stderr = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
-
     await runAudit({
       urls: ["https://example.com/a", "https://example.com/b"],
       checks: ["a11y"],
@@ -371,15 +356,12 @@ describe("runAudit - perf-noise warning", () => {
       concurrency: 2,
     });
 
-    const perfWarningCalls = stderr.mock.calls.filter((args) =>
-      String(args[0]).includes("--concurrency > 1"),
+    expect(RUNNER_DEFAULTS.log.warn).not.toHaveBeenCalledWith(
+      expect.stringContaining("--concurrency > 1"),
     );
-    expect(perfWarningCalls).toHaveLength(0);
   });
 
   it("passes cdpPort from createBrowser to runLighthouse", async () => {
-    vi.spyOn(process.stderr, "write").mockImplementation(() => true);
-
     await runAudit({
       urls: ["https://example.com"],
       checks: ["perf"],
@@ -466,7 +448,6 @@ describe("runAudit - one browser per worker", () => {
 
 describe("runAudit - hung runners and failed cleanup", () => {
   beforeEach(() => {
-    vi.spyOn(process.stderr, "write").mockImplementation(() => true);
     vi.mocked(createBrowser).mockImplementation(() =>
       Promise.resolve({
         browser: makeFakeBrowser() as never,

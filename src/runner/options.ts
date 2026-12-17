@@ -1,12 +1,13 @@
 import type { Browser, Page } from "playwright";
 
 import type { CollectedResources } from "./bundle.js";
+import type { RunnerLog } from "./log.js";
 import type { CheckCategory, PageAction, StorageState, ThrottlingPreset } from "../types/index.js";
 
 interface RunnerOptions {
   urls: string[];
   checks: CheckCategory[];
-  quiet: boolean;
+  log: RunnerLog;
   throttling: ThrottlingPreset;
   concurrency: number;
   // Lighthouse runs per page; the median run is reported.

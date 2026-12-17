@@ -1,6 +1,7 @@
 import { formatErrorChain } from "../errors.js";
 import { createBrowser } from "./browser.js";
 import { startNetworkGuard } from "./network-guard.js";
+import type { RunnerLog } from "./log.js";
 import type { BrowserSession, RunnerOptions } from "./options.js";
 
 interface SessionPool {
@@ -36,11 +37,11 @@ async function openSession(options: RunnerOptions): Promise<BrowserSession> {
 }
 
 // A failed cleanup is reported and does not discard the pages already audited.
-async function closeSession(session: BrowserSession): Promise<void> {
+async function closeSession(session: BrowserSession, log: RunnerLog): Promise<void> {
   try {
     await session.close();
   } catch (error) {
-    process.stderr.write(`[foxhole] warning: browser cleanup failed: ${formatErrorChain(error)}\n`);
+    log.warn(`warning: browser cleanup failed: ${formatErrorChain(error)}`);
   }
 }
 
@@ -53,13 +54,13 @@ function createSessionPool(options: RunnerOptions): SessionPool {
       const current = sessions.get(worker);
       if (current?.browser.isConnected()) return current;
       sessions.delete(worker);
-      if (current !== undefined) await closeSession(current);
+      if (current !== undefined) await closeSession(current, options.log);
       const session = await openSession(options);
       sessions.set(worker, session);
       return session;
     },
     closeAll: async (): Promise<void> => {
-      await Promise.all(sessions.values().map(closeSession));
+      await Promise.all(sessions.values().map((session) => closeSession(session, options.log)));
     },
   };
 }

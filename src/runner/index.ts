@@ -34,12 +34,6 @@ interface CheckRunner {
   reloadsPage?: string;
 }
 
-function log(message: string, quiet: boolean): void {
-  if (!quiet) {
-    process.stderr.write(`[foxhole] ${message}\n`);
-  }
-}
-
 function emptyMetrics(): PerformanceMetrics {
   return {
     lcp: null,
@@ -190,14 +184,14 @@ async function runChecks(
       unscored.push(buildUnscoredCategorySummary(category, "skipped", runner.reloadsPage));
       continue;
     }
-    log(`Running ${category} checks`, options.quiet);
+    options.log.progress(`Running ${category} checks`);
     try {
       const result = await runner.run(context);
       findings.push(...result.findings);
       metrics = { ...metrics, ...result.metricsPatch };
     } catch (error) {
       const msg = formatErrorChain(error);
-      log(`${category} runner failed: ${msg}`, options.quiet);
+      options.log.progress(`${category} runner failed: ${msg}`);
       unscored.push(buildUnscoredCategorySummary(category, "errored", msg));
     }
   }
@@ -231,7 +225,7 @@ async function auditPage(
   });
   try {
     const stopBundleWatch = options.checks.includes("bundle")
-      ? watchBundleResources(page, options.quiet)
+      ? watchBundleResources(page, options.log)
       : undefined;
     await navigate(page, url);
     const bundleResources = stopBundleWatch?.() ?? Promise.resolve({ js: [], css: [], http: [] });
@@ -267,14 +261,13 @@ async function auditSinglePage(
   acquireSession: () => Promise<BrowserSession>,
 ): Promise<PageResult> {
   const pageStartTime = Date.now();
-  log(`Auditing ${url}`, options.quiet);
+  options.log.progress(`Auditing ${url}`);
   try {
     return await auditPage(url, await acquireSession(), options, pageStartTime);
   } catch (error) {
     if (!(error instanceof RunnerError)) throw error;
     const msg = formatErrorChain(error);
-    // Navigation failures always emit regardless of quiet.
-    process.stderr.write(`[foxhole] failed ${url}: ${msg}\n`);
+    options.log.warn(`failed ${url}: ${msg}`);
     return buildErroredPageResult(url, options.checks, msg, Date.now() - pageStartTime);
   }
 }
@@ -307,8 +300,8 @@ async function runWithConcurrency<T>(
 
 async function runAudit(options: RunnerOptions): Promise<PageResult[]> {
   if (options.concurrency > 1 && options.checks.includes("perf")) {
-    process.stderr.write(
-      "[foxhole] warning: --concurrency > 1 with perf checks produces noisier Lighthouse scores\n",
+    options.log.warn(
+      "warning: --concurrency > 1 with perf checks produces noisier Lighthouse scores",
     );
   }
 

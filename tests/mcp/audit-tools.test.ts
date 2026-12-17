@@ -79,6 +79,9 @@ beforeEach(() => {
   vi.mocked(buildAuditReport).mockResolvedValue(makeReport());
 });
 
+// The handlers build their own stderr logger; the quiet test below checks what it shows.
+const ANY_LOGGER: unknown = expect.any(Object);
+
 describe("run_full_audit handler", () => {
   it("calls buildAuditReport with resolved url and returns report JSON", async () => {
     const result = await runFullAuditTool.handler({ url: "https://example.com" }, NO_PROGRESS);
@@ -86,10 +89,21 @@ describe("run_full_audit handler", () => {
       expect.objectContaining({
         urls: ["https://example.com"],
         inputMode: "url",
-        quiet: true,
+        log: ANY_LOGGER,
       }),
     );
     expect(result.version).toBe(1);
+  });
+
+  it("passes a logger that hides progress and keeps warnings", async () => {
+    await runFullAuditTool.handler({ url: "https://example.com" }, NO_PROGRESS);
+    const log = vi.mocked(buildAuditReport).mock.calls[0]?.[0].log;
+    const stderr = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+
+    log?.progress("Auditing https://example.com");
+    log?.warn("failed https://example.com: down");
+
+    expect(stderr.mock.calls).toEqual([["[foxhole] failed https://example.com: down\n"]]);
   });
 
   it("uses config url when no url is provided in input", async () => {
@@ -137,7 +151,7 @@ describe("run_accessibility_audit handler", () => {
       expect.objectContaining({
         urls: ["https://example.com"],
         checks: ["a11y"],
-        quiet: true,
+        log: ANY_LOGGER,
       }),
     );
     expect(result.pages.map((page) => [page.url, page.status, page.error])).toEqual([
@@ -172,7 +186,7 @@ describe("run_performance_audit handler", () => {
       expect.objectContaining({
         urls: ["https://example.com/1", "https://example.com/2"],
         checks: ["perf"],
-        quiet: true,
+        log: ANY_LOGGER,
       }),
     );
     expect(result.pages.map((page) => page.url)).toEqual([

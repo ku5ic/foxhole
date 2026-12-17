@@ -6,6 +6,8 @@ import { RunnerError } from "../../errors.js";
 import { runAction } from "../action.js";
 import { writeGithubOutputs } from "../github.js";
 import { resolveCliAuditOptions } from "../../config/resolve-cli-options.js";
+import { debugEnabledByEnv } from "../../config/resolve-options.js";
+import { createStderrLogger } from "../../log.js";
 import { buildAuditReport, describeAuditErrors } from "../../audit/index.js";
 import { renderReport } from "../../report/index.js";
 import type { RunOptions } from "../options.js";
@@ -92,7 +94,8 @@ async function handleRun(options: RunOptions): Promise<number> {
     for (const note of notes) process.stderr.write(`[foxhole] ${note}\n`);
   }
 
-  const report = await buildAuditReport({ ...settings, quiet, sourceMaps: "auto" });
+  const log = createStderrLogger({ quiet, debug: debugEnabledByEnv() });
+  const report = await buildAuditReport({ ...settings, log, sourceMaps: "auto" });
   await writeReport(report, outputFormat, out);
   await writeGithubOutputs(report);
 

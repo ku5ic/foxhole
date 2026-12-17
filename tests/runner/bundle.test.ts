@@ -15,6 +15,7 @@ import {
   type ResourceInfo,
 } from "../../src/runner/bundle.js";
 import type { Finding } from "../../src/types/index.js";
+import { stubLog } from "../helpers/log.js";
 
 const PAGE_URL = "https://example.com";
 
@@ -904,7 +905,7 @@ describe("watchBundleResources", () => {
   it("waits for responses still being measured when it stops", async () => {
     const { page, emit } = pageWithResponses();
     const body = Promise.withResolvers<Buffer>();
-    const stop = watchBundleResources(page as never, true);
+    const stop = watchBundleResources(page as never, stubLog());
     emit({
       url: (): string => "https://example.com/app.js",
       status: (): number => 200,

@@ -5,6 +5,8 @@ import { cacheReport } from "../audit/report-store.js";
 import { MAX_PERF_RUNS } from "../config/defaults.js";
 import { boundReportForAgent } from "../audit/agent-output.js";
 import { resolveMcpAuditOptions } from "../config/resolve-mcp-options.js";
+import { debugEnabledByEnv } from "../config/resolve-options.js";
+import { createStderrLogger } from "../log.js";
 import type { McpAuditInput, ResolvedMcpAudit } from "../config/resolve-mcp-options.js";
 import { checkCategorySchema } from "../types/schema.js";
 import type { AuditReport, CheckCategory } from "../types/index.js";
@@ -65,7 +67,7 @@ async function runMcpAudit(
 ): Promise<{ report: AuditReport; reportId: string }> {
   const report = await buildAuditReport({
     ...resolved,
-    quiet: true,
+    log: createStderrLogger({ quiet: true, debug: debugEnabledByEnv() }),
     sourceMaps: "auto",
     onPageAudited: context.reportProgress,
   });

@@ -1,4 +1,5 @@
 import { runAudit } from "../runner/index.js";
+import type { RunnerLog } from "../runner/log.js";
 import { pageKey } from "../runner/finding-id.js";
 import { readAuditReport } from "./read-report.js";
 import { scorePage, scoreReport } from "./score.js";
@@ -14,7 +15,7 @@ import type { AuditReport, Finding, InputMode, PageResult } from "../types/index
 type BuildAuditOptions = AuditSettings & {
   urls: string[];
   inputMode: InputMode;
-  quiet: boolean;
+  log: RunnerLog;
   sourceMaps: "auto" | "on" | "off";
   // A local build directory to serve; root-relative urls ("/about.html") resolve against it.
   build?: string | undefined;
