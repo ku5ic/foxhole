@@ -6,6 +6,7 @@ import { RunnerError } from "../errors.js";
 import { catalog } from "../catalog/index.js";
 import { buildSemanticPath, buildTextFingerprint } from "./finding-id.js";
 import { makeFinding } from "./make-finding.js";
+import { parseEngineOutput } from "./parse-output.js";
 import { plainRuleId, sanitizeSelector } from "./sanitize.js";
 import type { Finding } from "../types/index.js";
 
@@ -32,13 +33,7 @@ const semanticCheckResultSchema = z.object({
 const semanticResultsSchema = z.array(semanticCheckResultSchema);
 
 function parseSemanticResults(raw: unknown): SemanticCheckResult[] {
-  const result = semanticResultsSchema.safeParse(raw);
-  if (!result.success) {
-    const issue = result.error.issues[0];
-    const detail = issue ? `${issue.path.join(".") || "root"}: ${issue.message}` : "unknown";
-    throw new RunnerError(`Unexpected semantic check output shape: ${detail}`);
-  }
-  return result.data;
+  return parseEngineOutput(semanticResultsSchema, raw, "semantic check output");
 }
 
 const SEMANTIC_CHECKS_SCRIPT = `(() => {

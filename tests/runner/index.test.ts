@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Browser, BrowserServer, Page } from "playwright";
 
-import { CHECK_ORDER } from "../../src/runner/check-order.js";
+import { CHECK_ORDER } from "../../src/types/check-order.js";
 import { runAudit, runWithConcurrency } from "../../src/runner/index.js";
 import { checkCategorySchema } from "../../src/types/schema.js";
 import { createBrowser, createPage } from "../../src/runner/browser.js";

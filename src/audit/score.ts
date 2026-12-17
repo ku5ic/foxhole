@@ -1,5 +1,5 @@
 import { MAX_TOTAL_JS_BYTES } from "../runner/bundle.js";
-import { CHECK_ORDER } from "../runner/check-order.js";
+import { CHECK_ORDER } from "../types/check-order.js";
 import type {
   CheckCategory,
   CategorySummary,

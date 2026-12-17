@@ -41,10 +41,6 @@ async function findFreePort(): Promise<number> {
   });
 }
 
-// Returns the Playwright browser, the BrowserServer (needed for server.close()),
-// and the Chrome CDP port that Lighthouse should connect to.
-// Audited pages are untrusted content, so the sandbox stays on unless the caller turns it off,
-// usually for root inside a container.
 // Lighthouse opens its own tab in the browser's default context, which a Playwright context's
 // storage state never reaches, so the cookies are set there too. A session cookie (expires -1)
 // goes without an expiry.
@@ -65,6 +61,10 @@ async function addDefaultContextCookies(
   }
 }
 
+// Returns the Playwright browser, the BrowserServer (needed for server.close()),
+// and the Chrome CDP port that Lighthouse should connect to.
+// Audited pages are untrusted content, so the sandbox stays on unless the caller turns it off,
+// usually for root inside a container.
 async function createBrowser(options: {
   sandbox: boolean;
   proxyServer?: string;

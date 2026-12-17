@@ -9,10 +9,9 @@ import {
 } from "./defaults.js";
 import {
   validateChecks,
-  validateConcurrency,
   validatePerfRuns,
+  validatePositiveInteger,
   validateThreshold,
-  validateWaitTimeout,
 } from "./validate.js";
 import { ConfigError } from "../errors.js";
 import { outputFormatSchema, throttlingPresetSchema } from "../types/schema.js";
@@ -107,8 +106,10 @@ function resolvePageSetup(
 ): PageSetup {
   return {
     waitFor: flags.waitFor ?? config.wait_for,
-    waitTimeout: validateWaitTimeout(
+    waitTimeout: validatePositiveInteger(
+      "--wait-timeout",
       pick(flags.waitTimeout, config.wait_timeout, DEFAULT_WAIT_TIMEOUT_MS),
+      "number of milliseconds",
     ),
     actions: config.actions ?? {},
   };
@@ -140,7 +141,8 @@ function resolveRunOptions(
       throttlingPresetSchema.options,
       pick(rawOptions.throttling, fromConfig.throttling, DEFAULT_THROTTLING),
     ),
-    concurrency: validateConcurrency(
+    concurrency: validatePositiveInteger(
+      "--concurrency",
       pick(rawOptions.concurrency, fromConfig.concurrency, DEFAULT_CONCURRENCY),
     ),
     perfRuns: validatePerfRuns(pick(rawOptions.perfRuns, fromConfig.perf_runs, DEFAULT_PERF_RUNS)),

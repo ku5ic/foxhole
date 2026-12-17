@@ -83,7 +83,7 @@ async function resolveCliAuditOptions(
     // The CLI audits what its user names, private addresses included.
     blockPrivateNetwork: false,
     ...targets,
-    build: targets.inputMode === "build" ? input.build : undefined,
+    build: input.build,
     baseline: input.baseline,
   };
 }

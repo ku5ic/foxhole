@@ -10,6 +10,7 @@ import type { AuditReport } from "../../src/types/index.js";
 import { z } from "zod";
 
 import { auditReportSchema } from "../../src/types/schema.js";
+import { hasImageAlt } from "../helpers/reports.js";
 
 const execFileAsync = promisify(execFile);
 const repoRoot = path.resolve(import.meta.dirname, "..", "..");
@@ -53,10 +54,6 @@ async function auditBuildPage(
     ...extraArgs,
   ]);
   return auditReportSchema.parse(JSON.parse(stdout));
-}
-
-function hasImageAlt(report: AuditReport): boolean {
-  return report.pages[0]?.findings.some((finding) => finding.rule_id === "a11y/image-alt") ?? false;
 }
 
 const failedRunSchema = z.object({ stdout: z.string() });

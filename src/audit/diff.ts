@@ -7,7 +7,7 @@ import type {
   Severity,
 } from "../types/index.js";
 import { pageKey } from "../runner/finding-id.js";
-import { CHECK_ORDER } from "../runner/check-order.js";
+import { CHECK_ORDER } from "../types/check-order.js";
 import { emptyMetrics } from "../runner/empty-metrics.js";
 import { SEVERITY_RANK } from "./prioritize.js";
 

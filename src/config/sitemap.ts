@@ -2,7 +2,7 @@ import zlib from "node:zlib";
 
 import { ConfigError } from "../errors.js";
 import { DEFAULT_MAX_URLS } from "./defaults.js";
-import { validateMaxUrls, validateUrl } from "./validate.js";
+import { validatePositiveInteger, validateUrl } from "./validate.js";
 
 // The sitemaps protocol caps a sitemap at 50 MB uncompressed.
 const MAX_SITEMAP_BYTES = 50 * 1024 * 1024;
@@ -163,7 +163,7 @@ async function resolveSitemapTargets(flags: {
   if (conflict !== undefined) {
     throw new ConfigError(`--sitemap and --${conflict} are mutually exclusive`);
   }
-  const maxUrls = validateMaxUrls(flags.maxUrls ?? DEFAULT_MAX_URLS);
+  const maxUrls = validatePositiveInteger("--max-urls", flags.maxUrls ?? DEFAULT_MAX_URLS);
   return { ...(await readSitemapUrls(flags.sitemap, maxUrls)), inputMode: "sitemap" };
 }
 

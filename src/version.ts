@@ -17,18 +17,33 @@ function readPackageJsonVersion(packageJsonPath: string): string {
   }
 }
 
+// Installed versions cannot change while the process runs, so each is read once.
+const versions = new Map<string, string>();
+
+function cachedVersion(name: string, read: () => string): string {
+  const known = versions.get(name);
+  if (known !== undefined) return known;
+  const version = read();
+  versions.set(name, version);
+  return version;
+}
+
 function readFoxholeVersion(): string {
-  const dir = path.dirname(url.fileURLToPath(import.meta.url));
-  return readPackageJsonVersion(path.resolve(dir, "..", "package.json"));
+  return cachedVersion("foxhole", () => {
+    const dir = path.dirname(url.fileURLToPath(import.meta.url));
+    return readPackageJsonVersion(path.resolve(dir, "..", "package.json"));
+  });
 }
 
 // Resolved the way Node resolves imports, so a hoisted install finds the package beside foxhole.
 function readDependencyVersion(name: string): string {
-  try {
-    return readPackageJsonVersion(createRequire(import.meta.url).resolve(`${name}/package.json`));
-  } catch {
-    return "unknown";
-  }
+  return cachedVersion(name, () => {
+    try {
+      return readPackageJsonVersion(createRequire(import.meta.url).resolve(`${name}/package.json`));
+    } catch {
+      return "unknown";
+    }
+  });
 }
 
 export { readFoxholeVersion, readDependencyVersion };

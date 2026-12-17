@@ -6,6 +6,7 @@ import { RunnerError } from "../errors.js";
 import { catalog } from "../catalog/index.js";
 import { buildTextFingerprint } from "./finding-id.js";
 import { makeFinding } from "./make-finding.js";
+import { parseEngineOutput } from "./parse-output.js";
 import type { CatalogEntry } from "../catalog/entry.js";
 import type { Finding, PerformanceMetrics, Severity, ThrottlingPreset } from "../types/index.js";
 
@@ -89,18 +90,16 @@ function parseLighthouseResults(lhr: unknown): {
   audits: Record<string, LighthouseAudit>;
   categories: Record<string, LighthouseCategory>;
 } {
-  const result = lighthouseLhrPartsSchema.safeParse(lhr);
-  if (!result.success) {
-    const issue = result.error.issues[0];
-    const detail = issue ? `${issue.path.join(".") || "root"}: ${issue.message}` : "unknown";
-    throw new RunnerError(`Unexpected Lighthouse result shape: ${detail}`);
-  }
+  const { audits, categories, runtimeError } = parseEngineOutput(
+    lighthouseLhrPartsSchema,
+    lhr,
+    "Lighthouse result",
+  );
   // A failed load still yields audits, scored against an error page.
-  const { runtimeError } = result.data;
   if (runtimeError) {
     throw new RunnerError(`Lighthouse runtime error ${runtimeError.code}: ${runtimeError.message}`);
   }
-  return { audits: result.data.audits, categories: result.data.categories };
+  return { audits, categories };
 }
 
 interface LighthousePresetSettings {

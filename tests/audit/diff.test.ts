@@ -1,29 +1,9 @@
 import { describe, it, expect } from "vitest";
 
 import { compareVerdict, diffReports } from "../../src/audit/diff.js";
-import type { AuditReport, Finding, PageResult, RunDiff, Severity } from "../../src/types/index.js";
+import type { AuditReport, PageResult, RunDiff, Severity } from "../../src/types/index.js";
 import { emptyMetrics } from "../../src/runner/empty-metrics.js";
-
-function makeFinding(overrides: Partial<Finding> = {}): Finding {
-  return {
-    id: "test-finding",
-    kind: null,
-    accepted: false,
-    category: "a11y",
-    severity: "minor",
-    effort: "low",
-    rule_id: "a11y/test",
-    title: "Test finding",
-    description: "A test finding.",
-    recommendation: "Fix it.",
-    selector: null,
-    wcag: null,
-    impact: null,
-    source: null,
-    url: "https://example.com",
-    ...overrides,
-  };
-}
+import { makeFinding } from "../helpers/reports.js";
 
 function basePage(overrides: Partial<PageResult> = {}): PageResult {
   return {

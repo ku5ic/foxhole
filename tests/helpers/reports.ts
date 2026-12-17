@@ -106,6 +106,11 @@ function makeFinding(overrides: Partial<Finding> = {}): Finding {
   };
 }
 
+// Whether the first page reports the image-alt rule, the fixture pages' known violation.
+function hasImageAlt(report: AuditReport): boolean {
+  return report.pages[0]?.findings.some((finding) => finding.rule_id === "a11y/image-alt") ?? false;
+}
+
 function makePage(categories: CategorySummary[], findings: Finding[] = []): PageResult {
   return {
     url: "https://example.com",
@@ -186,6 +191,7 @@ export {
   AUDIT_DEFAULTS,
   emptyReport,
   erroredCategory,
+  hasImageAlt,
   makeFinding,
   makeFix,
   makePage,

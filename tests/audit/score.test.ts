@@ -7,42 +7,8 @@ import type {
   PageResult,
   PerformanceMetrics,
 } from "../../src/types/index.js";
-
-function makeFinding(overrides: Partial<Finding> = {}): Finding {
-  return {
-    id: "test-finding",
-    category: "a11y",
-    severity: "minor",
-    effort: "low",
-    rule_id: "a11y/test",
-    title: "Test finding",
-    description: "A test finding.",
-    recommendation: "Fix it.",
-    selector: null,
-    wcag: null,
-    impact: null,
-    source: null,
-    kind: null,
-    accepted: false,
-    url: "https://example.com",
-    ...overrides,
-  };
-}
-
-function emptyMetrics(): PerformanceMetrics {
-  return {
-    lcp: null,
-    fid: null,
-    cls: null,
-    fcp: null,
-    ttfb: null,
-    tbt: null,
-    performance_score: null,
-    accessibility_score: null,
-    bundle_size: null,
-    framework_bundle_size: null,
-  };
-}
+import { emptyMetrics } from "../../src/runner/empty-metrics.js";
+import { makeFinding } from "../helpers/reports.js";
 
 function makePageResult(
   findings: Finding[],

@@ -1,5 +1,6 @@
 import { CATEGORY_LABELS } from "./labels.js";
 import { wasRequested } from "./requested.js";
+import { severitySchema } from "../types/schema.js";
 import type {
   AuditReport,
   CategorySummary,
@@ -8,12 +9,6 @@ import type {
   PageResult,
   PerformanceMetrics,
 } from "../types/index.js";
-
-const SEVERITY_ORDER: Record<string, number> = {
-  critical: 0,
-  major: 1,
-  minor: 2,
-};
 
 // Page-derived strings (URLs, error messages, finding text) must not open code spans, HTML tags,
 // or links when the report is rendered.
@@ -188,7 +183,8 @@ function renderFindings(findings: Finding[]): string {
   for (const [category, catFindings] of byCategory) {
     lines.push(`### ${CATEGORY_LABELS[category]}`, "");
     const sorted = catFindings.toSorted(
-      (a, b) => (SEVERITY_ORDER[a.severity] ?? 3) - (SEVERITY_ORDER[b.severity] ?? 3),
+      (a, b) =>
+        severitySchema.options.indexOf(a.severity) - severitySchema.options.indexOf(b.severity),
     );
     lines.push(...sorted.flatMap((finding) => renderFinding(finding)));
   }

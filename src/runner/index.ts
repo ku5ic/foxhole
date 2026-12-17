@@ -12,7 +12,7 @@ import { analyzeBundle, watchBundleResources } from "./bundle.js";
 import type { BundleRunnerResult } from "./bundle.js";
 import type { RunnerLog } from "./log.js";
 import type { BrowserSession, PageContext, RunnerOptions } from "./options.js";
-import { CHECK_ORDER } from "./check-order.js";
+import { CHECK_ORDER } from "../types/check-order.js";
 import { emptyMetrics } from "./empty-metrics.js";
 import { createSessionPool } from "./session-pool.js";
 import { withTimeout } from "./timeout.js";

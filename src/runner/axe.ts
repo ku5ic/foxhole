@@ -8,6 +8,7 @@ import { RunnerError } from "../errors.js";
 import { catalog } from "../catalog/index.js";
 import { buildSemanticPath, buildTextFingerprint } from "./finding-id.js";
 import { makeFinding } from "./make-finding.js";
+import { parseEngineOutput } from "./parse-output.js";
 import type { MakeFindingArgs } from "./make-finding.js";
 import { plainRuleId, sanitizeSelector } from "./sanitize.js";
 import type { Finding, Severity } from "../types/index.js";
@@ -36,13 +37,7 @@ const axeViolationsSchema = z.array(axeViolationSchema);
 type AxeViolation = z.infer<typeof axeViolationSchema>;
 
 function parseAxeViolations(raw: unknown): AxeViolation[] {
-  const result = axeViolationsSchema.safeParse(raw);
-  if (!result.success) {
-    const issue = result.error.issues[0];
-    const detail = issue ? `${issue.path.join(".") || "root"}: ${issue.message}` : "unknown";
-    throw new RunnerError(`Unexpected axe-core output shape: ${detail}`);
-  }
-  return result.data;
+  return parseEngineOutput(axeViolationsSchema, raw, "axe-core output");
 }
 
 const AXE_RULE_LIST_URL =

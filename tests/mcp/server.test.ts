@@ -1,6 +1,4 @@
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { CallToolResultSchema } from "@modelcontextprotocol/sdk/types.js";
-import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { z } from "zod";
@@ -9,6 +7,7 @@ import { buildAuditReport } from "../../src/audit/index.js";
 import { RunnerError } from "../../src/errors.js";
 import { createMcpServer } from "../../src/mcp/index.js";
 import { emptyReport } from "../helpers/reports.js";
+import { callTool } from "../helpers/mcp.js";
 import { readAuditReport } from "../../src/audit/read-report.js";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -22,10 +21,6 @@ const itemsSchema = z.object({ enum: z.array(z.string()).optional() });
 const propertySchema = z.object({ type: z.string().optional(), items: itemsSchema.optional() });
 const inputPropertiesSchema = z.record(z.string(), propertySchema);
 const textContentSchema = z.array(z.object({ text: z.string() }));
-
-async function call(name: string, args: Record<string, unknown>): Promise<CallToolResult> {
-  return CallToolResultSchema.parse(await client.callTool({ name, arguments: args }));
-}
 
 vi.mock("../../src/audit/index.js", () => ({ buildAuditReport: vi.fn() }));
 vi.mock("../../src/config/discover.js", () => ({
@@ -79,7 +74,7 @@ describe("tool listing", () => {
 
 describe("tool calls", () => {
   it("returns the report as structured content as well as text", async () => {
-    const result = await call("run_full_audit", { url: "https://example.com" });
+    const result = await callTool(client, "run_full_audit", { url: "https://example.com" });
 
     expect(result.isError).toBeFalsy();
     const [content] = textContentSchema.parse(result.content);
@@ -136,10 +131,10 @@ describe("tool calls", () => {
 describe("follow-up tools by report_id", () => {
   it("ranks and filters the fixes of an audit the server just ran", async () => {
     vi.mocked(buildAuditReport).mockResolvedValue(sampleReport);
-    const audit = await call("run_full_audit", { url: "https://example.com" });
+    const audit = await callTool(client, "run_full_audit", { url: "https://example.com" });
     const reportId = audit.structuredContent?.["report_id"];
 
-    const fixes = await call("get_prioritized_fixes", {
+    const fixes = await callTool(client, "get_prioritized_fixes", {
       report_id: reportId,
       severity: ["critical"],
     });
@@ -152,10 +147,12 @@ describe("follow-up tools by report_id", () => {
 
   it("compares two audits by their report ids", async () => {
     vi.mocked(buildAuditReport).mockResolvedValue(sampleReport);
-    const before = await call("run_accessibility_audit", { url: "https://example.com" });
-    const after = await call("run_performance_audit", { url: "https://example.com" });
+    const before = await callTool(client, "run_accessibility_audit", {
+      url: "https://example.com",
+    });
+    const after = await callTool(client, "run_performance_audit", { url: "https://example.com" });
 
-    const diff = await call("compare_runs", {
+    const diff = await callTool(client, "compare_runs", {
       before_report_id: before.structuredContent?.["report_id"],
       after_report_id: after.structuredContent?.["report_id"],
     });
@@ -167,7 +164,7 @@ describe("follow-up tools by report_id", () => {
 
 describe("build input", () => {
   it("serves a build inside the working directory and audits its paths", async () => {
-    await call("run_accessibility_audit", {
+    await callTool(client, "run_accessibility_audit", {
       build: "tests/fixtures/static",
       urls: ["/index.html"],
     });
@@ -179,7 +176,10 @@ describe("build input", () => {
   });
 
   it("refuses a build outside the working directory", async () => {
-    const result = await call("run_accessibility_audit", { build: "..", urls: ["/index.html"] });
+    const result = await callTool(client, "run_accessibility_audit", {
+      build: "..",
+      urls: ["/index.html"],
+    });
 
     expect(result.isError).toBe(true);
     expect(buildAuditReport).not.toHaveBeenCalled();

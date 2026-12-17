@@ -1,43 +1,9 @@
 import { describe, it, expect } from "vitest";
 
 import { summarizeReport } from "../../src/audit/summarize.js";
-import type { Finding, PageResult, PerformanceMetrics } from "../../src/types/index.js";
-
-function emptyMetrics(): PerformanceMetrics {
-  return {
-    lcp: null,
-    fid: null,
-    cls: null,
-    fcp: null,
-    ttfb: null,
-    tbt: null,
-    performance_score: null,
-    accessibility_score: null,
-    bundle_size: null,
-    framework_bundle_size: null,
-  };
-}
-
-function makeFinding(overrides: Partial<Finding> = {}): Finding {
-  return {
-    id: "f1",
-    category: "a11y",
-    severity: "minor",
-    effort: "low",
-    rule_id: "a11y/test",
-    title: "Test",
-    description: "Desc",
-    recommendation: "Fix it",
-    selector: null,
-    wcag: null,
-    impact: null,
-    source: null,
-    kind: null,
-    accepted: false,
-    url: "https://example.com",
-    ...overrides,
-  };
-}
+import type { Finding, PageResult } from "../../src/types/index.js";
+import { emptyMetrics } from "../../src/runner/empty-metrics.js";
+import { makeFinding } from "../helpers/reports.js";
 
 function makePage(findings: Finding[]): PageResult {
   return {

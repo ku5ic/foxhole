@@ -3,7 +3,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 
 import { buildAuditReport } from "../../src/audit/index.js";
-import { AUDIT_DEFAULTS } from "../helpers/reports.js";
+import { AUDIT_DEFAULTS, hasImageAlt } from "../helpers/reports.js";
 import type { AuditReport, CheckCategory, PageAction } from "../../src/types/index.js";
 
 const fixtureBuild = path.resolve(import.meta.dirname, "..", "fixtures", "static");
@@ -20,10 +20,6 @@ function auditTabs(
     inputMode: "build",
     actions,
   });
-}
-
-function hasImageAlt(report: AuditReport): boolean {
-  return report.pages[0]?.findings.some((finding) => finding.rule_id === "a11y/image-alt") ?? false;
 }
 
 const OPEN_GALLERY: PageAction[] = [

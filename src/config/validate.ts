@@ -46,9 +46,9 @@ function validateThreshold(raw: number): number {
   return raw;
 }
 
-function validateConcurrency(raw: number): number {
+function validatePositiveInteger(flag: string, raw: number, unit = "integer"): number {
   if (!Number.isSafeInteger(raw) || raw < 1) {
-    throw new ConfigError(`--concurrency must be a positive integer (got ${String(raw)})`);
+    throw new ConfigError(`${flag} must be a positive ${unit} (got ${String(raw)})`);
   }
   return raw;
 }
@@ -62,28 +62,10 @@ function validatePerfRuns(raw: number): number {
   return raw;
 }
 
-function validateMaxUrls(raw: number): number {
-  if (!Number.isSafeInteger(raw) || raw < 1) {
-    throw new ConfigError(`--max-urls must be a positive integer (got ${String(raw)})`);
-  }
-  return raw;
-}
-
-function validateWaitTimeout(raw: number): number {
-  if (!Number.isSafeInteger(raw) || raw < 1) {
-    throw new ConfigError(
-      `--wait-timeout must be a positive number of milliseconds (got ${String(raw)})`,
-    );
-  }
-  return raw;
-}
-
 export {
   validateUrl,
   validateChecks,
   validateThreshold,
-  validateConcurrency,
-  validateMaxUrls,
   validatePerfRuns,
-  validateWaitTimeout,
+  validatePositiveInteger,
 };
