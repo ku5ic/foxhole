@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 
 import { catalog } from "../../src/catalog/index.js";
+import { defaultAxeRuleIds } from "../../src/runner/axe.js";
 import { lighthousePerformanceAuditIds } from "../../src/runner/lighthouse.js";
 
 const CHECK_CATEGORIES = ["a11y", "perf", "semantic", "bundle"] as const;
@@ -100,6 +101,13 @@ describe("catalog coverage", () => {
       .map((entry) => entry.vendor_rule_id)
       .filter((id) => id === null || !auditIds.has(id));
     expect(unknown).toEqual([]);
+  });
+
+  it("describes every axe rule that axe.run() runs by default", async () => {
+    const catalogued = new Set(Object.values(catalog).map((entry) => entry.vendor_rule_id));
+    const defaultRules = await defaultAxeRuleIds();
+    const missing = defaultRules.difference(catalogued);
+    expect([...missing]).toEqual([]);
   });
 
   it("contains the seven semantic rules", () => {

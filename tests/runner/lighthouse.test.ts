@@ -165,31 +165,37 @@ describe("mapLighthouseAuditToFinding - passing audits", () => {
   });
 });
 
+describe("mapLighthouseAuditToFinding - catalog miss severity and docs", () => {
+  it.each([
+    [30, "critical"],
+    [10, "major"],
+    [0, "minor"],
+  ])("takes severity from a category weight of %s", (weight, severity) => {
+    const finding = mapLighthouseAuditToFinding(
+      makeAudit({ id: "unknown-audit", score: 0 }),
+      PAGE_URL,
+      weight,
+    );
+    expect(finding?.severity).toBe(severity);
+  });
+
+  it("links the audit's own documentation", () => {
+    const finding = mapLighthouseAuditToFinding(
+      makeAudit({
+        id: "unknown-audit",
+        description:
+          "Slow. [Learn how to fix it](https://developer.chrome.com/docs/lighthouse/performance/unknown-audit/).",
+      }),
+      PAGE_URL,
+      0,
+    );
+    expect(finding?.recommendation).toContain(
+      "https://developer.chrome.com/docs/lighthouse/performance/unknown-audit/",
+    );
+  });
+});
+
 describe("mapLighthouseAuditToFinding - catalog miss fallback", () => {
-  it("maps score < 0.5 to critical when rule is not catalogued", () => {
-    const finding = mapLighthouseAuditToFinding(
-      makeAudit({ id: "unknown-audit", score: 0.4 }),
-      PAGE_URL,
-    );
-    expect(finding?.severity).toBe("critical");
-  });
-
-  it("maps score 0.5-0.89 to major when rule is not catalogued", () => {
-    const finding = mapLighthouseAuditToFinding(
-      makeAudit({ id: "unknown-audit", score: 0.7 }),
-      PAGE_URL,
-    );
-    expect(finding?.severity).toBe("major");
-  });
-
-  it("maps null score to critical for binary audits when rule is not catalogued", () => {
-    const finding = mapLighthouseAuditToFinding(
-      makeAudit({ id: "unknown-audit", score: null, scoreDisplayMode: "binary" }),
-      PAGE_URL,
-    );
-    expect(finding?.severity).toBe("critical");
-  });
-
   it("uses generic recommendation referencing audit id when not catalogued", () => {
     const finding = mapLighthouseAuditToFinding(
       makeAudit({ id: "unknown-audit", score: 0.4 }),

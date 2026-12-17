@@ -7,7 +7,7 @@ import { catalogLookup } from "./catalog-lookup.js";
 import { buildTextFingerprint } from "./finding-id.js";
 import { makeFinding } from "./make-finding.js";
 import type { CatalogEntry } from "../catalog/index.js";
-import type { Finding, PerformanceMetrics, ThrottlingPreset } from "../types/index.js";
+import type { Finding, PerformanceMetrics, Severity, ThrottlingPreset } from "../types/index.js";
 
 interface LighthouseRunnerResult {
   metrics: PerformanceMetrics;
@@ -26,7 +26,7 @@ interface LighthouseAudit {
 
 interface LighthouseCategory {
   score: number | null;
-  auditRefs: { id: string }[];
+  auditRefs: { id: string; weight?: number }[];
 }
 
 // Throttling values sourced from lighthouse/core/config/constants.js at lighthouse@13.1.0.
@@ -84,7 +84,7 @@ const lighthouseAuditEntrySchema = z.object({
   numericValue: z.number().optional(),
 });
 
-const lighthouseAuditRefSchema = z.object({ id: z.string() });
+const lighthouseAuditRefSchema = z.object({ id: z.string(), weight: z.number().optional() });
 
 const lighthouseCategoryEntrySchema = z.object({
   score: z.number().nullable(),
@@ -202,10 +202,31 @@ function extractMetrics(
   };
 }
 
-// Catalog text when the audit is catalogued, else Lighthouse's own text and a score-based severity.
+// How much an audit moves the performance score. In Lighthouse 13's default config LCP, CLS
+// and TBT weigh 25 or more, FCP and Speed Index 10, and every insight and diagnostic 0.
+const CRITICAL_WEIGHT = 25;
+
+function severityFromWeight(weight: number): Severity {
+  if (weight >= CRITICAL_WEIGHT) return "critical";
+  return weight > 0 ? "major" : "minor";
+}
+
+// Lighthouse descriptions end with a Markdown "Learn more" link to the audit's docs.
+const DOCS_LINK = /\]\((https:\/\/[^)\s]+)\)/;
+
+function missRecommendation(audit: LighthouseAudit): string {
+  const docsUrl = DOCS_LINK.exec(audit.description)?.[1];
+  return docsUrl === undefined
+    ? `Review this audit in the Lighthouse documentation: ${audit.id}`
+    : `See the Lighthouse documentation for ${audit.id}: ${docsUrl}`;
+}
+
+// Catalog text when the audit is catalogued, else Lighthouse's own text, a severity from the
+// audit's weight in the performance score, and a link to its docs.
 function describeAudit(
   audit: LighthouseAudit,
   entry: CatalogEntry | undefined,
+  weight: number,
 ): Pick<Finding, "severity" | "effort" | "title" | "description" | "recommendation"> {
   if (entry) {
     return {
@@ -217,11 +238,11 @@ function describeAudit(
     };
   }
   return {
-    severity: audit.score === null || audit.score < 0.5 ? "critical" : "major",
+    severity: severityFromWeight(weight),
     effort: "medium",
     title: audit.title,
     description: audit.description,
-    recommendation: `Review this audit in the Lighthouse documentation: ${audit.id}`,
+    recommendation: missRecommendation(audit),
   };
 }
 
@@ -233,7 +254,11 @@ const PASSING_SCORE = new Map([
   ["metricSavings", 1],
 ]);
 
-function mapLighthouseAuditToFinding(audit: LighthouseAudit, pageUrl: string): Finding | null {
+function mapLighthouseAuditToFinding(
+  audit: LighthouseAudit,
+  pageUrl: string,
+  weight = 0,
+): Finding | null {
   // notApplicable, informative, and manual audits carry no pass/fail score (ADR 2).
   const { scoreDisplayMode } = audit;
   const passingScore = PASSING_SCORE.get(scoreDisplayMode ?? "");
@@ -244,6 +269,7 @@ function mapLighthouseAuditToFinding(audit: LighthouseAudit, pageUrl: string): F
   const { severity, effort, title, description, recommendation } = describeAudit(
     audit,
     catalogLookup(ruleId),
+    weight,
   );
 
   // Numeric and savings displayValues change every run ("480 ms" vs "560 ms"), so they
@@ -311,13 +337,16 @@ async function runLighthouse(
 
     const metrics = extractMetrics(audits, categories);
     const auditCategoryMap = buildAuditCategoryMap(categories);
+    const weights = new Map(
+      (categories.performance?.auditRefs ?? []).map((ref) => [ref.id, ref.weight ?? 0]),
+    );
 
     const findings: Finding[] = [];
     for (const [auditId, audit] of Object.entries(audits)) {
       // Lighthouse accessibility audits are dropped: axe-core owns a11y (ADR 2).
       // Best-practices and SEO are out of scope for v1.
       if (auditCategoryMap.get(auditId) !== "performance") continue;
-      const finding = mapLighthouseAuditToFinding(audit, pageUrl);
+      const finding = mapLighthouseAuditToFinding(audit, pageUrl, weights.get(auditId));
       if (finding !== null) findings.push(finding);
     }
 

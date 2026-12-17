@@ -94,14 +94,13 @@ A rule with no catalog entry takes its severity from the engine. axe-core impact
 | `minor`         | `minor`          |
 | undefined/other | `major`          |
 
-Lighthouse score, for `binary`, `numeric` and `metricSavings` audits only (`src/runner/lighthouse.ts`). A `metricSavings` audit scores 0, 0.5 or 1 and passes only at 1:
+Lighthouse audits, for `binary`, `numeric` and `metricSavings` audits only (`src/runner/lighthouse.ts`). The score decides whether an audit is a finding: `binary` and `numeric` pass at 0.9, `metricSavings` (scored 0, 0.5 or 1) only at 1. A catalogued audit takes the catalog's severity. An audit the catalog lacks takes its severity from its weight in the performance score, and its recommendation links the docs URL from Lighthouse's own description:
 
-| Score condition                                           | Foxhole severity |
-| --------------------------------------------------------- | ---------------- |
-| `score === null`                                          | `critical`       |
-| `score < 0.5`                                             | `critical`       |
-| `0.5 <= score < 0.9`, or `metricSavings` below 1          | `major`          |
-| `score >= 0.9` (`binary`, `numeric`), 1 (`metricSavings`) | omit (passing)   |
+| Weight in the performance category          | Foxhole severity |
+| ------------------------------------------- | ---------------- |
+| 25 or more (LCP, CLS, TBT in Lighthouse 13) | `critical`       |
+| above 0 (FCP, Speed Index)                  | `major`          |
+| 0 (insights, diagnostics, hidden audits)    | `minor`          |
 
 **`default_effort`**
 

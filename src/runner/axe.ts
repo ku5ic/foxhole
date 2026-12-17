@@ -185,11 +185,32 @@ async function runAxe(page: Page, pageUrl: string): Promise<AxeRunnerResult> {
   }
 }
 
+// axe-core's own bookkeeping, read only for defaultAxeRuleIds and checked by schema, so a
+// change in axe's internals fails loudly instead of silently.
+const tagsSchema = z.array(z.string());
+const axeRuleSchema = z.object({ id: z.string(), enabled: z.boolean(), tags: tagsSchema });
+const axeInternalsSchema = z.object({
+  _audit: z.object({ tagExclude: tagsSchema, rules: z.array(axeRuleSchema) }),
+});
+
+// The rules axe.run() runs with no options: enabled ones, minus the tags axe excludes by default
+// (experimental, deprecated). The public getRules() lacks the enabled flag.
+async function defaultAxeRuleIds(): Promise<Set<string>> {
+  const { default: axe } = await import("axe-core");
+  const { _audit } = axeInternalsSchema.parse(axe);
+  const excluded = new Set(_audit.tagExclude);
+  return new Set(
+    _audit.rules
+      .filter((rule) => rule.enabled && rule.tags.every((tag) => !excluded.has(tag)))
+      .map((rule) => rule.id),
+  );
+}
+
 export { runAxe };
 /**
 @internal
 */
-export { mapAxeViolationToFindings, parseAxeViolations };
+export { defaultAxeRuleIds, mapAxeViolationToFindings, parseAxeViolations };
 /**
 @internal
 */
