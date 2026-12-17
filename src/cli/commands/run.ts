@@ -9,6 +9,7 @@ import { discoverConfig } from "../../config/discover.js";
 import type { DiscoveredConfig } from "../../config/discover.js";
 import { resolveRunOptions, splitList } from "../../config/resolve-options.js";
 import { resolveTargets } from "../../config/resolve-targets.js";
+import { resolveAuth } from "../../config/auth.js";
 import { buildAuditReport, countAuditErrors } from "../../audit/index.js";
 import { renderReport } from "../../report/index.js";
 import type { RunOptions } from "../options.js";
@@ -53,6 +54,13 @@ function registerRunCommand(program: Command): void {
     .option("--quiet", "suppress progress output")
     .option("--exclude-framework", "exclude framework findings from score computation")
     .option(
+      "--header <name:value>",
+      "HTTP header for the audited origin; repeatable. Lighthouse sends it to every host the page loads from",
+      (value: string, previous: string[] | undefined) =>
+        previous === undefined ? [value] : [...previous, value],
+    )
+    .option("--storage-state <file>", "Playwright storage state file with cookies to send")
+    .option(
       "--baseline <report>",
       "audit JSON whose findings count as accepted: reported, but left out of the score",
     )
@@ -83,6 +91,8 @@ type AuditSettings = Pick<
   | "perfRuns"
   | "excludeFramework"
   | "sandbox"
+  | "headers"
+  | "storageState"
 >;
 
 function auditTargets(
@@ -134,7 +144,8 @@ async function handleRun(options: RunOptions): Promise<number> {
 
   const { outputFormat, out, ...settings } = resolveRunOptions(options, discovered?.config);
 
-  const report = await auditTargets(targets, options, { ...settings, quiet });
+  const auth = await resolveAuth(options, discovered);
+  const report = await auditTargets(targets, options, { ...settings, ...auth, quiet });
   await writeReport(report, outputFormat, out);
   await writeGithubOutputs(report);
 

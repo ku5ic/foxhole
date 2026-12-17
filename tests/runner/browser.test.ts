@@ -125,6 +125,8 @@ describe("findFreePort", () => {
   });
 });
 
+const NO_AUTH = { origin: "https://example.com", headers: {}, storageState: undefined };
+
 describe("createPage", () => {
   it("throws RunnerError with the original cause when browser.newPage rejects", async () => {
     const cause = new Error("page creation failed");
@@ -132,11 +134,11 @@ describe("createPage", () => {
       newPage: vi.fn().mockRejectedValue(cause),
     } as unknown as Browser;
 
-    await expect(createPage(browser)).rejects.toMatchObject({
+    await expect(createPage(browser, NO_AUTH)).rejects.toMatchObject({
       message: "Failed to create browser page",
       cause,
     });
-    await expect(createPage(browser)).rejects.toBeInstanceOf(RunnerError);
+    await expect(createPage(browser, NO_AUTH)).rejects.toBeInstanceOf(RunnerError);
   });
 });
 

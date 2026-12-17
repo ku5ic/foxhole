@@ -100,6 +100,8 @@ const RUNNER_DEFAULTS = {
   perfRuns: 1,
   sandbox: true,
   blockPrivateNetwork: false,
+  headers: {},
+  storageState: undefined,
 } as const;
 
 describe("runAudit - navigation failure", () => {
@@ -380,12 +382,11 @@ describe("runAudit - perf-noise warning", () => {
       throttling: "desktop",
     });
 
-    expect(vi.mocked(runLighthouse)).toHaveBeenCalledWith(
-      "https://example.com",
-      9222,
-      "desktop",
-      1,
-    );
+    expect(vi.mocked(runLighthouse)).toHaveBeenCalledWith("https://example.com", 9222, {
+      throttling: "desktop",
+      runCount: 1,
+      extraHeaders: {},
+    });
   });
 });
 

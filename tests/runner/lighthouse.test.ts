@@ -33,6 +33,7 @@ function loadFixture(): RawFixture {
 }
 
 const PAGE_URL = "https://example.com";
+const ONE_DESKTOP_RUN = { throttling: "desktop", runCount: 1, extraHeaders: {} } as const;
 
 function makeAudit(overrides: Partial<LighthouseAudit> = {}): LighthouseAudit {
   return {
@@ -528,7 +529,7 @@ describe("runLighthouse", () => {
       lhr: { audits, categories, runtimeError },
     } as never);
 
-    await expect(runLighthouse(PAGE_URL, 9222, "desktop")).rejects.toThrow(
+    await expect(runLighthouse(PAGE_URL, 9222, ONE_DESKTOP_RUN)).rejects.toThrow(
       new RunnerError("Lighthouse runtime error NO_FCP: The page did not paint any content."),
     );
   });
@@ -537,7 +538,7 @@ describe("runLighthouse", () => {
     const { audits, categories } = loadFixture();
     vi.mocked(lighthouse).mockResolvedValue({ lhr: { audits, categories } } as never);
 
-    const result = await runLighthouse(PAGE_URL, 9222, "desktop");
+    const result = await runLighthouse(PAGE_URL, 9222, ONE_DESKTOP_RUN);
 
     expect(result.findings.length).toBeGreaterThan(0);
   });
@@ -574,7 +575,7 @@ describe("runLighthouse", () => {
       } as never);
     }
 
-    const result = await runLighthouse(PAGE_URL, 9222, "desktop", 3);
+    const result = await runLighthouse(PAGE_URL, 9222, { ...ONE_DESKTOP_RUN, runCount: 3 });
 
     expect(lighthouse).toHaveBeenCalledTimes(3);
     expect(result.metrics.lcp).toBe(2222);

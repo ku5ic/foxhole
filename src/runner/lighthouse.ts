@@ -299,12 +299,15 @@ async function runLighthouseOnce(
   pageUrl: string,
   port: number,
   presetSettings: LighthousePresetSettings,
+  extraHeaders: Record<string, string>,
 ): Promise<ParsedLighthouseResult> {
   const result = await lighthouse(pageUrl, {
     port,
     output: "json",
     logLevel: "error",
     ...presetSettings,
+    // Lighthouse sends these to every host the page loads from; it has no per-origin option.
+    ...(Object.keys(extraHeaders).length > 0 && { extraHeaders }),
   });
   if (!result?.lhr) {
     throw new RunnerError("Lighthouse returned no results");
@@ -320,18 +323,24 @@ function medianRun(runs: ParsedLighthouseResult[]): ParsedLighthouseResult {
     : computeMedianRun(filterToValidRuns(runs));
 }
 
+interface LighthouseRunSettings {
+  throttling: ThrottlingPreset;
+  // Runs per page; the median run is reported.
+  runCount: number;
+  extraHeaders: Record<string, string>;
+}
+
 async function runLighthouse(
   pageUrl: string,
   port: number,
-  throttling: ThrottlingPreset,
-  runCount = 1,
+  settings: LighthouseRunSettings,
 ): Promise<LighthouseRunnerResult> {
   try {
-    const presetSettings = buildLighthouseConfig(throttling);
+    const presetSettings = buildLighthouseConfig(settings.throttling);
     const runs: ParsedLighthouseResult[] = [];
     // One at a time: concurrent Lighthouse runs in one process clash (see the runner queue).
-    for (let run = 0; run < runCount; run++) {
-      runs.push(await runLighthouseOnce(pageUrl, port, presetSettings));
+    for (let run = 0; run < settings.runCount; run++) {
+      runs.push(await runLighthouseOnce(pageUrl, port, presetSettings, settings.extraHeaders));
     }
     const { audits, categories } = medianRun(runs);
 

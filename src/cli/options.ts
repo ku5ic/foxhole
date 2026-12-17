@@ -16,4 +16,6 @@ export interface RunOptions {
   excludeFramework?: boolean;
   sandbox?: boolean;
   baseline?: string;
+  header?: string[];
+  storageState?: string;
 }

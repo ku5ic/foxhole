@@ -113,8 +113,16 @@ Options:
   --exclude-framework  Exclude framework JS findings from score computation
   --no-sandbox         Run Chromium without its sandbox (FOXHOLE_NO_SANDBOX=1 does the same)
   --baseline           Earlier JSON report; findings it already has are accepted and left out of the score
+  --header             HTTP header as name:value, repeatable (see Authenticated pages)
+  --storage-state      Playwright storage state file whose cookies the audit sends
   --quiet              Suppress progress output to stderr
 ```
+
+#### Authenticated pages
+
+`--header "Authorization: Bearer $TOKEN"` (repeatable) and `--storage-state state.json` audit pages behind a login. The storage state file is the one Playwright's `browserContext.storageState({ path })` writes; its cookies follow normal cookie rules. Cookies go in the storage state file, not a `Cookie` header.
+
+axe, semantic and bundle checks send headers only to the audited page's origin, and to redirects that origin's requests start. Lighthouse has no per-origin option, so with `perf` it sends them to every host the page loads from, third-party scripts and CDNs included. Header values never appear in logs or reports. The storage state's `localStorage` reaches the axe, semantic and bundle checks, but not Lighthouse.
 
 Chromium runs sandboxed, because audited pages are untrusted content. Running as root, as in many CI containers, Chromium can't start its sandbox; pass `--no-sandbox` there, or set `FOXHOLE_NO_SANDBOX=1` for the MCP server.
 
@@ -171,11 +179,14 @@ Store project settings in `foxhole.config.json`. CLI flags always take precedenc
   "throttling": "none",
   "concurrency": 1,
   "perf_runs": 1,
-  "exclude_framework": false
+  "exclude_framework": false,
+  "headers": { "x-preview-token": "..." },
+  "header_origins": ["https://example.com"],
+  "storage_state": "./auth/state.json"
 }
 ```
 
-All fields are optional. Unknown fields cause a validation error. Set `url` or `urls`, not both. A `--url` or `--urls` flag, or an MCP tool's `url` or `urls` input, replaces both config fields.
+All fields are optional. Unknown fields cause a validation error. `storage_state` is relative to the config file. Any `--header` flag replaces the config's `headers`. MCP audits use the config's `storage_state`, and its `headers` only when every audited URL's origin is in `header_origins`, since the agent picks the URLs; otherwise they go without headers. Set `url` or `urls`, not both. A `--url` or `--urls` flag, or an MCP tool's `url` or `urls` input, replaces both config fields.
 
 ```bash
 foxhole run --config foxhole.config.json

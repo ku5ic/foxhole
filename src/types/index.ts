@@ -15,6 +15,7 @@ import type {
   runMetaSchema,
   severitySchema,
   sourceLocationSchema,
+  storageStateSchema,
   throttlingPresetSchema,
   outputFormatSchema,
 } from "./schema.js";
@@ -35,5 +36,6 @@ export type AuditReport = z.infer<typeof auditReportSchema>;
 export type RunDiff = z.infer<typeof runDiffSchema>;
 export type ThrottlingPreset = z.infer<typeof throttlingPresetSchema>;
 export type OutputFormat = z.infer<typeof outputFormatSchema>;
+export type StorageState = z.infer<typeof storageStateSchema>;
 
 export type PageStatus = PageResult["status"];

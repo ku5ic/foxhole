@@ -134,6 +134,30 @@ const runMetaSnapshotSchema = runMetaSchema.pick({
   dependencies: true,
 });
 
+const storageCookieSchema = z.object({
+  name: z.string(),
+  value: z.string(),
+  domain: z.string(),
+  path: z.string(),
+  expires: z.number(),
+  httpOnly: z.boolean(),
+  secure: z.boolean(),
+  sameSite: z.enum(["Strict", "Lax", "None"]),
+});
+
+const localStorageEntrySchema = z.object({ name: z.string(), value: z.string() });
+
+const storageOriginSchema = z.object({
+  origin: z.string(),
+  localStorage: z.array(localStorageEntrySchema),
+});
+
+// A Playwright storage state file, as `browserContext.storageState({ path })` writes it.
+const storageStateSchema = z.object({
+  cookies: z.array(storageCookieSchema),
+  origins: z.array(storageOriginSchema),
+});
+
 const runDiffSchema = z
   .object({
     before_meta: runMetaSnapshotSchema,
@@ -167,4 +191,5 @@ export {
   runMetaSchema,
   auditReportSchema,
   runDiffSchema,
+  storageStateSchema,
 };

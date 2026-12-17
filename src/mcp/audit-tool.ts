@@ -78,6 +78,8 @@ async function runMcpAudit(
     blockPrivateNetwork: resolved.blockPrivateNetwork,
     excludeFramework: resolved.excludeFramework,
     build: resolved.build,
+    headers: resolved.headers,
+    storageState: resolved.storageState,
     onPageAudited: context.reportProgress,
   });
   return { report, reportId: cacheReport(report) };

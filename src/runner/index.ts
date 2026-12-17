@@ -16,6 +16,7 @@ import type {
   Finding,
   PageResult,
   PerformanceMetrics,
+  StorageState,
   ThrottlingPreset,
 } from "../types/index.js";
 
@@ -30,6 +31,10 @@ interface RunnerOptions {
   sandbox: boolean;
   // Route Chromium through the network guard, refusing private and link-local addresses.
   blockPrivateNetwork: boolean;
+  // Sent to each audited page's origin; Lighthouse has no per-origin option and sends them to
+  // every host.
+  headers: Record<string, string>;
+  storageState: StorageState | undefined;
   // Called as each page finishes, with how many are done out of how many.
   onPageAudited?: ((done: number, total: number, url: string) => void) | undefined;
 }
@@ -149,7 +154,11 @@ function runLighthouseQueued(
 ): Promise<LighthouseRunnerResult> {
   return enqueueLighthouse(() =>
     withTimeout(
-      runLighthouse(url, cdpPort, options.throttling, options.perfRuns),
+      runLighthouse(url, cdpPort, {
+        throttling: options.throttling,
+        runCount: options.perfRuns,
+        extraHeaders: options.headers,
+      }),
       LIGHTHOUSE_TIMEOUT_MS * options.perfRuns,
       "Lighthouse",
     ),
@@ -262,6 +271,7 @@ async function openSession(options: RunnerOptions): Promise<BrowserSession> {
     const { browser, server, cdpPort } = await createBrowser({
       sandbox: options.sandbox,
       ...(guard !== undefined && { proxyServer: guard.url }),
+      cookies: options.storageState?.cookies ?? [],
     });
     const close = async (): Promise<void> => {
       try {
@@ -321,7 +331,11 @@ async function auditPage(
   options: RunnerOptions,
   startTime: number,
 ): Promise<PageResult> {
-  const page = await createPage(session.browser);
+  const page = await createPage(session.browser, {
+    origin: new URL(url).origin,
+    headers: options.headers,
+    storageState: options.storageState,
+  });
   try {
     const stopBundleWatch = options.checks.includes("bundle")
       ? watchBundleResources(page, options.quiet)

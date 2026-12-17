@@ -14,6 +14,7 @@ import type {
   Finding,
   InputMode,
   PageResult,
+  StorageState,
   ThrottlingPreset,
 } from "../types/index.js";
 
@@ -32,6 +33,9 @@ interface BuildAuditOptions {
   blockPrivateNetwork?: boolean;
   // A local build directory to serve; root-relative urls ("/about.html") resolve against it.
   build?: string | undefined;
+  // Sent to each audited page's origin, and by Lighthouse to every host.
+  headers?: Record<string, string> | undefined;
+  storageState?: StorageState | undefined;
   // An earlier report's path; findings it has on the same page path are marked accepted.
   baseline?: string | undefined;
   // Called as each page finishes, with how many are done out of how many.
@@ -102,6 +106,8 @@ async function auditUrls(
     sandbox: options.sandbox,
     onPageAudited: options.onPageAudited,
     blockPrivateNetwork: options.blockPrivateNetwork ?? false,
+    headers: options.headers ?? {},
+    storageState: options.storageState,
   });
 
   const scoreOptions: ScorePageOptions = { requestedChecks: options.checks, excludeFramework };

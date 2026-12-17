@@ -20,6 +20,12 @@ const foxholeConfigSchema = z
     exclude_framework: z.boolean().optional().default(false),
     // Lets MCP audits reach private and link-local addresses, which they refuse by default.
     allow_private_network: z.boolean().optional(),
+    // Sent with every request to the audited origin, and by Lighthouse to every host.
+    headers: z.record(z.string(), z.string()).optional(),
+    // Origins MCP audits may send `headers` to; an agent picks MCP targets, so others get none.
+    header_origins: z.array(z.url()).optional(),
+    // A Playwright storage state file, relative to this config file.
+    storage_state: z.string().optional(),
   })
   // Rejects unknown keys so typos in config files surface as errors rather than silently being ignored.
   .strict();

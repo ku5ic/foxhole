@@ -87,6 +87,18 @@ describe("handleRun --build", () => {
   });
 });
 
+describe("handleRun --header", () => {
+  it("passes the parsed headers to the audit layer", async () => {
+    vi.mocked(buildAuditReport).mockResolvedValue(emptyReport());
+
+    await handleRun({ url: "https://example.com", header: ["x-auth: 1", "x-team: web"] });
+
+    expect(buildAuditReport).toHaveBeenCalledWith(
+      expect.objectContaining({ headers: { "x-auth": "1", "x-team": "web" } }),
+    );
+  });
+});
+
 describe("handleRun --baseline", () => {
   it("passes the baseline report path to the audit layer", async () => {
     vi.mocked(buildAuditReport).mockResolvedValue(emptyReport());

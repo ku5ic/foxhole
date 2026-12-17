@@ -178,6 +178,27 @@ describe("resolveMcpAuditOptions -- other options", () => {
     expect(result.excludeFramework).toBe(true);
   });
 
+  it.each([
+    [
+      "every target origin is listed",
+      ["https://example.com/a", "https://example.com/b"],
+      { "x-auth": "1" },
+    ],
+    ["one target origin is not listed", ["https://example.com/a", "https://evil.test/"], {}],
+  ])("sends config headers only when %s in header_origins", async (_case, urls, headers) => {
+    vi.mocked(discoverConfig).mockResolvedValue(
+      makeDiscovered({ headers: { "x-auth": "1" }, header_origins: ["https://example.com"] }),
+    );
+    const result = await resolveMcpAuditOptions({ urls });
+    expect(result.headers).toEqual(headers);
+  });
+
+  it("drops config headers when the config lists no header_origins", async () => {
+    vi.mocked(discoverConfig).mockResolvedValue(makeDiscovered({ headers: { "x-auth": "1" } }));
+    const result = await resolveMcpAuditOptions({ url: "https://example.com" });
+    expect(result.headers).toEqual({});
+  });
+
   it("uses defaults when no config is present", async () => {
     const result = await resolveMcpAuditOptions({ url: "https://example.com" });
     expect(result.throttling).toBe("none");

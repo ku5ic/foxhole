@@ -5,6 +5,7 @@ import { chromium, errors } from "playwright";
 import type { Browser, BrowserServer, Page } from "playwright";
 
 import { RunnerError } from "../errors.js";
+import type { StorageState } from "../types/index.js";
 
 const DEFAULT_VIEWPORT = { width: 1280, height: 800 };
 const DEFAULT_NAV_TIMEOUT_MS = 30_000;
@@ -44,7 +45,31 @@ async function findFreePort(): Promise<number> {
 // and the Chrome CDP port that Lighthouse should connect to.
 // Audited pages are untrusted content, so the sandbox stays on unless the caller turns it off,
 // usually for root inside a container.
-async function createBrowser(options: { sandbox: boolean; proxyServer?: string }): Promise<{
+// Lighthouse opens its own tab in the browser's default context, which a Playwright context's
+// storage state never reaches, so the cookies are set there too. A session cookie (expires -1)
+// goes without an expiry.
+async function addDefaultContextCookies(
+  browser: Browser,
+  cookies: StorageState["cookies"],
+): Promise<void> {
+  const session = await browser.newBrowserCDPSession();
+  try {
+    await session.send("Storage.setCookies", {
+      cookies: cookies.map(({ expires, ...cookie }) => ({
+        ...cookie,
+        ...(expires > 0 && { expires }),
+      })),
+    });
+  } finally {
+    await session.detach();
+  }
+}
+
+async function createBrowser(options: {
+  sandbox: boolean;
+  proxyServer?: string;
+  cookies?: StorageState["cookies"];
+}): Promise<{
   browser: Browser;
   server: BrowserServer;
   cdpPort: number;
@@ -74,6 +99,9 @@ async function createBrowser(options: { sandbox: boolean; proxyServer?: string }
       ],
     });
     const browser = await chromium.connect(server.wsEndpoint());
+    if (options.cookies !== undefined && options.cookies.length > 0) {
+      await addDefaultContextCookies(browser, options.cookies);
+    }
     return { browser, server, cdpPort };
   } catch (cause) {
     try {
@@ -85,14 +113,33 @@ async function createBrowser(options: { sandbox: boolean; proxyServer?: string }
   }
 }
 
-async function createPage(browser: Browser): Promise<Page> {
+interface PageAuth {
+  // The audited page's origin, the only one that gets the headers.
+  origin: string;
+  headers: Record<string, string>;
+  storageState: StorageState | undefined;
+}
+
+// Headers go only to the audited origin, and to redirects its requests start, so a token never
+// reaches a third-party script or CDN host.
+async function sendHeadersToOrigin(page: Page, auth: PageAuth): Promise<void> {
+  await page.route("**/*", (route, request) =>
+    new URL(request.url()).origin === auth.origin
+      ? route.continue({ headers: { ...request.headers(), ...auth.headers } })
+      : route.continue(),
+  );
+}
+
+async function createPage(browser: Browser, auth: PageAuth): Promise<Page> {
   try {
     // A strict page CSP would otherwise block the axe script foxhole injects.
     const page = await browser.newPage({
       viewport: DEFAULT_VIEWPORT,
       bypassCSP: true,
+      ...(auth.storageState !== undefined && { storageState: auth.storageState }),
     });
     page.setDefaultNavigationTimeout(DEFAULT_NAV_TIMEOUT_MS);
+    if (Object.keys(auth.headers).length > 0) await sendHeadersToOrigin(page, auth);
     return page;
   } catch (cause) {
     throw new RunnerError("Failed to create browser page", cause);

@@ -3,12 +3,13 @@ import path from "node:path";
 import { resolvePathInsideCwd } from "./cwd-path.js";
 import { discoverConfig } from "./discover.js";
 import { resolveTargets } from "./resolve-targets.js";
+import { resolveAuth } from "./auth.js";
 import { resolveChecks, resolveThreshold, sandboxAllowedByEnv } from "./resolve-options.js";
 import { DEFAULT_CONCURRENCY, DEFAULT_PERF_RUNS, DEFAULT_THROTTLING } from "./defaults.js";
 import { validatePerfRuns } from "./validate.js";
 import { ConfigError } from "../errors.js";
 import type { FoxholeConfig } from "./schema.js";
-import type { CheckCategory, InputMode } from "../types/index.js";
+import type { CheckCategory, InputMode, StorageState } from "../types/index.js";
 import type { ThrottlingPreset } from "../types/index.js";
 
 interface McpAuditInput {
@@ -34,6 +35,10 @@ interface ResolvedMcpAudit {
   blockPrivateNetwork: boolean;
   // A build directory inside the working directory to serve; urls are then paths in it.
   build: string | undefined;
+  // From the config only; an agent cannot pass credentials. Empty unless every target's origin
+  // is in the config's header_origins.
+  headers: Record<string, string>;
+  storageState: StorageState | undefined;
 }
 
 const MCP_CONFIG_NAME = "foxhole.config.json";
@@ -64,6 +69,18 @@ function configuredSettings(
   };
 }
 
+// An agent picks MCP targets, possibly steered by page content, so config headers go only to
+// origins the config lists. A build path has no origin of its own and never matches.
+function headersForTargets(
+  headers: Record<string, string>,
+  urls: string[],
+  headerOrigins: string[] = [],
+): Record<string, string> {
+  const allowed = new Set(headerOrigins.map((entry) => new URL(entry).origin));
+  const allListed = urls.every((url) => URL.canParse(url) && allowed.has(new URL(url).origin));
+  return allListed ? headers : {};
+}
+
 async function resolveMcpAuditOptions(
   input: McpAuditInput,
   forcedChecks?: CheckCategory[],
@@ -84,8 +101,12 @@ async function resolveMcpAuditOptions(
       : `${discovered.path} does not specify url or urls, and no url or urls were passed`,
   );
 
+  const auth = await resolveAuth({}, discovered);
+
   return {
     ...configuredSettings(input, config ?? {}),
+    headers: headersForTargets(auth.headers, targets.urls, config?.header_origins),
+    storageState: auth.storageState,
     ...targets,
     build,
     checks: forcedChecks ?? input.checks ?? resolveChecks(undefined, config),
