@@ -48,15 +48,16 @@ function parseAxeViolations(raw: unknown): AxeViolation[] {
 const AXE_RULE_LIST_URL =
   "https://github.com/dequelabs/axe-core/blob/develop/doc/rule-descriptions.md";
 
-const SEVERITY_MAP: Record<string, Severity> = {
-  critical: "critical",
-  serious: "critical",
-  moderate: "major",
-  minor: "minor",
-};
+// A Map, since impact comes from the audited page and a plain object answers "constructor".
+const SEVERITY_MAP = new Map<string, Severity>([
+  ["critical", "critical"],
+  ["serious", "critical"],
+  ["moderate", "major"],
+  ["minor", "minor"],
+]);
 
 function mapAxeImpactToSeverity(impact = ""): Severity {
-  return SEVERITY_MAP[impact] ?? "major";
+  return SEVERITY_MAP.get(impact) ?? "major";
 }
 
 function extractWcag(tags: string[]): string | null {

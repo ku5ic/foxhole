@@ -61,6 +61,17 @@ describe("mapAxeViolationToFindings - catalog hit", () => {
 });
 
 describe("mapAxeViolationToFindings - catalog miss fallback", () => {
+  it.each(["constructor", "toString", "__proto__"])(
+    "falls back to major for a page-supplied impact named like an object member (%s)",
+    (impact) => {
+      const [finding] = mapAxeViolationToFindings(
+        makeViolation({ id: "custom-unknown-rule", impact }),
+        PAGE_URL,
+      );
+      expect(finding?.severity).toBe("major");
+    },
+  );
+
   it("maps axe impact to severity when rule is not in catalog", () => {
     const [finding] = mapAxeViolationToFindings(
       makeViolation({ id: "custom-unknown-rule", impact: "serious" }),
