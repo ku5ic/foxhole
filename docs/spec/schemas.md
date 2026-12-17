@@ -247,7 +247,7 @@ export interface RunDiff {
 Four changes from the v1 spec draft:
 
 1. `before_meta` and `after_meta` are added. The diff needs to surface what configurations were compared.
-2. `comparable` and `comparability_notes` are added. The diff is not comparable when the two runs differ in perf profile, checks run, framework exclusion, input mode, or the set of audited pages (compared by path and query, so `--build` runs on different ports match), or when foxhole's or an engine's major version changed. Finding IDs changed in foxhole 2.0, so a 1.x report never compares with a 2.x one. The flag lets consumers decide what to do; the notes explain why. Findings on a page or category that errored in either run count as neither regressions nor improvements.
+2. `comparable` and `comparability_notes` are added. The diff is not comparable when the two runs differ in perf profile, checks run, framework exclusion, input mode, or the set of audited pages (compared by path and query, so `--build` runs on different ports match), or when foxhole's or an engine's major version changed. Finding IDs changed in foxhole 2.0, so a 1.x report never compares with a 2.x one. The flag lets consumers decide what to do; the notes explain why. Findings on a page or category that errored or was skipped in either run count as neither regressions nor improvements.
 3. `audited_at` is referenced here via `Pick` and defined in section 1.8.
 4. `metrics_delta` is `Partial<PerformanceMetrics>` from the first page of each report. A metric appears when both runs measured it, with a delta of 0 when it did not change; a metric null in either run is omitted.
 

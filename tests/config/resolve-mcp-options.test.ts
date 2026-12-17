@@ -227,6 +227,16 @@ describe("resolveMcpAuditOptions - config path", () => {
     expect(discoverConfig).not.toHaveBeenCalled();
   });
 
+  it("rejects a foxhole.config.json below the working directory without reading it", async () => {
+    await expect(
+      resolveMcpAuditOptions({
+        url: "http://169.254.169.254/",
+        config: "tests/fixtures/nested-config/foxhole.config.json",
+      }),
+    ).rejects.toThrow(`config must be the foxhole.config.json in ${process.cwd()}`);
+    expect(discoverConfig).not.toHaveBeenCalled();
+  });
+
   it("accepts foxhole.config.json in the working directory", async () => {
     await resolveMcpAuditOptions({ url: "https://example.com", config: "foxhole.config.json" });
     expect(discoverConfig).toHaveBeenCalledWith(`${process.cwd()}/foxhole.config.json`);

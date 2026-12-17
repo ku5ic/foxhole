@@ -34,7 +34,20 @@ const foxholeConfigSchema = z
     actions: z.record(z.string(), z.array(pageActionSchema)).optional(),
   })
   // Rejects unknown keys so typos in config files surface as errors rather than silently being ignored.
-  .strict();
+  .strict()
+  // Checked here, not per run: a target flag replaces url and urls, and the actions then go unused.
+  .superRefine((config, context) => {
+    const targets = new Set([config.url, ...(config.urls ?? [])]);
+    const keys = Object.keys(config.actions ?? {});
+    for (const target of keys) {
+      if (targets.has(target)) continue;
+      context.addIssue({
+        code: "custom",
+        message: `actions names "${target}", which is not in url or urls`,
+        path: ["actions", target],
+      });
+    }
+  });
 
 type FoxholeConfig = z.infer<typeof foxholeConfigSchema>;
 

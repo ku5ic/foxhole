@@ -21,7 +21,7 @@ const auditTargetInput = {
   config: z
     .string()
     .optional()
-    .describe("Path to a foxhole.config.json inside the server's working directory."),
+    .describe("Path to the foxhole.config.json in the server's working directory; no other file."),
   build: z
     .string()
     .optional()

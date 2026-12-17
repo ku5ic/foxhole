@@ -7,7 +7,6 @@ import { prioritizeFindings } from "./prioritize.js";
 import { summarizeReport } from "./summarize.js";
 import { DEFAULT_WAIT_TIMEOUT_MS } from "../config/defaults.js";
 import { validateUrl } from "../config/validate.js";
-import { ConfigError } from "../errors.js";
 import { serveStaticBuild } from "../server/static.js";
 import { readFoxholeVersion, readDependencyVersion } from "../version.js";
 import type {
@@ -43,7 +42,8 @@ interface BuildAuditOptions {
   // that wait, and each action.
   waitFor?: string | undefined;
   waitTimeout?: number | undefined;
-  // Steps run on a page before its checks, keyed by the urls entry as written.
+  // Steps run on a page before its checks, keyed by the urls entry as written; a key naming no
+  // audited target is unused.
   actions?: Record<string, PageAction[]> | undefined;
   // An earlier report's path; findings it has on the same page path are marked accepted.
   baseline?: string | undefined;
@@ -52,12 +52,6 @@ interface BuildAuditOptions {
 }
 
 async function buildAuditReport(options: BuildAuditOptions): Promise<AuditReport> {
-  const unknownTarget = Object.keys(options.actions ?? {}).find(
-    (target) => !options.urls.includes(target),
-  );
-  if (unknownTarget !== undefined) {
-    throw new ConfigError(`actions names "${unknownTarget}", which is not in url or urls`);
-  }
   // Read before auditing, so a bad baseline file fails in milliseconds, not after the run.
   const baseline =
     options.baseline === undefined ? undefined : await readAuditReport(options.baseline);

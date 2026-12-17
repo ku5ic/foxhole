@@ -1,7 +1,7 @@
 import http from "node:http";
 import net from "node:net";
 
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   isAllowedDestination,
@@ -151,6 +151,20 @@ describe("startNetworkGuard", () => {
   it("refuses a tunnel to a private address", async () => {
     const statusLine = await connectThroughProxy(guard.url, "169.254.169.254:443");
     expect(statusLine).toContain("403");
+  });
+
+  it("tunnels a CONNECT to port 80 to port 80", async () => {
+    const connect = vi.spyOn(net, "connect");
+
+    void connectThroughProxy(guard.url, "localhost:80").catch(() => "");
+
+    try {
+      await vi.waitFor(() => {
+        expect(connect).toHaveBeenCalledWith(80, expect.any(String), expect.any(Function));
+      });
+    } finally {
+      connect.mockRestore();
+    }
   });
 
   it("survives a client that resets a tunnel while its host resolves", async () => {

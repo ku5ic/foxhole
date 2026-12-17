@@ -1,6 +1,7 @@
 import fs from "node:fs/promises";
 import http from "node:http";
 import path from "node:path";
+import zlib from "node:zlib";
 
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
@@ -12,14 +13,20 @@ const fixtures = path.resolve(import.meta.dirname, "..", "fixtures", "sitemap");
 let server: http.Server;
 let origin: string;
 let requests: string[] = [];
+let authorizations: (string | undefined)[] = [];
 
-// Serves a fixture with ORIGIN replaced by this server's origin, and 404 for anything else.
+// Serves a fixture with ORIGIN replaced by this server's origin, and 404 for anything else. A
+// name ending in .gz gets the fixture gzipped with no Content-Encoding, as static hosts send it.
 async function serveFixture(name: string, response: http.ServerResponse): Promise<void> {
+  const gzipped = name.endsWith(".gz");
   try {
-    const xml = await fs.readFile(path.join(fixtures, name), "utf8");
-    response
-      .writeHead(200, { "content-type": "application/xml" })
-      .end(xml.replaceAll("ORIGIN", () => origin));
+    const raw = await fs.readFile(path.join(fixtures, name.replace(/\.gz$/, "")), "utf8");
+    const xml = raw.replaceAll("ORIGIN", () => origin);
+    if (gzipped) {
+      response.writeHead(200, { "content-type": "application/gzip" }).end(zlib.gzipSync(xml));
+    } else {
+      response.writeHead(200, { "content-type": "application/xml" }).end(xml);
+    }
   } catch {
     response.writeHead(404).end();
   }
@@ -28,6 +35,7 @@ async function serveFixture(name: string, response: http.ServerResponse): Promis
 beforeAll(async () => {
   server = http.createServer((request, response) => {
     requests.push(request.url ?? "");
+    authorizations.push(request.headers.authorization);
     const name = path.basename(request.url ?? "");
     void serveFixture(name, response);
   });
@@ -86,6 +94,32 @@ describe("readSitemapUrls", () => {
 
   it("fails with a ConfigError when the sitemap does not answer 200", async () => {
     await expect(readSitemapUrls(`${origin}/missing.xml`, 50)).rejects.toThrow(ConfigError);
+  });
+
+  it("reads gzipped sitemaps an index lists", async () => {
+    const { urls } = await readSitemapUrls(`${origin}/gzip-index.xml`, 50);
+
+    expect(urls).toEqual([`${origin}/more-1`, `${origin}/`]);
+  });
+
+  it("sends a sitemap URL's credentials as basic auth, to every sitemap it reads", async () => {
+    authorizations = [];
+    const credentialed = origin.replace("http://", "http://ci:s3cret@");
+
+    const { urls } = await readSitemapUrls(`${credentialed}/index.xml`, 50);
+
+    expect(urls).toContain(`${origin}/more-1`);
+    expect(new Set(authorizations)).toEqual(
+      new Set([`Basic ${Buffer.from("ci:s3cret").toString("base64")}`]),
+    );
+  });
+
+  it("keeps a sitemap URL's password out of its errors", async () => {
+    const credentialed = origin.replace("http://", "http://ci:s3cret@");
+
+    await expect(readSitemapUrls(`${credentialed}/missing.xml`, 50)).rejects.toThrow(
+      `Sitemap ${origin}/missing.xml answered HTTP 404`,
+    );
   });
 });
 

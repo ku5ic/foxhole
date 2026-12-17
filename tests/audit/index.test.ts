@@ -178,14 +178,13 @@ describe("buildAuditReport with page actions", () => {
     );
   });
 
-  it("rejects actions for a URL the run does not audit", async () => {
-    await expect(
-      buildAuditReport({
-        ...BASE_OPTIONS,
-        inputMode: "urls",
-        urls: ["https://example.com/"],
-        actions: { "https://example.com/other": [click] },
-      }),
-    ).rejects.toThrow('actions names "https://example.com/other", which is not in url or urls');
+  it("audits a target that replaced the config's without the config's actions", async () => {
+    await buildAuditReport({
+      ...BASE_OPTIONS,
+      urls: ["https://example.com/"],
+      actions: { "https://example.com/other": [click] },
+    });
+
+    expect(runAudit).toHaveBeenCalledWith(expect.objectContaining({ actions: new Map() }));
   });
 });

@@ -252,6 +252,25 @@ describe("diffReports with errored pages and categories", () => {
     expect(diffReports(before, after).regressions).toHaveLength(0);
   });
 
+  it("does not count findings of a check skipped on the after page as resolved", () => {
+    const skippedPerf = {
+      category: "perf" as const,
+      status: "skipped" as const,
+      error: { message: "perf is skipped on a page with config actions" },
+      score: 0,
+      findings_count: 0,
+      critical_count: 0,
+      major_count: 0,
+      minor_count: 0,
+    };
+    const before = makeReport({
+      pages: [basePage({ findings: [makeFinding({ id: "slow", category: "perf" })] })],
+    });
+    const after = makeReport({ pages: [basePage({ categories: [skippedPerf] })] });
+
+    expect(diffReports(before, after).improvements).toHaveLength(0);
+  });
+
   it("skips an errored page's findings when the two runs served it on different ports", () => {
     const before = makeReport({
       pages: [

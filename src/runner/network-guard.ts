@@ -149,7 +149,8 @@ async function openTunnel(
     return;
   }
   const { target, address } = resolved;
-  const upstream = net.connect(Number(target.port || 443), address, () => {
+  // Parsed as an http: URL, a CONNECT authority ending in :80 loses its port as the default.
+  const upstream = net.connect(Number(target.port || 80), address, () => {
     client.write("HTTP/1.1 200 Connection Established\r\n\r\n");
     upstream.write(head);
     pipeline(upstream, client, () => upstream.destroy());

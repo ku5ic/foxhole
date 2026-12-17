@@ -51,9 +51,12 @@ interface ResolvedMcpAudit {
 
 const MCP_CONFIG_NAME = "foxhole.config.json";
 
+// Only the root config: one deeper, in node_modules or a cloned fixture, could carry
+// allow_private_network, and the agent picking it may be steered by page content.
 async function resolveMcpConfigPath(configPath: string): Promise<string> {
-  if (path.basename(configPath) !== MCP_CONFIG_NAME) {
-    throw new ConfigError(`config must be a ${MCP_CONFIG_NAME} inside ${process.cwd()}`);
+  const cwd = process.cwd();
+  if (path.resolve(cwd, configPath) !== path.join(cwd, MCP_CONFIG_NAME)) {
+    throw new ConfigError(`config must be the ${MCP_CONFIG_NAME} in ${cwd}`);
   }
   return resolvePathInsideCwd(configPath, "config");
 }

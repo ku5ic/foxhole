@@ -16,20 +16,20 @@ type RunMetaSnapshot = Pick<
   "foxhole_version" | "audited_at" | "perf_profile" | "dependencies"
 >;
 
-// "<page path> <category>" for each check that did not run cleanly. Its findings neither regress
-// nor resolve, since a crashed check says nothing about whether an issue was fixed. Paths, not
-// URLs, so two --build runs on different ports match.
-function erroredChecks(report: AuditReport): Set<string> {
-  const errored = new Set<string>();
+// "<page path> <category>" for each check that errored or was skipped. Its findings neither
+// regress nor resolve, since a check that did not run says nothing about whether an issue was
+// fixed. Paths, not URLs, so two --build runs on different ports match.
+function unrunChecks(report: AuditReport): Set<string> {
+  const unrun = new Set<string>();
   for (const page of report.pages) {
     for (const category of ALL_CATEGORIES) {
       const summary = page.categories.find((c) => c.category === category);
-      if (page.status === "errored" || summary?.status === "errored") {
-        errored.add(`${pageKey(page.url)} ${category}`);
+      if (page.status === "errored" || (summary !== undefined && summary.status !== "ok")) {
+        unrun.add(`${pageKey(page.url)} ${category}`);
       }
     }
   }
-  return errored;
+  return unrun;
 }
 
 function collectFindings(report: AuditReport, skip: Set<string>): Map<string, Finding> {
@@ -175,7 +175,7 @@ function summarizeDiff(
 }
 
 function diffReports(before: AuditReport, after: AuditReport): RunDiff {
-  const skip = new Set([...erroredChecks(before), ...erroredChecks(after)]);
+  const skip = new Set([...unrunChecks(before), ...unrunChecks(after)]);
   const beforeFindings = collectFindings(before, skip);
   const afterFindings = collectFindings(after, skip);
 

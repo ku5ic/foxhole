@@ -57,7 +57,7 @@ Key files:
 - `prioritize.ts`: pure functions for ranking and deduplicating fixes across pages
 - `summarize.ts`: pure functions for generating the deterministic summary string
 - `diff.ts`: pure functions for comparing two `AuditReport` instances and producing a `RunDiff`
-- `agent-output.ts`: pure functions that cap finding text and findings per page in MCP output
+- `agent-output.ts`: pure functions that cap finding text, and findings per page or per `RunDiff` list, in the audit tools, `generate_report` and `compare_runs`
 - `read-report.ts`: reads and validates a saved report file
 - `report-store.ts`: the MCP server's in-memory cache of recent reports
 

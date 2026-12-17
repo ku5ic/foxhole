@@ -165,23 +165,31 @@ async function withTimeout<T>(work: Promise<T>, timeoutMs: number, engine: strin
 
 const enqueueLighthouse = createSerialQueue();
 
-// The timeout sits inside the queue, so it measures the runs and not the wait for a turn.
-function runLighthouseQueued(
+// How much longer a run past its timeout holds the queue, unless it settles first: a slow run
+// then never overlaps the next, while a hung one still frees the queue.
+const LIGHTHOUSE_SLOT_GRACE_MS = 60_000;
+
+// The timeout starts with the run, not the wait for a turn, and the caller gets its rejection on
+// time; the queue slot waits for the run itself, up to the grace period. The run is boxed so the
+// started promise resolves when it starts, not when it settles.
+async function runLighthouseQueued(
   url: string,
   cdpPort: number,
   options: RunnerOptions,
 ): Promise<LighthouseRunnerResult> {
-  return enqueueLighthouse(() =>
-    withTimeout(
-      runLighthouse(url, cdpPort, {
-        throttling: options.throttling,
-        runCount: options.perfRuns,
-        extraHeaders: options.headers,
-      }),
-      LIGHTHOUSE_TIMEOUT_MS * options.perfRuns,
-      "Lighthouse",
-    ),
-  );
+  const timeoutMs = LIGHTHOUSE_TIMEOUT_MS * options.perfRuns;
+  const started = Promise.withResolvers<{ run: Promise<LighthouseRunnerResult> }>();
+  void enqueueLighthouse(async () => {
+    const run = runLighthouse(url, cdpPort, {
+      throttling: options.throttling,
+      runCount: options.perfRuns,
+      extraHeaders: options.headers,
+    });
+    started.resolve({ run });
+    await settled(withTimeout(run, timeoutMs + LIGHTHOUSE_SLOT_GRACE_MS, "Lighthouse"));
+  });
+  const { run } = await started.promise;
+  return withTimeout(run, timeoutMs, "Lighthouse");
 }
 
 interface PageContext {

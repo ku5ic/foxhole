@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { boundDiffForAgent } from "../../audit/agent-output.js";
 import { diffReports } from "../../audit/diff.js";
 import { loadReport } from "../../audit/report-store.js";
 import { runDiffSchema } from "../../types/schema.js";
@@ -41,7 +42,7 @@ const compareRunsTool = {
         "after",
       ),
     ]);
-    return diffReports(before, after);
+    return boundDiffForAgent(diffReports(before, after));
   },
 } satisfies McpTool<typeof inputSchema, typeof runDiffSchema>;
 

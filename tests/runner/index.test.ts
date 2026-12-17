@@ -514,6 +514,29 @@ describe("runAudit - hung runners and failed cleanup", () => {
     expect(pages.map((p) => p.categories.length)).toEqual([1, 0]);
   });
 
+  it("starts no Lighthouse run while a timed-out one is still going", async () => {
+    vi.useFakeTimers();
+    vi.mocked(runLighthouse).mockReturnValueOnce(
+      new Promise((_resolve, reject) => {
+        setTimeout(() => {
+          reject(new Error("finished late"));
+        }, 200_000);
+      }),
+    );
+
+    const pending = runAudit({
+      urls: ["https://example.com/1", "https://example.com/2"],
+      checks: ["perf"],
+      ...RUNNER_DEFAULTS,
+      concurrency: 2,
+    });
+    await vi.advanceTimersByTimeAsync(190_000);
+
+    expect(runLighthouse).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(10 * 60_000);
+    await pending;
+  });
+
   it("closes the server and returns the results when browser.close throws", async () => {
     const browser = makeFakeBrowser();
     browser.close.mockRejectedValue(new Error("browser already gone"));

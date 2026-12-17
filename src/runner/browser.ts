@@ -121,8 +121,9 @@ interface PageSetup {
   timeoutMs: number;
 }
 
-// Headers go only to the audited origin, and to redirects its requests start, so a token never
-// reaches a third-party script or CDN host.
+// Headers go only to requests for the audited origin, so a third-party script or CDN request
+// never carries them. Playwright applies them to every hop of a redirect chain, though, so a
+// request to the audited origin that redirects to another host sends them there too.
 async function sendHeadersToOrigin(page: Page, auth: PageSetup): Promise<void> {
   await page.route("**/*", (route, request) =>
     new URL(request.url()).origin === auth.origin

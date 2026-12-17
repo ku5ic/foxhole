@@ -33,6 +33,17 @@ describe("foxholeConfigSchema", () => {
     expect(result.success).toBe(true);
   });
 
+  it("rejects actions keyed by an entry that is not in url or urls", () => {
+    const result = foxholeConfigSchema.safeParse({
+      urls: ["https://example.com/"],
+      actions: { "https://example.com/other": [{ action: "click", selector: "#tab" }] },
+    });
+
+    expect(result.error?.issues[0]?.message).toBe(
+      'actions names "https://example.com/other", which is not in url or urls',
+    );
+  });
+
   it("rejects an invalid URL format", () => {
     const result = foxholeConfigSchema.safeParse({ url: "not-a-url" });
     expect(result.success).toBe(false);

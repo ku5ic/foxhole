@@ -126,7 +126,7 @@ Options:
 
 `--header "Authorization: Bearer $TOKEN"` (repeatable) and `--storage-state state.json` audit pages behind a login. The storage state file is the one Playwright's `browserContext.storageState({ path })` writes; its cookies follow normal cookie rules. Cookies go in the storage state file, not a `Cookie` header.
 
-axe, semantic and bundle checks send headers only to the audited page's origin, and to redirects that origin's requests start. Lighthouse has no per-origin option, so with `perf` it sends them to every host the page loads from, third-party scripts and CDNs included. Header values never appear in logs or reports. The storage state's `localStorage` reaches the axe, semantic and bundle checks, but not Lighthouse.
+axe, semantic and bundle checks send headers only to the audited page's origin, and to every hop of a redirect its requests start, including a hop to another host. Lighthouse has no per-origin option, so with `perf` it sends them to every host the page loads from, third-party scripts and CDNs included. Header values never appear in logs or reports. The storage state's `localStorage` reaches the axe, semantic and bundle checks, but not Lighthouse.
 
 Chromium runs sandboxed, because audited pages are untrusted content. Running as root, as in many CI containers, Chromium can't start its sandbox; pass `--no-sandbox` there, or set `FOXHOLE_NO_SANDBOX=1` for the MCP server.
 
@@ -198,9 +198,9 @@ Store project settings in `foxhole.config.json`. CLI flags always take precedenc
 }
 ```
 
-All fields are optional. Unknown fields cause a validation error. `storage_state` is relative to the config file. Any `--header` flag replaces the config's `headers`. MCP audits use the config's `storage_state`, and its `headers` only when every audited URL's origin is in `header_origins`, since the agent picks the URLs; otherwise they go without headers.
+All fields are optional. Unknown fields cause a validation error. `storage_state` is relative to the config file. Any `--header` flag replaces the config's `headers`. MCP audits use the config's `storage_state`, and its `headers` only when every audited URL's origin is in `header_origins`, since the agent picks the URLs; otherwise they go without headers. With `perf`, Lighthouse then sends those headers to every host the page loads from, as it does for the CLI; `header_origins` limits which targets get headers, not which hosts Lighthouse reaches.
 
-`actions` audit a page in the state a user reaches: each key is a `url` or `urls` entry as written, and its steps (`click`, `fill`, `wait` for a selector) run in order after the page loads and before the checks. Lighthouse loads each page itself, so `perf` is skipped on a page with actions, and the report says why. Set `url` or `urls`, not both. A `--url` or `--urls` flag, or an MCP tool's `url` or `urls` input, replaces both config fields.
+`actions` audit a page in the state a user reaches: each key is a `url` or `urls` entry as written, and its steps (`click`, `fill`, `wait` for a selector) run in order after the page loads and before the checks. Lighthouse loads each page itself, so `perf` is skipped on a page with actions, and the report says why. Set `url` or `urls`, not both. A `--url` or `--urls` flag, or an MCP tool's `url` or `urls` input, replaces both config fields. The config's `actions` then apply only to a target written the same as one of their keys.
 
 ```bash
 foxhole run --config foxhole.config.json
@@ -319,7 +319,7 @@ Add the following to your MCP client's server config:
 | `compare_runs`            | Diffs two reports. Returns regressions, improvements, and score delta.     |
 | `generate_report`         | Renders a report as Markdown, JSON, SARIF or JUnit XML.                    |
 
-The three audit tools (`run_full_audit`, `run_accessibility_audit`, `run_performance_audit`) load `foxhole.config.json` from the server's working directory on each invocation. Pass a `config` input to use a different file. Tool input takes precedence over config, which takes precedence over built-in defaults. `urls` and `checks` are JSON arrays (`["https://example.com/", "https://example.com/about"]`, `["a11y", "perf"]`). A `build` input names a static build directory inside the working directory to serve; `urls` are then paths in it, such as `["/index.html"]`.
+The three audit tools (`run_full_audit`, `run_accessibility_audit`, `run_performance_audit`) load `foxhole.config.json` from the server's working directory on each invocation. A `config` input may name only that root file; MCP audits refuse any other config. Tool input takes precedence over config, which takes precedence over built-in defaults. `urls` and `checks` are JSON arrays (`["https://example.com/", "https://example.com/about"]`, `["a11y", "perf"]`). A `build` input names a static build directory inside the working directory to serve; `urls` are then paths in it, such as `["/index.html"]`.
 
 Each audit returns a `report_id`. The server keeps its last 20 reports, so `get_prioritized_fixes`, `compare_runs` and `generate_report` take a `report_id`, or a `report_path` to a JSON report inside the working directory, instead of the whole report.
 

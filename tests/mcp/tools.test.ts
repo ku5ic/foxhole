@@ -9,6 +9,7 @@ import { runAccessibilityAuditTool } from "../../src/mcp/tools/run_accessibility
 import { runFullAuditTool } from "../../src/mcp/tools/run_full_audit.js";
 import { NO_PROGRESS } from "../helpers/mcp.js";
 import { makeFinding, makePage, makeReport, okCategory } from "../helpers/reports.js";
+import type { Finding } from "../../src/types/index.js";
 
 vi.mock("../../src/audit/index.js", () => ({
   buildAuditReport: vi.fn(),
@@ -75,5 +76,38 @@ describe("generate_report formats", () => {
     const { report } = await generateReportTool.handler({ report_id: reportId, format });
 
     expect(report).toContain(marker);
+  });
+});
+
+const LONG_TEXT = "x".repeat(1000);
+
+function longFinding(index: number): Finding {
+  return makeFinding({ id: `finding-${String(index)}`, description: LONG_TEXT });
+}
+
+describe("report tools bound page-derived text like the audit tools", () => {
+  const findings = Array.from({ length: 60 }, (_, index) => longFinding(index));
+  const fullPage = makePage([okCategory()], findings);
+  const emptyPage = makePage([okCategory()]);
+  const fullId = cacheReport(makeReport([fullPage]));
+  const emptyId = cacheReport(makeReport([emptyPage]));
+
+  it("renders at most 50 findings per page, each text truncated", async () => {
+    const { report } = await generateReportTool.handler({ report_id: fullId, format: "json" });
+    const rendered = JSON.parse(report) as { pages: { findings: { description: string }[] }[] };
+
+    expect(rendered.pages[0]?.findings).toHaveLength(50);
+    expect(rendered.pages[0]?.findings[0]?.description).toHaveLength(300);
+  });
+
+  it("compares with at most 50 findings per list and says how many it left out", async () => {
+    const diff = await compareRunsTool.handler({
+      before_report_id: emptyId,
+      after_report_id: fullId,
+    });
+
+    expect(diff.regressions).toHaveLength(50);
+    expect(diff.regressions[0]?.description).toHaveLength(300);
+    expect(diff.summary).toContain("10 more");
   });
 });

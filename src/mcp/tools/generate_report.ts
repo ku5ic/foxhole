@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { boundReportForAgent } from "../../audit/agent-output.js";
 import { loadReport } from "../../audit/report-store.js";
 import { renderReport } from "../../report/index.js";
 import { outputFormatSchema } from "../../types/schema.js";
@@ -28,7 +29,7 @@ const generateReportTool = {
   handler: async (input: z.infer<typeof inputSchema>): Promise<z.infer<typeof outputSchema>> => {
     const report = await loadReport(input, "report");
     return {
-      report: renderReport(report, input.format),
+      report: renderReport(boundReportForAgent(report), input.format),
     };
   },
 } satisfies McpTool<typeof inputSchema, typeof outputSchema>;

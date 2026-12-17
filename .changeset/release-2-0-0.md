@@ -9,6 +9,7 @@ Breaking:
 - Finding IDs hash the page path and query, not the origin, so `--build` runs on different ports match. Reports from 1.x do not compare with 2.x reports.
 - `foxhole run` exits 2, after writing the report, when any page or requested check errored.
 - MCP: `urls` and `checks` are arrays, tools return structured content and `isError` on failure, and follow-up tools take a `report_id` or `report_path` instead of report JSON.
+- MCP: the `config` input may name only the `foxhole.config.json` in the server's working directory.
 - Lighthouse 13 savings audits (unused JavaScript, render-blocking resources and the like) are now findings, so performance scores can drop.
 
 Added:
