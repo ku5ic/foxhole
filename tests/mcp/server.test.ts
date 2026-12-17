@@ -71,8 +71,8 @@ describe("tool listing", () => {
       { type?: string; items?: { enum?: string[] } }
     >;
 
-    expect(properties.urls?.type).toBe("array");
-    expect(properties.checks?.items?.enum).toEqual(["perf", "a11y", "semantic", "bundle"]);
+    expect(properties["urls"]?.type).toBe("array");
+    expect(properties["checks"]?.items?.enum).toEqual(["perf", "a11y", "semantic", "bundle"]);
   });
 });
 
@@ -139,7 +139,7 @@ describe("follow-up tools by report_id", () => {
   it("ranks and filters the fixes of an audit the server just ran", async () => {
     vi.mocked(buildAuditReport).mockResolvedValue(sampleReport);
     const audit = await call("run_full_audit", { url: "https://example.com" });
-    const reportId = audit.structuredContent?.report_id;
+    const reportId = audit.structuredContent?.["report_id"];
 
     const fixes = await call("get_prioritized_fixes", {
       report_id: reportId,
@@ -147,7 +147,7 @@ describe("follow-up tools by report_id", () => {
     });
 
     expect(typeof reportId).toBe("string");
-    expect(fixes.structuredContent?.fixes).toEqual([
+    expect(fixes.structuredContent?.["fixes"]).toEqual([
       expect.objectContaining({ rank: 1, severity: "critical" }),
     ]);
   });
@@ -158,12 +158,12 @@ describe("follow-up tools by report_id", () => {
     const after = await call("run_performance_audit", { url: "https://example.com" });
 
     const diff = await call("compare_runs", {
-      before_report_id: before.structuredContent?.report_id,
-      after_report_id: after.structuredContent?.report_id,
+      before_report_id: before.structuredContent?.["report_id"],
+      after_report_id: after.structuredContent?.["report_id"],
     });
 
     expect(diff.isError).toBeFalsy();
-    expect(diff.structuredContent?.unchanged).toHaveLength(2);
+    expect(diff.structuredContent?.["unchanged"]).toHaveLength(2);
   });
 });
 

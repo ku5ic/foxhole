@@ -347,7 +347,7 @@ async function runLighthouse(
     const metrics = extractMetrics(audits, categories);
     const auditCategoryMap = buildAuditCategoryMap(categories);
     const weights = new Map(
-      (categories.performance?.auditRefs ?? []).map((ref) => [ref.id, ref.weight ?? 0]),
+      (categories["performance"]?.auditRefs ?? []).map((ref) => [ref.id, ref.weight ?? 0]),
     );
 
     const findings: Finding[] = [];
@@ -368,7 +368,7 @@ async function runLighthouse(
 
 // Audit IDs the installed Lighthouse scores under performance, the only category the runner maps.
 function lighthousePerformanceAuditIds(): Set<string> {
-  const auditRefs = defaultConfig.categories?.performance?.auditRefs ?? [];
+  const auditRefs = defaultConfig.categories?.["performance"]?.auditRefs ?? [];
   return new Set(auditRefs.map((ref) => ref.id));
 }
 

@@ -68,12 +68,12 @@ function pick<T>(flag: T | undefined, fromConfig: T | undefined, fallback: T): T
 
 // FOXHOLE_NO_SANDBOX=1 turns the Chromium sandbox off where a flag can't be passed, as for MCP.
 function sandboxAllowedByEnv(): boolean {
-  return process.env.FOXHOLE_NO_SANDBOX !== "1";
+  return process.env["FOXHOLE_NO_SANDBOX"] !== "1";
 }
 
 // FOXHOLE_DEBUG=1 adds debug lines, such as catalog gaps, to stderr.
 function debugEnabledByEnv(): boolean {
-  return process.env.FOXHOLE_DEBUG === "1";
+  return process.env["FOXHOLE_DEBUG"] === "1";
 }
 
 function resolveChecks(flag: string | undefined, config?: FoxholeConfig): CheckCategory[] {

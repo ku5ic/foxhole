@@ -40,7 +40,7 @@ describe("foxhole mcp", () => {
       build: "tests/fixtures/static",
       urls: ["/strict-csp.html"],
     });
-    const pages = audit.structuredContent?.pages as {
+    const pages = audit.structuredContent?.["pages"] as {
       status: string;
       findings: { rule_id: string }[];
     }[];
@@ -50,11 +50,11 @@ describe("foxhole mcp", () => {
     expect(pages[0]?.findings.map((finding) => finding.rule_id)).toContain("a11y/image-alt");
 
     const fixes = await call("get_prioritized_fixes", {
-      report_id: audit.structuredContent?.report_id,
+      report_id: audit.structuredContent?.["report_id"],
       category: ["a11y"],
     });
 
-    expect(fixes.structuredContent?.fixes).toEqual(
+    expect(fixes.structuredContent?.["fixes"]).toEqual(
       expect.arrayContaining([expect.objectContaining({ rule_id: "a11y/image-alt" })]),
     );
   });
