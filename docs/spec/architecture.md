@@ -445,17 +445,18 @@ The MCP server can receive multiple tool calls in parallel and does not queue th
 
 ### 10.1 Resolution sequence
 
-The sequence is split across three locations:
+The sequence is split across four locations:
 
 - `config/load.ts::loadConfig`: reads, parses, and validates a single config file path it is given. Does not discover files or merge flags.
 - `config/discover.ts::discoverConfig`: loads the `--config` file when given, otherwise `foxhole.config.json` in the current working directory if present. The two are never merged.
 - `config/resolve-options.ts::resolveRunOptions`: merges CLI flags over config values and falls back to defaults from `config/defaults.ts`.
+- `config/resolve-cli-options.ts::resolveCliAuditOptions` and `config/resolve-mcp-options.ts::resolveMcpAuditOptions`: run the steps below for each entry point and return `AuditSettings`, every setting an audit runs with, every default filled, plus the targets.
 
 The full sequence:
 
 1. `discoverConfig` loads the one config file, if any, via `loadConfig`
 2. `resolveRunOptions` merges CLI flags over the loaded config, falling back to defaults from `config/defaults.ts`
-3. It returns a fully typed `ResolvedRunOptions`
+3. The entry point's resolver adds the targets and auth, and returns `AuditSettings`, which `buildAuditReport` and the runner take as is
 
 `resolveRunOptions` is pure; `discoverConfig` and `loadConfig` read files. The merge is shallow at the top level; arrays (`urls`, `checks`) are replaced wholesale, not concatenated. Concatenation is surprising; replacement is predictable.
 

@@ -1,3 +1,5 @@
+import type { buildAuditReport } from "../../src/audit/index.js";
+import { DEFAULT_WAIT_TIMEOUT_MS } from "../../src/config/defaults.js";
 import { emptyMetrics } from "../../src/runner/index.js";
 import type {
   AuditReport,
@@ -161,7 +163,26 @@ function makeFix(overrides: Partial<Fix> = {}): Fix {
   };
 }
 
+// Every audit setting a test does not care about, as a quiet one-page run would resolve it.
+const AUDIT_DEFAULTS = {
+  quiet: true,
+  sourceMaps: "auto",
+  threshold: undefined,
+  throttling: "none",
+  concurrency: 1,
+  perfRuns: 1,
+  excludeFramework: false,
+  sandbox: true,
+  blockPrivateNetwork: false,
+  headers: {},
+  storageState: undefined,
+  waitFor: undefined,
+  waitTimeout: DEFAULT_WAIT_TIMEOUT_MS,
+  actions: {},
+} satisfies Omit<Parameters<typeof buildAuditReport>[0], "urls" | "inputMode" | "checks">;
+
 export {
+  AUDIT_DEFAULTS,
   emptyReport,
   erroredCategory,
   makeFinding,

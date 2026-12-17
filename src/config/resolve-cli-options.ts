@@ -2,6 +2,7 @@ import { resolveAuth } from "./auth.js";
 import { discoverConfig } from "./discover.js";
 import type { DiscoveredConfig } from "./discover.js";
 import { resolveRunOptions, splitList } from "./resolve-options.js";
+import type { AuditSettings } from "./resolve-options.js";
 import { resolveTargets } from "./resolve-targets.js";
 import { resolveSitemapTargets } from "./sitemap.js";
 import type { InputMode } from "../types/index.js";
@@ -37,8 +38,8 @@ interface CliTargets {
   notes: string[];
 }
 
-type ResolvedCliAudit = ReturnType<typeof resolveRunOptions> &
-  Awaited<ReturnType<typeof resolveAuth>> &
+type ResolvedCliAudit = AuditSettings &
+  Pick<ReturnType<typeof resolveRunOptions>, "outputFormat" | "out"> &
   CliTargets & {
     build: string | undefined;
     baseline: string | undefined;
@@ -76,6 +77,8 @@ async function resolveCliAuditOptions(input: CliAuditInput): Promise<ResolvedCli
   return {
     ...settings,
     ...auth,
+    // The CLI audits what its user names, private addresses included.
+    blockPrivateNetwork: false,
     ...targets,
     build: targets.inputMode === "build" ? input.build : undefined,
     baseline: input.baseline,

@@ -4,7 +4,13 @@ import { buildAuditReport } from "../../src/audit/index.js";
 import { readAuditReport } from "../../src/audit/read-report.js";
 import { runAudit } from "../../src/runner/index.js";
 import { serveStaticBuild } from "../../src/server/static.js";
-import { makeFinding, makePage, makeReport, okCategory } from "../helpers/reports.js";
+import {
+  AUDIT_DEFAULTS,
+  makeFinding,
+  makePage,
+  makeReport,
+  okCategory,
+} from "../helpers/reports.js";
 
 vi.mock(import("../../src/runner/index.js"), async (importOriginal) => ({
   ...(await importOriginal()),
@@ -20,14 +26,9 @@ vi.mock("../../src/server/static.js", () => ({
 }));
 
 const BASE_OPTIONS = {
+  ...AUDIT_DEFAULTS,
   checks: ["a11y" as const],
-  quiet: true,
-  throttling: "none" as const,
   inputMode: "build" as const,
-  concurrency: 1,
-  perfRuns: 1,
-  sourceMaps: "auto" as const,
-  sandbox: true,
 };
 
 const close = vi.fn(() => Promise.resolve());

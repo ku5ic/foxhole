@@ -17,23 +17,45 @@ import {
 import { ConfigError } from "../errors.js";
 import { outputFormatSchema, throttlingPresetSchema } from "../types/schema.js";
 import type { FoxholeConfig } from "./schema.js";
-import type { CheckCategory, OutputFormat, PageAction } from "../types/index.js";
-import type { ThrottlingPreset } from "../types/index.js";
+import type {
+  CheckCategory,
+  OutputFormat,
+  PageAction,
+  StorageState,
+  ThrottlingPreset,
+} from "../types/index.js";
 
-interface ResolvedRunOptions {
+// Everything an audit runs with, every default filled. The CLI and MCP resolvers return it.
+interface AuditSettings {
   checks: CheckCategory[];
   threshold: number | undefined;
-  outputFormat: OutputFormat;
   throttling: ThrottlingPreset;
   concurrency: number;
+  // Lighthouse runs per page; the median run is reported.
   perfRuns: number;
-  out: string | undefined;
   excludeFramework: boolean;
   sandbox: boolean;
+  // Route Chromium through the network guard, refusing private and link-local addresses.
+  blockPrivateNetwork: boolean;
+  // Sent to each audited page's origin, and by Lighthouse to every host.
+  headers: Record<string, string>;
+  storageState: StorageState | undefined;
+  // A selector each page must show before checks run, and the time allowed for navigation,
+  // that wait, and each action.
   waitFor: string | undefined;
   waitTimeout: number;
+  // Steps run on a page before its checks, keyed by the urls entry as written; a key naming no
+  // audited target is unused.
   actions: Record<string, PageAction[]>;
 }
+
+type ResolvedRunOptions = Omit<
+  AuditSettings,
+  "blockPrivateNetwork" | "headers" | "storageState"
+> & {
+  outputFormat: OutputFormat;
+  out: string | undefined;
+};
 
 function splitList(raw: string): string[] {
   return raw.split(",").map((s) => s.trim());
@@ -138,3 +160,4 @@ export {
   sandboxAllowedByEnv,
   splitList,
 };
+export type { AuditSettings };

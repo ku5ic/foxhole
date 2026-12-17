@@ -35,7 +35,7 @@ const runFullAuditTool = {
     context: ToolContext,
   ): Promise<z.infer<typeof outputSchema>> => {
     const resolved = await resolveMcpAuditOptions(input);
-    const { report, reportId } = await runMcpAudit(resolved, resolved.checks, context);
+    const { report, reportId } = await runMcpAudit(resolved, context);
     return { ...boundReportForAgent(report), report_id: reportId };
   },
 } satisfies McpTool<typeof inputSchema, typeof outputSchema>;

@@ -5,51 +5,24 @@ import { scorePage, scoreReport } from "./score.js";
 import type { ScorePageOptions } from "./score.js";
 import { prioritizeFindings } from "./prioritize.js";
 import { summarizeReport } from "./summarize.js";
-import { DEFAULT_WAIT_TIMEOUT_MS } from "../config/defaults.js";
+import type { AuditSettings } from "../config/resolve-options.js";
 import { validateUrl } from "../config/validate.js";
 import { serveStaticBuild } from "../server/static.js";
 import { readFoxholeVersion, readDependencyVersion } from "../version.js";
-import type {
-  AuditReport,
-  CheckCategory,
-  Finding,
-  InputMode,
-  PageAction,
-  PageResult,
-  StorageState,
-  ThrottlingPreset,
-} from "../types/index.js";
+import type { AuditReport, Finding, InputMode, PageResult } from "../types/index.js";
 
-interface BuildAuditOptions {
+type BuildAuditOptions = AuditSettings & {
   urls: string[];
-  checks: CheckCategory[];
-  quiet: boolean;
-  threshold?: number | undefined;
-  throttling: ThrottlingPreset;
   inputMode: InputMode;
-  concurrency: number;
-  perfRuns: number;
+  quiet: boolean;
   sourceMaps: "auto" | "on" | "off";
-  excludeFramework?: boolean;
-  sandbox: boolean;
-  blockPrivateNetwork?: boolean;
   // A local build directory to serve; root-relative urls ("/about.html") resolve against it.
   build?: string | undefined;
-  // Sent to each audited page's origin, and by Lighthouse to every host.
-  headers?: Record<string, string> | undefined;
-  storageState?: StorageState | undefined;
-  // A selector each page must show before checks run, and the time allowed for navigation,
-  // that wait, and each action.
-  waitFor?: string | undefined;
-  waitTimeout?: number | undefined;
-  // Steps run on a page before its checks, keyed by the urls entry as written; a key naming no
-  // audited target is unused.
-  actions?: Record<string, PageAction[]> | undefined;
   // An earlier report's path; findings it has on the same page path are marked accepted.
   baseline?: string | undefined;
   // Called as each page finishes, with how many are done out of how many.
   onPageAudited?: ((done: number, total: number, url: string) => void) | undefined;
-}
+};
 
 async function buildAuditReport(options: BuildAuditOptions): Promise<AuditReport> {
   // Read before auditing, so a bad baseline file fails in milliseconds, not after the run.
@@ -116,33 +89,19 @@ async function auditUrls(
   // urls is options.urls with build paths served, in the same order.
   const actions = new Map(
     options.urls.flatMap((target, index) => {
-      const steps = options.actions?.[target];
+      const steps = options.actions[target];
       const url = normalizedUrls[index];
       return steps === undefined || url === undefined ? [] : [[url, steps] as const];
     }),
   );
-  const excludeFramework = options.excludeFramework ?? false;
-
   const startTime = Date.now();
 
-  const rawPages = await runAudit({
-    urls: normalizedUrls,
-    checks: options.checks,
-    quiet: options.quiet,
-    throttling: options.throttling,
-    concurrency: options.concurrency,
-    perfRuns: options.perfRuns,
-    sandbox: options.sandbox,
-    onPageAudited: options.onPageAudited,
-    blockPrivateNetwork: options.blockPrivateNetwork ?? false,
-    headers: options.headers ?? {},
-    storageState: options.storageState,
-    waitFor: options.waitFor,
-    waitTimeout: options.waitTimeout ?? DEFAULT_WAIT_TIMEOUT_MS,
-    actions,
-  });
+  const rawPages = await runAudit({ ...options, urls: normalizedUrls, actions });
 
-  const scoreOptions: ScorePageOptions = { requestedChecks: options.checks, excludeFramework };
+  const scoreOptions: ScorePageOptions = {
+    requestedChecks: options.checks,
+    excludeFramework: options.excludeFramework,
+  };
   const pages = baseline === undefined ? rawPages : acceptBaselineFindings(rawPages, baseline);
   const scoredPages = pages.map((page) => scorePage(page, scoreOptions));
   const overallScore = scoreReport(scoredPages);
@@ -157,7 +116,7 @@ async function auditUrls(
     errors.pages === 0 &&
     errors.checks === 0 &&
     (options.threshold === undefined || overallScore >= options.threshold);
-  const summary = summarizeReport(scoredPages, overallScore, passed, excludeFramework);
+  const summary = summarizeReport(scoredPages, overallScore, passed, options.excludeFramework);
 
   return {
     version: 1,
@@ -180,7 +139,7 @@ async function auditUrls(
       perf_runs: options.perfRuns,
       perf_profile: options.throttling,
       source_maps: options.sourceMaps,
-      exclude_framework: excludeFramework,
+      exclude_framework: options.excludeFramework,
       run_id: null,
       // project_id: stable hash of the normalized target identity (host + pathname,
       // scheme and trailing slash normalized away). Reserved for the hosted tier.

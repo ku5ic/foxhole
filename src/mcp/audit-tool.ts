@@ -61,28 +61,12 @@ const thresholdInput = z
 // caches the report for follow-up tools.
 async function runMcpAudit(
   resolved: ResolvedMcpAudit,
-  checks: CheckCategory[],
   context: ToolContext,
 ): Promise<{ report: AuditReport; reportId: string }> {
   const report = await buildAuditReport({
-    urls: resolved.urls,
-    checks,
+    ...resolved,
     quiet: true,
-    threshold: resolved.threshold,
-    throttling: resolved.throttling,
-    inputMode: resolved.inputMode,
-    concurrency: resolved.concurrency,
-    perfRuns: resolved.perfRuns,
     sourceMaps: "auto",
-    sandbox: resolved.sandbox,
-    blockPrivateNetwork: resolved.blockPrivateNetwork,
-    excludeFramework: resolved.excludeFramework,
-    build: resolved.build,
-    headers: resolved.headers,
-    storageState: resolved.storageState,
-    waitFor: resolved.waitFor,
-    waitTimeout: resolved.waitTimeout,
-    actions: resolved.actions,
     onPageAudited: context.reportProgress,
   });
   return { report, reportId: cacheReport(report) };
@@ -97,7 +81,7 @@ async function auditPagesForAgent<TPage extends z.ZodObject>(
   pageSchema: TPage,
 ): Promise<{ report_id: string; pages: z.infer<TPage>[] }> {
   const resolved = await resolveMcpAuditOptions(input, [check]);
-  const { report, reportId } = await runMcpAudit(resolved, [check], context);
+  const { report, reportId } = await runMcpAudit(resolved, context);
   const pages = z.array(pageSchema).parse(boundReportForAgent(report).pages);
   return { report_id: reportId, pages };
 }

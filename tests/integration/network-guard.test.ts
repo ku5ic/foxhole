@@ -3,6 +3,7 @@ import http from "node:http";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { buildAuditReport } from "../../src/audit/index.js";
+import { AUDIT_DEFAULTS } from "../helpers/reports.js";
 
 let server: http.Server;
 let origin: string;
@@ -36,14 +37,9 @@ afterAll(async () => {
 function auditWithGuard(url: string): ReturnType<typeof buildAuditReport> {
   return buildAuditReport({
     urls: [url],
+    ...AUDIT_DEFAULTS,
     checks: ["perf", "a11y"],
-    quiet: true,
-    throttling: "none",
     inputMode: "url",
-    concurrency: 1,
-    perfRuns: 1,
-    sourceMaps: "auto",
-    sandbox: true,
     blockPrivateNetwork: true,
   });
 }

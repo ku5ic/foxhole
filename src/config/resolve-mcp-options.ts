@@ -10,6 +10,7 @@ import {
   resolveThreshold,
   sandboxAllowedByEnv,
 } from "./resolve-options.js";
+import type { AuditSettings } from "./resolve-options.js";
 import {
   DEFAULT_CONCURRENCY,
   DEFAULT_EXCLUDE_FRAMEWORK,
@@ -19,8 +20,7 @@ import {
 import { validatePerfRuns } from "./validate.js";
 import { ConfigError } from "../errors.js";
 import type { FoxholeConfig } from "./schema.js";
-import type { CheckCategory, InputMode, PageAction, StorageState } from "../types/index.js";
-import type { ThrottlingPreset } from "../types/index.js";
+import type { CheckCategory, InputMode } from "../types/index.js";
 
 interface McpAuditInput {
   url?: string | undefined;
@@ -32,27 +32,14 @@ interface McpAuditInput {
   build?: string | undefined;
 }
 
-interface ResolvedMcpAudit {
+// Headers come from the config only, since an agent cannot pass credentials, and are empty
+// unless every target's origin is in the config's header_origins.
+type ResolvedMcpAudit = AuditSettings & {
   urls: string[];
   inputMode: InputMode;
-  checks: CheckCategory[];
-  threshold: number | undefined;
-  throttling: ThrottlingPreset;
-  concurrency: number;
-  perfRuns: number;
-  excludeFramework: boolean;
-  sandbox: boolean;
-  blockPrivateNetwork: boolean;
   // A build directory inside the working directory to serve; urls are then paths in it.
   build: string | undefined;
-  // From the config only; an agent cannot pass credentials. Empty unless every target's origin
-  // is in the config's header_origins.
-  headers: Record<string, string>;
-  storageState: StorageState | undefined;
-  waitFor: string | undefined;
-  waitTimeout: number;
-  actions: Record<string, PageAction[]>;
-}
+};
 
 const MCP_CONFIG_NAME = "foxhole.config.json";
 

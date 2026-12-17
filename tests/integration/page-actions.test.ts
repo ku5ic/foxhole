@@ -3,6 +3,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 
 import { buildAuditReport } from "../../src/audit/index.js";
+import { AUDIT_DEFAULTS } from "../helpers/reports.js";
 import type { AuditReport, CheckCategory, PageAction } from "../../src/types/index.js";
 
 const fixtureBuild = path.resolve(import.meta.dirname, "..", "fixtures", "static");
@@ -14,14 +15,9 @@ function auditTabs(
   return buildAuditReport({
     urls: ["/tabs.html"],
     build: fixtureBuild,
+    ...AUDIT_DEFAULTS,
     checks,
-    quiet: true,
-    throttling: "none",
     inputMode: "build",
-    concurrency: 1,
-    perfRuns: 1,
-    sourceMaps: "auto",
-    sandbox: true,
     actions,
   });
 }
