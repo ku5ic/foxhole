@@ -16,6 +16,11 @@ describe("readAuditReport", () => {
     expect(report.pages).toHaveLength(1);
   });
 
+  it("reads a 1.x report, whose fixes have no recommendation", async () => {
+    const report = await readAuditReport(path.resolve(__dirname, "../fixtures/report-1x.json"));
+    expect(report.prioritized_fixes.map((fix) => fix.recommendation)).toEqual(["", ""]);
+  });
+
   it("throws ConfigError when the file does not exist", async () => {
     await expect(readAuditReport("/nonexistent/path/report.json")).rejects.toThrow(ConfigError);
   });

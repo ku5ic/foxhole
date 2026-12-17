@@ -276,7 +276,8 @@ function largeChunkFindings(jsResources: ResourceInfo[], pageUrl: string): Findi
           description: `${sanitized} is ${formatKb(resource.size)}.`,
           ...(kind === "framework" && { recommendation: FRAMEWORK_CHUNK_RECOMMENDATION }),
           semanticPath: sanitized,
-          textFingerprint: buildTextFingerprint({ ruleId, detail: resource.url }),
+          // The path, not the URL, so a --build run on another port keeps the ID.
+          textFingerprint: buildTextFingerprint({ ruleId, detail: sanitized }),
           kind,
         },
       );

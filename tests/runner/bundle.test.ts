@@ -257,6 +257,19 @@ describe("large-javascript-chunk rule", () => {
     expect(a?.id).toBe(b?.id);
   });
 
+  it("keeps its ID when a --build run serves the page on another port", () => {
+    const [first, second] = [5000, 6000].map((port) => {
+      const origin = `http://127.0.0.1:${String(port)}`;
+      return buildBundleFindings(
+        [jsResource(`${origin}/assets/main.js`, 250 * KB)],
+        [],
+        [],
+        `${origin}/index.html`,
+      ).find((f) => f.rule_id === "bundle/large-javascript-chunk");
+    });
+    expect(first?.id).toBe(second?.id);
+  });
+
   it("sets kind to framework for a Next.js framework chunk", () => {
     const match = findJsFinding("bundle/large-javascript-chunk", [
       jsResource("https://example.com/_next/static/chunks/framework-abc123.js", 250 * KB),

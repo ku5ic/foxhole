@@ -2,28 +2,7 @@ import { describe, it, expect } from "vitest";
 
 import { filterFixes, prioritizeFindings } from "../../src/audit/prioritize.js";
 import { catalog } from "../../src/catalog/index.js";
-import type { Finding } from "../../src/types/index.js";
-
-function makeFinding(overrides: Partial<Finding> = {}): Finding {
-  return {
-    id: "f1",
-    kind: null,
-    accepted: false,
-    category: "a11y",
-    severity: "minor",
-    effort: "low",
-    rule_id: "a11y/image-alt",
-    title: "Images must have alternative text",
-    description: "Desc",
-    recommendation: "Fix it",
-    selector: null,
-    wcag: null,
-    impact: null,
-    source: null,
-    url: "https://example.com",
-    ...overrides,
-  };
-}
+import { makeFinding } from "../helpers/reports.js";
 
 describe("prioritizeFindings", () => {
   it("returns an empty array for no findings", () => {
@@ -139,9 +118,5 @@ describe("filterFixes", () => {
   it("matches a page by path and query, whatever port served it", () => {
     const result = filterFixes(fixes, { page: "http://127.0.0.1:6000/b" });
     expect(result.map((fix) => fix.rule_id)).toEqual(["perf/x", "a11y/image-alt"]);
-  });
-
-  it("returns at most limit fixes, highest rank first", () => {
-    expect(filterFixes(fixes, { limit: 1 }).map((fix) => fix.rank)).toEqual([1]);
   });
 });

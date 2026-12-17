@@ -1,6 +1,7 @@
 import { z } from "zod";
 
-import { filterFixes, prioritizeFindings } from "../../audit/prioritize.js";
+import { boundFixes } from "../../audit/agent-output.js";
+import { filterFixes } from "../../audit/prioritize.js";
 import { loadReport } from "../../audit/report-store.js";
 import { checkCategorySchema, fixSchema, severitySchema } from "../../types/schema.js";
 import { reportIdInput, reportPathInput } from "../audit-tool.js";
@@ -46,9 +47,8 @@ const prioritizedFixesTool = {
   annotations: REPORT_ANNOTATIONS,
   handler: async (input: z.infer<typeof inputSchema>): Promise<z.infer<typeof outputSchema>> => {
     const report = await loadReport(input, "report");
-    const fixes = prioritizeFindings(report.pages.flatMap((page) => page.findings));
-    const matching = filterFixes(fixes, { ...input, limit: undefined });
-    return { fixes: matching.slice(0, input.limit), matching: matching.length };
+    const matching = filterFixes(report.prioritized_fixes, input);
+    return { fixes: boundFixes(matching.slice(0, input.limit)), matching: matching.length };
   },
 } satisfies McpTool<typeof inputSchema, typeof outputSchema>;
 

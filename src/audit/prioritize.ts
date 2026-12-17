@@ -69,19 +69,17 @@ interface FixFilters {
   category?: CheckCategory[] | undefined;
   // A page URL, matched by path and query so a --build run's port does not matter.
   page?: string | undefined;
-  limit?: number | undefined;
 }
 
-// Fixes matching every filter given, in rank order, at most limit of them.
+// Fixes matching every filter given, in rank order.
 function filterFixes(fixes: Fix[], filters: FixFilters): Fix[] {
   const page = filters.page === undefined ? undefined : pageKey(filters.page);
-  const matching = fixes.filter(
+  return fixes.filter(
     (fix) =>
       (filters.severity?.includes(fix.severity) ?? true) &&
       (filters.category?.includes(fix.category) ?? true) &&
       (page === undefined || fix.pages_affected.some((url) => pageKey(url) === page)),
   );
-  return matching.slice(0, filters.limit);
 }
 
 export { filterFixes, prioritizeFindings, SEVERITY_RANK };

@@ -96,7 +96,7 @@ Three changes from the v1 spec draft:
 
 1. `rule_id` is added for the same reason as on `Finding`.
 2. `pages_affected` is the denormalized view promised by the architecture spec. It is the union of `url` values from all `finding_ids`. Required for the top-fixes table in the markdown report.
-3. `recommendation` (2.0) carries the catalog's recommendation, so the fix list says what to do without a lookup per finding.
+3. `recommendation` (2.0) carries the catalog's recommendation, so the fix list says what to do without a lookup per finding. A report written before 2.0 has no `recommendation` on its fixes; it reads as an empty string.
 
 Fixes are ranked by severity (critical first), then effort (low first, so cheap fixes surface within a severity), then the number of findings resolved, then `rule_id`.
 
@@ -307,7 +307,7 @@ Ancestors are not walked. Findings with no element (page-level axe rules, perf a
 - For a11y: axe's raw target selector for the node
 - For semantic: the issue's detail text (`Heading level skipped from h2 to h4`)
 - For perf: the audit's display value for binary audits, its title otherwise
-- For bundle: the resource URL for per-resource findings, empty for totals
+- For bundle: the sanitized resource path for a large chunk, so a `--build` run on another port keeps the ID; the resource URL for an insecure resource; empty for totals
 
 The text is not truncated, since two selectors sharing a long prefix would otherwise hash alike. It carries no counts (such as the number of h1 elements), which change between runs without the issue changing.
 

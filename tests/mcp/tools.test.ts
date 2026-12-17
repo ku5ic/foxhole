@@ -10,7 +10,7 @@ import { runFullAuditTool } from "../../src/mcp/tools/run_full_audit.js";
 import { z } from "zod";
 
 import { NO_PROGRESS } from "../helpers/mcp.js";
-import { makeFinding, makePage, makeReport, okCategory } from "../helpers/reports.js";
+import { makeFinding, makeFix, makePage, makeReport, okCategory } from "../helpers/reports.js";
 import type { Finding } from "../../src/types/index.js";
 
 vi.mock("../../src/audit/index.js", () => ({
@@ -69,6 +69,18 @@ describe("run_accessibility_audit handler: audit-layer errors propagate", () => 
     await expect(
       runAccessibilityAuditTool.handler({ url: "https://example.com" }, NO_PROGRESS),
     ).rejects.toThrow(RunnerError);
+  });
+});
+
+describe("get_prioritized_fixes", () => {
+  it("returns the report's fixes up to limit, and counts every match", async () => {
+    const report = makeReport([]);
+    report.prioritized_fixes = [1, 2, 3].map((rank) => makeFix({ rank }));
+
+    const result = await prioritizedFixesTool.handler({ report_id: cacheReport(report), limit: 1 });
+
+    expect(result.fixes.map((fix) => fix.rank)).toEqual([1]);
+    expect(result.matching).toBe(3);
   });
 });
 

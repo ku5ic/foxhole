@@ -39,7 +39,8 @@ const fixSchema = z.object({
   rule_id: z.string(),
   title: z.string(),
   description: z.string(),
-  recommendation: z.string(),
+  // 1.x reports have no fix recommendation; reading one must still work, for compare.
+  recommendation: z.string().optional().default(""),
   effort: effortSchema,
   severity: severitySchema,
   category: checkCategorySchema,
