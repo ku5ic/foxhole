@@ -55,7 +55,7 @@ export interface Finding {
   effort: Effort;
   rule_id: string; // catalog rule id, e.g. "a11y/color-contrast"
   title: string; // from catalog
-  description: string; // from catalog, may interpolate vendor-specific values
+  description: string; // from catalog, or built by the runner for a rule the catalog lacks
   recommendation: string; // from catalog, hand-authored
   selector: string | null; // CSS selector for DOM-based findings, null for network-based
   wcag: string | null; // e.g. "1.4.3" for color contrast, null if not applicable
@@ -235,7 +235,7 @@ export interface RunDiff {
   comparable: boolean; // false if the two runs cannot be meaningfully compared
   comparability_notes: string[]; // empty when comparable, populated with reasons when not
   score_delta: number; // after.score - before.score
-  passed: boolean; // true if the diff meets the threshold (if any)
+  passed: boolean; // the after report's own meta.passed
   regressions: Finding[]; // findings present in after, absent in before
   improvements: Finding[]; // findings present in before, absent in after
   unchanged: Finding[]; // findings present in both
@@ -289,12 +289,14 @@ The hash is truncated to 16 hex characters (64 bits). Collision probability with
 
 ### 2.3 Semantic path
 
-`buildSemanticPath` in `src/runner/finding-id.ts` reads the offending element's own opening tag from its HTML and returns the first of:
+`buildSemanticPath` in `src/runner/finding-id.ts` takes the element's HTML (axe's node HTML, or the first 500 characters of `outerHTML` for semantic findings), reads the tag name from its opening tag, and returns the first of:
 
-- `tag#id` when the element has an id (`button#checkout`)
+- `tag#id` when the HTML has an `id` attribute (`button#checkout`)
 - `tag:label` when it has an `aria-label` (`nav:Main`)
-- `tag[role=x]` when it has a role (`div[role=button]`)
+- `tag[role=x]` when it has a `role` (`div[role=button]`)
 - the bare tag name otherwise
+
+The attribute search covers the whole HTML string, so an element with no id of its own can take a descendant's id, label or role.
 
 Ancestors are not walked. Findings with no element (page-level axe rules, perf audits, size totals) have an empty path; per-resource bundle findings use the sanitized resource URL.
 
@@ -449,7 +451,7 @@ export interface CatalogEntry {
   default_severity: Severity;
   default_effort: Effort;
   wcag: string | null;
-  title_template: string; // may contain placeholders like {selector}, {ratio}
+  title_template: string; // fixed text
   description_template: string;
   recommendation: string; // hand-authored, no placeholders
 }
@@ -457,7 +459,7 @@ export interface CatalogEntry {
 export const catalog: Record<string, CatalogEntry>;
 ```
 
-`title_template` and `description_template` use `{name}` placeholders. The runner is responsible for substitution at finding generation time.
+`title_template` and `description_template` are used verbatim; no entry has a placeholder and no runner substitutes one. Text that carries a value, such as a size, is built in the runner's code.
 
 `recommendation` is fixed text; it never interpolates. This is the rule that protects voice: a recommendation that interpolates user content can be hijacked into reading like AI prose.
 
@@ -472,36 +474,36 @@ The example shortens `categories` to the a11y entry; a real report always has fo
 ```json
 {
   "version": 1,
-  "summary": "Score 67. 3 critical accessibility violations on /checkout, LCP regressed from 1.8s to 3.4s, bundle grew 240KB since last run.",
-  "score": 67,
+  "summary": "Audited 1 page with an overall score of 78 out of 100. Found 1 issue: 1 critical, 0 major, 0 minor. This build has 1 critical issue that requires immediate attention.",
+  "score": 78,
   "pages": [
     {
       "url": "https://example.com/checkout",
       "status": "ok",
       "error": null,
-      "score": 69,
+      "score": 78,
       "categories": [
         {
           "category": "a11y",
           "status": "ok",
           "error": null,
-          "score": 72,
-          "findings_count": 3,
-          "critical_count": 0,
-          "major_count": 2,
-          "minor_count": 1
+          "score": 78,
+          "findings_count": 1,
+          "critical_count": 1,
+          "major_count": 0,
+          "minor_count": 0
         }
       ],
       "findings": [
         {
           "id": "a3f9c2e1d4b60f7a",
           "category": "a11y",
-          "severity": "major",
+          "severity": "critical",
           "effort": "low",
           "rule_id": "a11y/label",
           "title": "Form elements must have labels",
-          "description": "The card number input has no associated label.",
-          "recommendation": "Add a label element with for matching the input id, or wrap the input in a label.",
+          "description": "A form input has no associated label element.",
+          "recommendation": "Add a label element with a for attribute matching the input id, or use aria-label or aria-labelledby.",
           "selector": "input[placeholder='Card number']",
           "wcag": "1.3.1",
           "impact": "Screen reader users cannot identify this input.",
@@ -533,10 +535,10 @@ The example shortens `categories` to the a11y entry; a real report always has fo
       "finding_ids": ["a3f9c2e1d4b60f7a"],
       "rule_id": "a11y/label",
       "title": "Form elements must have labels",
-      "description": "1 major accessibility finding that should be addressed.",
-      "recommendation": "Add a label element with for matching the input id, or wrap the input in a label.",
+      "description": "1 critical accessibility finding that should be addressed.",
+      "recommendation": "Add a label element with a for attribute matching the input id, or use aria-label or aria-labelledby.",
       "effort": "low",
-      "severity": "major",
+      "severity": "critical",
       "category": "a11y",
       "pages_affected": ["https://example.com/checkout"]
     }

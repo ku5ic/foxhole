@@ -38,11 +38,11 @@ Does not own: scoring, prioritization, rendering, orchestration across pages. Ru
 
 Key files:
 
-- `index.ts`: exports `runAudit`, the concurrency harness (`runWithConcurrency`), and shared types. A formal `Runner` interface and category registry are the intended design but are not yet implemented.
-- `browser.ts`: Playwright context lifecycle (launch, navigate, wait, close), shared by all runners
+- `index.ts`: exports `runAudit`, the concurrency harness (`runWithConcurrency`) and `emptyMetrics`; it navigates each page and owns the browser sessions. A formal `Runner` interface and category registry are the intended design but are not yet implemented.
+- `browser.ts`: launches Chromium, creates pages, waits for page readiness, and runs `--wait-for` and config actions
 - `lighthouse.ts`, `axe.ts`, `semantic.ts`, `bundle.ts`: one file per runner, each exposes a typed async function. They do not yet implement a shared `Runner` interface.
 
-Runners depend only on `browser.ts`, the runner interface, and `types/`. They never import from `audit/`, `report/`, or `cli/`.
+Runners import from `runner/` itself, `catalog/`, `errors.ts` and `types/`. They never import from `audit/`, `report/`, or `cli/`.
 
 ### 1.3 `src/audit/`
 
@@ -271,7 +271,7 @@ The runner is responsible for:
 - Setting `source: null` (source map resolution happens later, not in the runner)
 - Setting the URL of the page being audited
 
-If the vendor rule id is not in the findings catalog, the runner emits a `Finding` with vendor-derived title and text and a recommendation pointing at the vendor's own documentation. With `FOXHOLE_DEBUG=1`, `catalogLookup` writes a debug line naming the missing rule.
+If the vendor rule id is not in the findings catalog, the runner still emits a `Finding`: axe misses get a title and description foxhole writes itself, naming the rule, and a recommendation pointing at axe's rule list; Lighthouse misses keep the audit's own title and description, with a link to its docs. With `FOXHOLE_DEBUG=1`, `catalogLookup` writes a debug line naming the missing rule.
 
 ## 6. Error handling and partial failure
 
@@ -527,7 +527,7 @@ The six open questions from section 17 of the v1 spec, resolved:
 
 Two changes that flow from architectural decisions and need to land in the schemas spec:
 
-1. `CategorySummary` gains `status: "ok" | "errored" | "skipped"` and an optional `error` field. Required for partial-failure semantics (section 6).
+1. `CategorySummary` gains `status: "ok" | "errored" | "skipped"` and an `error` field, `null` unless there is a message. Required for partial-failure semantics (section 6).
 
 2. `Fix` gains `pages_affected: string[]`. Derived field, not authored. Required for the report's top-fixes table to show "affected pages: 3" without scanning the report.
 
