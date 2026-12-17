@@ -1,5 +1,4 @@
 import { resolveAuth } from "./auth.js";
-import { discoverConfig } from "./discover.js";
 import type { DiscoveredConfig } from "./discover.js";
 import { resolveRunOptions, splitList } from "./resolve-options.js";
 import type { AuditSettings } from "./resolve-options.js";
@@ -43,8 +42,6 @@ type ResolvedCliAudit = AuditSettings &
   CliTargets & {
     build: string | undefined;
     baseline: string | undefined;
-    // The config file used, if one was found or passed.
-    configPath: string | undefined;
   };
 
 const CLI_TARGET_NAMES = { url: "--url", urls: "--urls", build: "--build" };
@@ -71,9 +68,12 @@ async function resolveCliTargets(
   return { ...targets, notes: [] };
 }
 
-// Flags win over the config file, and the config over the defaults.
-async function resolveCliAuditOptions(input: CliAuditInput): Promise<ResolvedCliAudit> {
-  const discovered = await discoverConfig(input.config);
+// Flags win over the config file, and the config over the defaults. The caller finds the config,
+// so it can say which one it used before resolution can fail.
+async function resolveCliAuditOptions(
+  input: CliAuditInput,
+  discovered: DiscoveredConfig | undefined,
+): Promise<ResolvedCliAudit> {
   const targets = await resolveCliTargets(input, discovered);
   const settings = resolveRunOptions(input, discovered?.config);
   const auth = await resolveAuth(input, discovered);
@@ -85,7 +85,6 @@ async function resolveCliAuditOptions(input: CliAuditInput): Promise<ResolvedCli
     ...targets,
     build: targets.inputMode === "build" ? input.build : undefined,
     baseline: input.baseline,
-    configPath: discovered?.path,
   };
 }
 

@@ -142,6 +142,18 @@ describe("handleRun config-supplied URLs", () => {
     expect(stderrSpy).toHaveBeenCalledWith("Using config: /fake/foxhole.config.json\n");
   });
 
+  it.each([
+    ["an invalid flag", { checks: "foo" }],
+    ["no target", {}],
+  ])("writes Using config before failing on %s", async (_case, flags) => {
+    useConfig({});
+
+    await expect(handleRun({ config: "/fake/foxhole.config.json", ...flags })).rejects.toThrow(
+      ConfigError,
+    );
+    expect(stderrSpy).toHaveBeenCalledWith("Using config: /fake/foxhole.config.json\n");
+  });
+
   it("propagates ConfigError when the explicit --config file cannot be loaded", async () => {
     vi.mocked(loadConfig).mockRejectedValue(new Error("Configuration file not found"));
 

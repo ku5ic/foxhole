@@ -188,7 +188,7 @@ Adding a new check (security, SEO, etc.) post-v1 is a matter of writing a new ru
 The full sequence from `foxhole run --url https://example.com` to rendered output:
 
 1. `cli/index.ts` parses argv with Commander, dispatches to `cli/commands/run.ts`.
-2. `commands/run.ts` calls `resolveCliAuditOptions` (`config/resolve-cli-options.ts`), which finds the config file, resolves the targets (a sitemap included) and auth, and merges flags, config and defaults, validated through Zod. The MCP tools do the same through `resolveMcpAuditOptions`.
+2. `commands/run.ts` finds the config file with `config/discover.ts`, then calls `resolveCliAuditOptions` (`config/resolve-cli-options.ts`), which resolves the targets (a sitemap included) and auth, and merges flags, config and defaults, validated through Zod. The MCP tools do the same through `resolveMcpAuditOptions`.
 3. `commands/run.ts` builds `BuildAuditOptions` and calls `audit/index.ts` (the orchestrator).
 4. The runner launches one Chromium per worker via `runner/browser.ts` (one worker unless `--concurrency > 1`), reused for that worker's pages and relaunched if it disconnects.
 5. For each target URL (sequentially by default, parallel if `--concurrency > 1`):

@@ -6,6 +6,7 @@ import type { Command } from "commander";
 import { RunnerError } from "../../errors.js";
 import { runAction } from "../action.js";
 import { writeGithubOutputs } from "../github.js";
+import { discoverConfig } from "../../config/discover.js";
 import { resolveCliAuditOptions } from "../../config/resolve-cli-options.js";
 import { debugEnabledByEnv } from "../../config/resolve-options.js";
 import { createStderrLogger } from "../../log.js";
@@ -97,11 +98,16 @@ async function writeReport(
 
 async function handleRun(options: RunOptions): Promise<number> {
   const quiet = options.quiet ?? false;
-  const { configPath, notes, outputFormat, out, ...settings } =
-    await resolveCliAuditOptions(options);
+  const discovered = await discoverConfig(options.config);
+  if (discovered !== undefined && !quiet) {
+    process.stderr.write(`Using config: ${discovered.path}\n`);
+  }
 
+  const { notes, outputFormat, out, ...settings } = await resolveCliAuditOptions(
+    options,
+    discovered,
+  );
   if (!quiet) {
-    if (configPath !== undefined) process.stderr.write(`Using config: ${configPath}\n`);
     for (const note of notes) process.stderr.write(`[foxhole] ${note}\n`);
   }
 
