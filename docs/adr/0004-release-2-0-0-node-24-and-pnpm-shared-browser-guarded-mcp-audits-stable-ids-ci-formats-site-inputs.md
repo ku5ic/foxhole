@@ -8,7 +8,7 @@ Accepted
 
 ## Context
 
-Foxhole 1.0.8 ran on Node 20, which reached end of life on 2026-04-30, sat a major behind on six packages, and carried 40 npm audit advisories. Code audits during this release found that a run with a crashed check still passed, `--build` finding IDs never matched across runs, every page launched its own Chromium, audited pages ran without the Chromium sandbox, and an agent could steer an MCP audit at private addresses. Users could not audit pages behind a login, content that renders late or after a click, or a whole site without listing every route.
+Foxhole 1.0.8 ran on Node 20, which reached end of life on 2026-04-30, sat a major behind on six packages, and carried 40 npm audit advisories. Code audits during this release found that a run with a crashed check still passed, `--build` finding IDs never matched across runs, every page launched its own Chromium, audited pages ran without the Chromium sandbox, and an agent could steer an MCP audit at private addresses. Users could not audit pages behind a login, content that renders late or after a click, or a whole site without listing every route. An architecture audit at the end of the release found that only the engine and runner import rules were gated, and that adding one audit setting edited five or six files (609b2ff, 9dc7663, 69e6433).
 
 Each decision below names the commit that made it. Dropping Node 20 and 22, the new finding IDs, exit 2 on partial runs and the MCP input changes break consumers, so this is a major release.
 
@@ -60,6 +60,14 @@ MCP tools return structured content with an output schema, set `isError` on fail
 
 `--sitemap` audits the same-origin page URLs a sitemap lists, following a sitemap index one level, capped by `--max-urls` (f4f5eb8). A sitemap is a list the site publishes and foxhole follows no links, so ADR 2's (ADR-008) no-crawling decision holds. `--wait-for` and config page actions audit late or interactive states; perf is skipped after actions because Lighthouse's snapshot mode scores no performance metric (9dc7663). `--header` and `--storage-state` audit pages behind a login. Headers reach only the audited origin outside Lighthouse, which has no per-origin option, and MCP sends config headers only to `header_origins` (609b2ff). `run --baseline` marks known findings accepted and leaves them out of the score, and `compare --fail-on-new` gates on new findings by severity (80695c1).
 
+### Architecture gates and one owner per setting
+
+dependency-cruiser checks folder direction, import cycles (type-only imports included), the stable-dependencies metric and a cap on a module's dependents, in `pnpm run check` (72a790d, 203eff8). It owns the rule that `src/cli/` and `src/mcp/` never import `src/runner/`; ESLint keeps the engine-package rules, which need type-only exceptions. dependency-cruiser 18.9 accepts TypeScript `<7 || >=7.1`, so it parses through the TypeScript 6 alias. ESLint caps files at 500 lines, functions at 50 and parameters at 4 in `src/` (1077f90), and turns on strict boolean checks, `erasableSyntaxOnly`, `noPropertyAccessFromIndexSignature` and `no-unsafe-type-assertion` everywhere (b3820f4, cf63841, f44b3ad, b6c85ae). Tests build Playwright and Lighthouse stand-ins through one exempt helper, `tests/helpers/fake.ts`.
+
+Each piece of shared knowledge has one owner. `AuditSettings` in `src/config/resolve-options.ts` is every setting an audit runs with, every default filled; the CLI and MCP resolvers return it and the audit spreads it into the runner (8f7fc02). The check-category list comes from `checkCategorySchema` (369e258), `CatalogEntry` from the leaf `src/catalog/entry.ts` (1859461), and JSON files are read through `readJsonFile` (519c1a9). `src/cli/` keeps only Commander wiring, output and exit codes; `resolveCliAuditOptions` and `compareVerdict` hold what it decided before (198c944). `src/runner/index.ts` splits its queue, session pool and timeout into their own files (1115255). The runner reports through a `RunnerLog` its caller passes, and `FOXHOLE_DEBUG` is read once when that logger is built (db66907, b68344c, 3fc62d2).
+
+- Rejected: keeping only the ESLint import patterns, the cheapest option. They cannot see cycles or the stability metrics, and the folder rules beyond the runner went unchecked.
+
 ## Consequences
 
 - Consumers on Node 20 or 22 stay on 1.x.
@@ -70,3 +78,5 @@ MCP tools return structured content with an output schema, set `isError` on fail
 - With `perf` and `--header`, Lighthouse sends the headers to every host the page loads from; README says so.
 - The first pnpm OIDC publish is unconfirmed until this release runs `release.yml`.
 - `Finding.source` stays null; source maps remain deferred.
+- A new audit setting is one field on `AuditSettings` and its resolvers; a change that breaks folder direction, adds a cycle or grows a function past 50 lines fails `pnpm run check`.
+- dependency-cruiser's metric rules exempt edges inside a folder, edges out of `src/cli/` and `src/mcp/`, and three named modules, each with its reason in `.dependency-cruiser.js`.

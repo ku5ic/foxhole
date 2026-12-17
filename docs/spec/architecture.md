@@ -325,7 +325,8 @@ If page navigation itself fails (the URL is unreachable, browser crashes mid-loa
 
 stderr, unless `--quiet`:
 
-- One progress line per page started and per check run
+- One progress line per page started, per check run, per check that errored (the page's report records the error either way), and per bundle resource that could not be measured
+- The config file used and sitemap notes
 
 stderr, always:
 
@@ -474,11 +475,11 @@ A relative `storage_state` in a config file resolves against the config file's f
 
 ### 11.1 Channels
 
-stdout is reserved for the report. Nothing else writes to it, by convention: there is no logger module, and progress, warnings and errors go straight to `process.stderr.write`.
+stdout is reserved for the report. The runner never writes output itself: it reports through the `RunnerLog` it is given (`src/runner/log.ts`, with `progress`, `warn` and `debug`), and the CLI and MCP pass `createStderrLogger` (`src/log.ts`), which writes every line to stderr. Fatal errors and the CLI's config and sitemap lines are written to stderr by the CLI itself.
 
 ### 11.2 What `--quiet` hides
 
-`--quiet` hides progress lines (pages started, checks run, config file used, sitemap notes). Page failures, warnings and fatal errors still print. There is no debug flag; `FOXHOLE_DEBUG=1` turns on catalog-gap lines. Debug output is for development, not for end users.
+`--quiet` hides progress lines (pages started, checks run, checks that errored, bundle resources not measured, config file used, sitemap notes). Page failures, warnings and fatal errors still print. MCP audits always run quiet. There is no debug flag; `FOXHOLE_DEBUG=1`, read once by `debugEnabledByEnv` when the logger is built, turns on catalog-gap lines. Debug output is for development, not for end users.
 
 ### 11.3 Format
 

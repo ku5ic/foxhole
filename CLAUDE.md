@@ -58,6 +58,8 @@ These are non-negotiable and apply to every task.
 - No default exports anywhere in the codebase.
 - No `any`. No non-null assertions. Explicit return types on every function.
 
+`pnpm run deps` (dependency-cruiser, `.dependency-cruiser.js`) enforces the folder rules above, import cycles and the stability metrics; ESLint enforces the engine imports, size limits and type assertions. Both run in `pnpm run check`.
+
 ## Data flow
 
 ```
