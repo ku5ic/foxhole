@@ -1,8 +1,7 @@
-import fs from "node:fs/promises";
 import path from "node:path";
 
 import { ConfigError } from "../errors.js";
-import { parseJsonWithSchema } from "../parse-json.js";
+import { readJsonFile } from "../parse-json.js";
 import { storageStateSchema } from "../types/schema.js";
 import type { DiscoveredConfig } from "./discover.js";
 import type { StorageState } from "../types/index.js";
@@ -41,13 +40,8 @@ function validateHeaders(entries: [string, string][]): Record<string, string> {
 }
 
 async function readStorageState(filePath: string): Promise<StorageState> {
-  let raw: string;
-  try {
-    raw = await fs.readFile(filePath, "utf8");
-  } catch (cause) {
-    throw new ConfigError(`Storage state file not found: ${filePath}`, cause);
-  }
-  return parseJsonWithSchema(raw, storageStateSchema, {
+  return readJsonFile(filePath, storageStateSchema, {
+    notFound: `Storage state file not found: ${filePath}`,
     notJson: `Failed to parse storage state file: ${filePath}`,
     invalid: (issues) => `Invalid storage state file at ${filePath}: ${issues}`,
   });
