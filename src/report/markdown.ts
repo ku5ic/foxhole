@@ -1,19 +1,12 @@
+import { CATEGORY_LABELS } from "./labels.js";
 import type {
   AuditReport,
   CategorySummary,
-  CheckCategory,
   Finding,
   Fix,
   PageResult,
   PerformanceMetrics,
 } from "../types/index.js";
-
-const CATEGORY_LABELS: Record<CheckCategory, string> = {
-  perf: "Performance",
-  a11y: "Accessibility",
-  semantic: "Semantic HTML",
-  bundle: "Bundle",
-};
 
 const SEVERITY_ORDER: Record<string, number> = {
   critical: 0,
@@ -255,23 +248,31 @@ function renderMeta(report: AuditReport): string {
   return lines.join("\n");
 }
 
-function renderMarkdownReport(report: AuditReport): string {
-  const allFindings = report.pages.flatMap((p) => p.findings);
-  const hasPerf = report.meta.checks_run.includes("perf");
-  const isMultiPage = report.pages.length > 1;
+function summarySections(report: AuditReport): string[] {
+  const categoriesSection =
+    report.pages.length > 1
+      ? renderResultsByPage(report.pages)
+      : renderCategories(report.pages.flatMap((p) => p.categories));
 
-  const categoriesSection = isMultiPage
-    ? renderResultsByPage(report.pages)
-    : renderCategories(report.pages.flatMap((p) => p.categories));
-
-  const sections = [
+  return [
     renderTitle(report),
     renderSummary(report),
     renderScore(report),
     categoriesSection,
     renderFixes(report.prioritized_fixes),
-    renderFindings(allFindings),
   ];
+}
+
+// The report without findings, metrics, or run details, sized for a CI job summary.
+function renderMarkdownSummary(report: AuditReport): string {
+  return summarySections(report).join("\n");
+}
+
+function renderMarkdownReport(report: AuditReport): string {
+  const allFindings = report.pages.flatMap((p) => p.findings);
+  const hasPerf = report.meta.checks_run.includes("perf");
+
+  const sections = [...summarySections(report), renderFindings(allFindings)];
 
   if (hasPerf && report.pages.length > 0) {
     sections.push(renderMetrics(report.pages));
@@ -282,4 +283,4 @@ function renderMarkdownReport(report: AuditReport): string {
   return sections.join("\n");
 }
 
-export { renderMarkdownReport };
+export { renderMarkdownReport, renderMarkdownSummary };

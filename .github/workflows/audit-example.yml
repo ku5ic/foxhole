@@ -50,8 +50,15 @@ jobs:
         # Default threshold is 80. Raise it above ~82 to force exit 1 and demo the gate.
         run: foxhole run --url https://example.com --output json --out audit.json --threshold 80
 
+      # Uploaded as an artifact, not to code scanning: results point at page URLs, not repo files.
+      - name: Render SARIF
+        if: always()
+        run: foxhole report audit.json --output sarif > audit.sarif
+
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: audit-report
-          path: audit.json
+          path: |
+            audit.json
+            audit.sarif

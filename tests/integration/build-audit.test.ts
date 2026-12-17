@@ -1,4 +1,6 @@
 import { execFile } from "node:child_process";
+import fs from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
 
@@ -12,25 +14,40 @@ const repoRoot = path.resolve(import.meta.dirname, "..", "..");
 const binary = path.join(repoRoot, "bin", "foxhole.js");
 const fixtureBuild = path.join(repoRoot, "tests", "fixtures", "static");
 
+// CI runs this suite inside GitHub Actions; a test opts in to its annotations through env.
+async function runBuildAudit(
+  page: string,
+  args: string[],
+  env: NodeJS.ProcessEnv = {},
+): Promise<{ stdout: string; stderr: string }> {
+  return execFileAsync(
+    process.execPath,
+    [
+      binary,
+      "run",
+      "--build",
+      fixtureBuild,
+      "--urls",
+      page,
+      "--threshold",
+      "0",
+      "--quiet",
+      ...args,
+    ],
+    { env: { ...process.env, GITHUB_ACTIONS: "", ...env } },
+  );
+}
+
 async function auditBuildPage(
   page: string,
   checks: string,
   extraArgs: string[] = [],
 ): Promise<AuditReport> {
-  const { stdout } = await execFileAsync(process.execPath, [
-    binary,
-    "run",
-    "--build",
-    fixtureBuild,
-    "--urls",
-    page,
+  const { stdout } = await runBuildAudit(page, [
     "--checks",
     checks,
     "--output",
     "json",
-    "--threshold",
-    "0",
-    "--quiet",
     ...extraArgs,
   ]);
   return auditReportSchema.parse(JSON.parse(stdout));
@@ -79,5 +96,38 @@ describe("foxhole run --build", () => {
     const page = report.pages[0];
     expect(page?.categories.find((c) => c.category === "semantic")?.status).toBe("ok");
     expect(page?.findings.map((f) => f.rule_id)).not.toContain("semantic/input-no-label");
+  });
+
+  it("prints SARIF on stdout, annotations on stderr and a job summary in GitHub Actions", async () => {
+    const summaryDir = await fs.mkdtemp(path.join(os.tmpdir(), "foxhole-summary-"));
+    const summaryPath = path.join(summaryDir, "summary.md");
+
+    const { stdout, stderr } = await runBuildAudit(
+      "/multiple-h1.html",
+      ["--checks", "semantic", "--output", "sarif"],
+      { GITHUB_ACTIONS: "true", GITHUB_STEP_SUMMARY: summaryPath },
+    );
+
+    const sarif = JSON.parse(stdout) as {
+      version: string;
+      runs: { results: { ruleId: string }[] }[];
+    };
+    expect(sarif.version).toBe("2.1.0");
+    expect(sarif.runs[0]?.results.map((result) => result.ruleId)).toContain("semantic/multiple-h1");
+    expect(stderr).toMatch(/^::(error|warning|notice) title=.*semantic\/multiple-h1 on 1 page/m);
+    await expect(fs.readFile(summaryPath, "utf8")).resolves.toContain("# Foxhole Audit Report");
+    await fs.rm(summaryDir, { recursive: true });
+  });
+
+  it("prints JUnit XML with one test case per check", async () => {
+    const { stdout } = await runBuildAudit("/multiple-h1.html", [
+      "--checks",
+      "semantic",
+      "--output",
+      "junit",
+    ]);
+
+    expect(stdout).toContain('<testsuites name="foxhole" tests="1" failures="1" errors="0"');
+    expect(stdout).toContain('name="Semantic HTML"');
   });
 });

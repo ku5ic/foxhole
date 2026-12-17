@@ -12,14 +12,15 @@ import {
   validateThreshold,
 } from "./validate.js";
 import { ConfigError } from "../errors.js";
+import { outputFormatSchema } from "../types/schema.js";
 import type { FoxholeConfig } from "./schema.js";
-import type { CheckCategory } from "../types/index.js";
+import type { CheckCategory, OutputFormat } from "../types/index.js";
 import type { ThrottlingPreset } from "../types/index.js";
 
 interface ResolvedRunOptions {
   checks: CheckCategory[];
   threshold: number | undefined;
-  outputFormat: "json" | "markdown";
+  outputFormat: OutputFormat;
   throttling: ThrottlingPreset;
   concurrency: number;
   perfRuns: number;
@@ -53,11 +54,14 @@ function resolveThreshold(flag: number | undefined, config?: FoxholeConfig): num
   return raw === undefined ? undefined : validateThreshold(raw);
 }
 
-function parseOutputFormat(raw: string): "json" | "markdown" {
-  if (raw !== "json" && raw !== "markdown") {
-    throw new ConfigError(`--output must be "json" or "markdown" (got "${raw}")`);
+function parseOutputFormat(raw: string): OutputFormat {
+  const parsed = outputFormatSchema.safeParse(raw);
+  if (!parsed.success) {
+    throw new ConfigError(
+      `--output must be one of: ${outputFormatSchema.options.join(", ")} (got "${raw}")`,
+    );
   }
-  return raw;
+  return parsed.data;
 }
 
 function parseThrottling(raw: string): ThrottlingPreset {
@@ -99,4 +103,11 @@ function resolveRunOptions(
   };
 }
 
-export { resolveRunOptions, resolveChecks, resolveThreshold, sandboxAllowedByEnv, splitList };
+export {
+  parseOutputFormat,
+  resolveRunOptions,
+  resolveChecks,
+  resolveThreshold,
+  sandboxAllowedByEnv,
+  splitList,
+};

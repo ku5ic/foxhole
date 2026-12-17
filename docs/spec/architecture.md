@@ -70,13 +70,16 @@ Key files:
 
 ### 1.5 `src/report/`
 
-Owns: rendering an `AuditReport` or `RunDiff` as markdown.
+Owns: rendering an `AuditReport` as Markdown, JSON, SARIF 2.1.0, JUnit XML, or GitHub Actions workflow commands.
 
 Does not own: scoring, audit logic, anything that mutates report data. The renderer is a pure transformation from structured data to a string.
 
 Key files:
 
-- `markdown.ts`: the rendering function
+- `index.ts`: `renderReport`, which picks the renderer for an `--output` format
+- `markdown.ts`: the Markdown report, and the shorter summary written to a GitHub Actions job summary
+- `sarif.ts`, `junit.ts`: the CI formats
+- `github.ts`: annotation lines for GitHub Actions; `cli/github.ts` writes them and the job summary
 - `templates/report.md`: the markdown template, with placeholder syntax for field interpolation
 
 The renderer never reaches back into runners, browser state, or filesystem. Its input is an `AuditReport`, its output is a string.
@@ -182,7 +185,7 @@ The full sequence from `foxhole run --url https://example.com` to rendered outpu
 6. The orchestrator collects per-page `PageResult` objects.
 7. `audit/score.ts` computes scores, `audit/prioritize.ts` computes the fix list, `audit/summarize.ts` writes the summary string. All pure functions.
 8. The orchestrator assembles the `AuditReport` and tears down the browser.
-9. If `--output markdown`, `report/markdown.ts` renders the report. If `--output json`, the report is serialized directly.
+9. `report/index.ts` renders the report in the `--output` format: `markdown`, `json`, `sarif`, or `junit`.
 10. `commands/run.ts` writes to the output destination (stdout or file) and returns an exit code based on `AuditReport.meta.passed` and the threshold.
 
 The MCP path is identical from step 3 onward. Only the entry point differs. This is the architectural payoff of keeping the orchestrator pure.

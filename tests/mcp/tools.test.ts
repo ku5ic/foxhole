@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
+import { cacheReport } from "../../src/audit/report-store.js";
 import { ConfigError, RunnerError } from "../../src/errors.js";
 import { compareRunsTool } from "../../src/mcp/tools/compare_runs.js";
 import { generateReportTool } from "../../src/mcp/tools/generate_report.js";
@@ -7,6 +8,7 @@ import { prioritizedFixesTool } from "../../src/mcp/tools/get_prioritized_fixes.
 import { runAccessibilityAuditTool } from "../../src/mcp/tools/run_accessibility_audit.js";
 import { runFullAuditTool } from "../../src/mcp/tools/run_full_audit.js";
 import { NO_PROGRESS } from "../helpers/mcp.js";
+import { makeFinding, makePage, makeReport, okCategory } from "../helpers/reports.js";
 
 vi.mock("../../src/audit/index.js", () => ({
   buildAuditReport: vi.fn(),
@@ -59,5 +61,19 @@ describe("run_accessibility_audit handler: audit-layer errors propagate", () => 
     await expect(
       runAccessibilityAuditTool.handler({ url: "https://example.com" }, NO_PROGRESS),
     ).rejects.toThrow(RunnerError);
+  });
+});
+
+describe("generate_report formats", () => {
+  const page = makePage([okCategory()], [makeFinding()]);
+  const reportId = cacheReport(makeReport([page]));
+
+  it.each([
+    ["sarif", '"version": "2.1.0"'],
+    ["junit", '<testsuites name="foxhole"'],
+  ] as const)("renders %s", async (format, marker) => {
+    const { report } = await generateReportTool.handler({ report_id: reportId, format });
+
+    expect(report).toContain(marker);
   });
 });

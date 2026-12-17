@@ -6,6 +6,7 @@ const checkCategorySchema = z.enum(["perf", "a11y", "semantic", "bundle"]);
 const categoryStatusSchema = z.enum(["ok", "errored", "skipped"]);
 const inputModeSchema = z.enum(["url", "urls", "build"]);
 const throttlingPresetSchema = z.enum(["desktop", "mobile", "none"]);
+const outputFormatSchema = z.enum(["markdown", "json", "sarif", "junit"]);
 
 const sourceLocationSchema = z.object({
   file: z.string(),
@@ -155,6 +156,7 @@ export {
   categoryStatusSchema,
   inputModeSchema,
   throttlingPresetSchema,
+  outputFormatSchema,
   sourceLocationSchema,
   findingSchema,
   fixSchema,

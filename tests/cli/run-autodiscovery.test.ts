@@ -35,6 +35,8 @@ vi.mock("node:fs/promises", () => ({
 let stderrSpy: MockInstance;
 
 beforeEach(() => {
+  // CI runs these tests inside GitHub Actions; keep its annotations out of them.
+  vi.stubEnv("GITHUB_ACTIONS", "");
   vi.spyOn(process.stdout, "write").mockImplementation(() => true);
   stderrSpy = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
   vi.spyOn(process, "exit").mockImplementation(() => {
@@ -43,6 +45,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.unstubAllEnvs();
   vi.restoreAllMocks();
   vi.clearAllMocks();
 });

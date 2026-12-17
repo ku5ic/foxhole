@@ -22,7 +22,7 @@ src/
   catalog/          Rule definitions: title, severity, effort, WCAG, recommendation
   audit/            Scoring, prioritization, summarization, diff
   server/           Local static server for --build mode
-  report/           Markdown renderer only.
+  report/           Renderers: Markdown, SARIF, JUnit, GitHub annotations
   mcp/              MCP server and tool definitions
   config/           Config loading, defaults, Zod schema
   types/            Type definitions, matching docs/spec/schemas.md
@@ -77,7 +77,7 @@ CLI flags / MCP input
         |
    AuditReport           (canonical output shape)
         |
-   report/markdown.ts    (human output, free tier only)
+   report/index.ts       (Markdown, JSON, SARIF or JUnit by --output)
    stdout / file         (CLI)
    MCP tool return       (agent output)
 ```

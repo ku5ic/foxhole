@@ -109,6 +109,18 @@ describe("resolveRunOptions - defaults", () => {
   });
 });
 
+describe("resolveRunOptions - outputFormat", () => {
+  it.each(["markdown", "json", "sarif", "junit"])("accepts --output %s", (output) => {
+    expect(resolveRunOptions({ output }).outputFormat).toBe(output);
+  });
+
+  it("rejects an unknown format and lists the formats it takes", () => {
+    expect(() => resolveRunOptions({ output: "pdf" })).toThrow(
+      new ConfigError('--output must be one of: markdown, json, sarif, junit (got "pdf")'),
+    );
+  });
+});
+
 describe("resolveRunOptions - sandbox", () => {
   afterEach(() => {
     vi.unstubAllEnvs();

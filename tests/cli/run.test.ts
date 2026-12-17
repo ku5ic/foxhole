@@ -1,9 +1,11 @@
+import fs from "node:fs/promises";
+
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 import { ConfigError } from "../../src/errors.js";
 import { handleRun } from "../../src/cli/commands/run.js";
 import { buildAuditReport } from "../../src/audit/index.js";
-import { emptyReport } from "../helpers/reports.js";
+import { emptyReport, makeFix } from "../helpers/reports.js";
 
 vi.mock(import("../../src/audit/index.js"), async (importOriginal) => ({
   ...(await importOriginal()),
@@ -15,10 +17,13 @@ vi.mock("node:fs/promises", () => ({
   default: {
     access: vi.fn().mockRejectedValue(Object.assign(new Error("ENOENT"), { code: "ENOENT" })),
     writeFile: vi.fn().mockResolvedValue(null),
+    appendFile: vi.fn().mockResolvedValue(null),
   },
 }));
 
 beforeEach(() => {
+  // CI runs these tests inside GitHub Actions; each test opts in to its outputs.
+  vi.stubEnv("GITHUB_ACTIONS", "");
   vi.spyOn(process.stdout, "write").mockImplementation(() => true);
   vi.spyOn(process.stderr, "write").mockImplementation(() => true);
   vi.spyOn(process, "exit").mockImplementation(() => {
@@ -27,6 +32,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.unstubAllEnvs();
   vi.restoreAllMocks();
   vi.clearAllMocks();
 });
@@ -227,5 +233,42 @@ describe("handleRun partial runs", () => {
       handleRun({ urls: "https://example.com/a,https://example.com/b" }),
     ).rejects.toThrow("1 of 2 pages");
     expect(write).toHaveBeenCalled();
+  });
+});
+
+function reportWithFix(): ReturnType<typeof emptyReport> {
+  return { ...emptyReport(), prioritized_fixes: [makeFix()] };
+}
+
+describe("handleRun in GitHub Actions", () => {
+  it("writes annotations to stderr and the summary to the step summary file", async () => {
+    vi.stubEnv("GITHUB_ACTIONS", "true");
+    vi.stubEnv("GITHUB_STEP_SUMMARY", "/runner/summary.md");
+    vi.mocked(buildAuditReport).mockResolvedValue(reportWithFix());
+    const stdout = vi.spyOn(process.stdout, "write").mockImplementation(() => true);
+    const stderr = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+
+    await handleRun({ url: "https://example.com", output: "json" });
+
+    expect(stderr).toHaveBeenCalledWith(
+      expect.stringContaining("::error title=Images must have alternative text::"),
+    );
+    expect(stdout).not.toHaveBeenCalledWith(expect.stringContaining("::error"));
+    expect(fs.appendFile).toHaveBeenCalledWith(
+      "/runner/summary.md",
+      expect.stringContaining("## Prioritized fixes"),
+      "utf8",
+    );
+  });
+
+  it("writes no annotations or summary outside GitHub Actions", async () => {
+    vi.stubEnv("GITHUB_STEP_SUMMARY", "/runner/summary.md");
+    vi.mocked(buildAuditReport).mockResolvedValue(reportWithFix());
+    const stderr = vi.spyOn(process.stderr, "write").mockImplementation(() => true);
+
+    await handleRun({ url: "https://example.com", output: "json" });
+
+    expect(stderr).not.toHaveBeenCalledWith(expect.stringContaining("::error"));
+    expect(fs.appendFile).not.toHaveBeenCalled();
   });
 });

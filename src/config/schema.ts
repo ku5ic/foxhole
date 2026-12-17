@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { MAX_PERF_RUNS } from "./defaults.js";
-import { throttlingPresetSchema } from "../types/schema.js";
+import { outputFormatSchema, throttlingPresetSchema } from "../types/schema.js";
 
 const foxholeConfigSchema = z
   .object({
@@ -11,7 +11,7 @@ const foxholeConfigSchema = z
       .array(z.enum(["perf", "a11y", "semantic", "bundle"]))
       .optional()
       .default(["perf", "a11y", "semantic", "bundle"]),
-    output: z.enum(["json", "markdown"]).optional().default("markdown"),
+    output: outputFormatSchema.optional().default("markdown"),
     throttling: throttlingPresetSchema.optional(),
     concurrency: z.number().int().min(1).optional(),
     perf_runs: z.number().int().min(1).max(MAX_PERF_RUNS).optional(),

@@ -103,7 +103,7 @@ Options:
   --urls               Comma-separated list of URLs or paths (SPA routes)
   --build              Path to a static build directory, serves on an internal port (requires --urls)
   --checks             Subset of checks to run: perf, a11y, semantic, bundle (default: all)
-  --output             Output format: json | markdown (default: markdown)
+  --output             Output format: markdown | json | sarif | junit (default: markdown)
   --out                File path for output (default: stdout)
   --config             Path to foxhole.config.json
   --threshold          Exit with code 1 if overall score drops below this value
@@ -138,6 +138,7 @@ Renders a report from a saved JSON result without re-running the audit. Output g
 ```bash
 foxhole report ./audit.json
 foxhole report ./audit.json --output json > ./audit-rerendered.json
+foxhole report ./audit.json --output sarif > ./audit.sarif
 ```
 
 ### `foxhole init`
@@ -281,7 +282,7 @@ Add the following to your MCP client's server config:
 | `run_performance_audit`   | Lighthouse pass. Returns each page's status, error, metrics and findings.  |
 | `get_prioritized_fixes`   | Ranked fix plan for a report, filtered by severity, category, page, limit. |
 | `compare_runs`            | Diffs two reports. Returns regressions, improvements, and score delta.     |
-| `generate_report`         | Renders a report as JSON or markdown.                                      |
+| `generate_report`         | Renders a report as Markdown, JSON, SARIF or JUnit XML.                    |
 
 The three audit tools (`run_full_audit`, `run_accessibility_audit`, `run_performance_audit`) load `foxhole.config.json` from the server's working directory on each invocation. Pass a `config` input to use a different file. Tool input takes precedence over config, which takes precedence over built-in defaults. `urls` and `checks` are JSON arrays (`["https://example.com/", "https://example.com/about"]`, `["a11y", "perf"]`). A `build` input names a static build directory inside the working directory to serve; `urls` are then paths in it, such as `["/index.html"]`.
 
@@ -318,6 +319,13 @@ Exit codes:
 - `0` audit passed (score at or above threshold, or no threshold set)
 - `1` audit completed, score below threshold
 - `2` runtime error, config error, or page failed to load
+
+Inside GitHub Actions (`GITHUB_ACTIONS=true`), `foxhole run` also writes an annotation per fix and per errored check to stderr, and appends the score, categories and fixes to the job summary. Stdout still carries only the report.
+
+| Format           | Use                                                                                                                                      |
+| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `--output sarif` | SARIF 2.1.0 for tools that read static analysis results. Each finding's location is its page URL, not a file in the repository.          |
+| `--output junit` | JUnit XML for test report viewers: one test suite per page, one test case per check, failed by findings, errored when the check errored. |
 
 Store the JSON artifact and use `foxhole compare` to gate on score regressions across runs:
 

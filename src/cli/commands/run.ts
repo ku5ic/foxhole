@@ -4,14 +4,15 @@ import type { Command } from "commander";
 
 import { RunnerError } from "../../errors.js";
 import { runAction } from "../action.js";
+import { writeGithubOutputs } from "../github.js";
 import { discoverConfig } from "../../config/discover.js";
 import type { DiscoveredConfig } from "../../config/discover.js";
 import { resolveRunOptions, splitList } from "../../config/resolve-options.js";
 import { resolveTargets } from "../../config/resolve-targets.js";
 import { buildAuditReport, countAuditErrors } from "../../audit/index.js";
-import { renderMarkdownReport } from "../../report/markdown.js";
+import { renderReport } from "../../report/index.js";
 import type { RunOptions } from "../options.js";
-import type { AuditReport, InputMode } from "../../types/index.js";
+import type { AuditReport, InputMode, OutputFormat } from "../../types/index.js";
 
 const CLI_TARGET_NAMES = { url: "--url", urls: "--urls", build: "--build" };
 
@@ -38,7 +39,7 @@ function registerRunCommand(program: Command): void {
     .option("--urls <urls>", "comma-separated list of URLs")
     .option("--build <path>", "path to static build directory")
     .option("--checks <checks>", "comma-separated checks: perf,a11y,semantic,bundle")
-    .option("--output <format>", "output format: json or markdown")
+    .option("--output <format>", "output format: markdown, json, sarif, or junit")
     .option("--out <path>", "file path for output")
     .option("--config <path>", "path to foxhole.config.json")
     .option("--threshold <n>", "fail if score drops below this value", Number.parseFloat)
@@ -95,11 +96,10 @@ function auditTargets(
 
 async function writeReport(
   report: AuditReport,
-  outputFormat: "json" | "markdown",
+  outputFormat: OutputFormat,
   out: string | undefined,
 ): Promise<void> {
-  const content =
-    outputFormat === "json" ? JSON.stringify(report, null, 2) : renderMarkdownReport(report);
+  const content = renderReport(report, outputFormat);
   if (out) {
     await fs.writeFile(out, content, "utf8");
   } else {
@@ -131,6 +131,7 @@ async function handleRun(options: RunOptions): Promise<number> {
 
   const report = await auditTargets(targets, options, { ...settings, quiet });
   await writeReport(report, outputFormat, out);
+  await writeGithubOutputs(report);
 
   const errors = countAuditErrors(report.pages);
   if (errors.pages > 0 || errors.checks > 0) {
