@@ -1,0 +1,72 @@
+# 4. Release 2.0.0: Node 24 and pnpm, shared browser, guarded MCP audits, stable IDs, CI formats, site inputs
+
+Date: 2026-12-17
+
+## Status
+
+Accepted
+
+## Context
+
+Foxhole 1.0.8 ran on Node 20, which reached end of life on 2026-04-30, sat a major behind on six packages, and carried 40 npm audit advisories. Code audits during this release found that a run with a crashed check still passed, `--build` finding IDs never matched across runs, every page launched its own Chromium, audited pages ran without the Chromium sandbox, and an agent could steer an MCP audit at private addresses. Users could not audit pages behind a login, content that renders late or after a click, or a whole site without listing every route.
+
+Each decision below names the commit that made it. Dropping Node 20 and 22, the new finding IDs, exit 2 on partial runs and the MCP input changes break consumers, so this is a major release.
+
+## Decision
+
+### Toolchain: pnpm, Node 24, TypeScript 7, Changesets 3
+
+We build with pnpm, its version set in the workflows rather than a `packageManager` field, so Dependabot can read the lockfile, as Nuka UI does (9b53897). `engines.node` is `>=24`, since Node 20 is end of life and lighthouse 13.8 needs Node 22.19, and `@types/node` follows the floor (85aea5d). TypeScript 7 compiles and type-checks; an alias keeps TypeScript 6 for typescript-eslint, which peers `typescript <6.1`. The two compilers' declarations differ only in member order and `unknown | undefined` collapsing to `unknown` (130d424). Releases go through Changesets 3 and `changesets/action` v2, publishing with pnpm over OIDC, so the npm upgrade step and `prepublishOnly` go (16930a5). The first OIDC publish through pnpm has not run yet; it is unconfirmed until this release publishes.
+
+- Rejected: keeping npm, the cheapest option; the switch matches Nuka UI's toolchain (9b53897).
+
+### Project skills removed
+
+The eight skills in `.claude/skills/` had drifted from the code and are deleted; CLAUDE.md and the specs carry the rules, and the severity fallback tables moved into `docs/spec/findings-catalog.md` (4226789).
+
+### One Chromium per worker, shared with Lighthouse
+
+Each concurrency worker launches one Chromium with a remote-debugging port and reuses it for its pages, relaunching it if it disconnects; each page gets a fresh context and loads once, with the bundle listener attached before that navigation. Lighthouse connects to the same Chromium over the port (`src/runner/index.ts`, `src/runner/browser.ts`). A five-route `--build` audit went from 12.195 s to 6.393 s (2aa0474). This is the shared browser ADR 2 (ADR-005) described; until this release each URL launched its own Chromium.
+
+### Sandbox on by default
+
+Chromium launches with `chromiumSandbox: true` and binds its server to loopback, because Playwright adds `--no-sandbox` otherwise and audited pages are untrusted. `--no-sandbox` and `FOXHOLE_NO_SANDBOX=1` opt out, for root in a container (e895ffe).
+
+### MCP audits refuse non-public addresses
+
+For MCP audits, Chromium goes through a local proxy that resolves each destination, refuses private, link-local, CGNAT, multicast, NAT64 and 6to4 ranges, and connects to the address it checked, so redirects and Lighthouse's tab are covered (ad0fd66). Loopback is reachable only when asked for by name or literal address; a public name resolving to loopback is refused as DNS rebinding, and WebRTC cannot skip the proxy (d22661f). `allow_private_network: true` in the config lifts it. The CLI audits whatever its user points it at.
+
+### Finding IDs hash the page path, in full
+
+IDs hash the page's path and query instead of its origin, and the full selector or detail instead of a 64-character slice; a repeat gets an occurrence-indexed rehash (2eb61bd). Two `--build` runs on different ports now match. A 1.x report never compares with a 2.x one.
+
+### A run with an errored page or check fails
+
+Any errored page or errored requested check makes `passed` false and `foxhole run` exit 2 after writing the report, and `diff` counts nothing on an errored page or check as a regression or resolution (a71c124).
+
+### Lighthouse 13 savings audits are findings
+
+Lighthouse 13 scores its opportunities as `metricSavings`, so performance audits in that mode with a score below 1 become findings, reversing ADR 2's (ADR-009) rule that `metricSavings` audits are never findings. A `runtimeError` lhr errors the category, and the catalog drops 13 audits Lighthouse 13 removed (8664465). An uncatalogued performance audit takes its severity from its weight in the performance score and links its docs (8b5866c).
+
+### Report formats beyond Markdown and JSON
+
+`--output sarif` (2.1.0) and `--output junit` join Markdown and JSON, and inside GitHub Actions foxhole writes annotations and a job summary (25a2f8d). `src/report/` holds all of them.
+
+### MCP results and report handles
+
+MCP tools return structured content with an output schema, set `isError` on failure, report progress per page, and take `urls` and `checks` as arrays (0a3eb5e). Audit tools return a `report_id`; the server keeps the last 20 reports in memory, and follow-up tools take a `report_id` or a `report_path` inside the working directory instead of report JSON (7fe5d4e).
+
+### Site-scale inputs, still no crawler
+
+`--sitemap` audits the same-origin page URLs a sitemap lists, following a sitemap index one level, capped by `--max-urls` (f4f5eb8). A sitemap is a list the site publishes and foxhole follows no links, so ADR 2's (ADR-008) no-crawling decision holds. `--wait-for` and config page actions audit late or interactive states; perf is skipped after actions because Lighthouse's snapshot mode scores no performance metric (9dc7663). `--header` and `--storage-state` audit pages behind a login. Headers reach only the audited origin outside Lighthouse, which has no per-origin option, and MCP sends config headers only to `header_origins` (609b2ff). `run --baseline` marks known findings accepted and leaves them out of the score, and `compare --fail-on-new` gates on new findings by severity (80695c1).
+
+## Consequences
+
+- Consumers on Node 20 or 22 stay on 1.x.
+- Saved 1.x reports cannot be diffed against 2.x ones; teams re-baseline after upgrading.
+- CI jobs that relied on exit 0 or 1 with a crashed check now get exit 2, and containers running as root need `--no-sandbox`.
+- MCP clients pass arrays for `urls` and `checks` and refer to reports by `report_id` or `report_path`.
+- More Lighthouse opportunities surface as findings, so 2.x performance scores can be lower than 1.x scores for the same page.
+- With `perf` and `--header`, Lighthouse sends the headers to every host the page loads from; README says so.
+- The first pnpm OIDC publish is unconfirmed until this release runs `release.yml`.
+- `Finding.source` stays null; source maps remain deferred.
