@@ -6,6 +6,7 @@ import type { BundleRuleId } from "../catalog/bundle.js";
 import { buildTextFingerprint } from "./finding-id.js";
 import type { RunnerLog } from "./log.js";
 import { makeFinding } from "./make-finding.js";
+import { findSourceMapUrl } from "./source-map.js";
 import { isLoopbackHostname } from "./network-guard.js";
 import type { MakeFindingArgs } from "./make-finding.js";
 import type { Finding } from "../types/index.js";
@@ -20,6 +21,8 @@ interface ResourceInfo {
   url: string;
   size: number;
   kind?: "framework" | "application";
+  // The source map a script names, by header or by the comment closing a body foxhole read.
+  sourceMapUrl?: string;
 }
 
 const JS_CONTENT_TYPES = ["application/javascript", "text/javascript"];
@@ -34,6 +37,8 @@ const MAX_BODY_BUFFER_BYTES = 10 * 1024 * 1024;
 // Body prefix scanned for content signatures. Framework runtime markers appear throughout
 // minified bundles; 64 KB covers the preamble where bundler module definitions concentrate.
 const CONTENT_SCAN_BYTES = 65_536;
+// The end of a script body read for its sourceMappingURL comment, which closes the file.
+const MAP_COMMENT_SCAN_BYTES = 1024;
 
 function isContentType(response: PlaywrightResponse, types: string[]): boolean {
   const contentType = response.headers()["content-type"] ?? "";
@@ -170,22 +175,37 @@ async function measureJsWithClassification(
   response: PlaywrightResponse,
   url: string,
 ): Promise<ResourceInfo> {
-  const urlKind = classifyResource(url);
+  const measured = await measureJsBody(response, url);
+  const sourceMapUrl = findSourceMapUrl(url, response.headers(), measured.codeTail);
+  return {
+    url,
+    size: measured.size,
+    kind: measured.kind,
+    ...(sourceMapUrl !== null && { sourceMapUrl }),
+  };
+}
 
-  if (urlKind === "framework") {
-    const size = await measureResourceSize(response);
-    return { url, size, kind: "framework" };
+async function measureJsBody(
+  response: PlaywrightResponse,
+  url: string,
+): Promise<{ size: number; kind: "framework" | "application"; codeTail: string | null }> {
+  if (classifyResource(url) === "framework") {
+    return { size: await measureResourceSize(response), kind: "framework", codeTail: null };
   }
-  if (exceedsBodyCap(response)) return { url, size: MAX_BODY_BUFFER_BYTES, kind: "application" };
+  if (exceedsBodyCap(response)) {
+    return { size: MAX_BODY_BUFFER_BYTES, kind: "application", codeTail: null };
+  }
 
-  // Read the body once for decoded size and content classification.
+  // Read the body once for decoded size, content classification and the map comment.
   // This bypasses the Content-Length shortcut for unmatched JS chunks, but the body
   // is required for the scan and provides the same decoded-size accuracy.
   const body = await response.body();
-  const size = Math.min(body.length, MAX_BODY_BUFFER_BYTES);
   const scan = body.subarray(0, CONTENT_SCAN_BYTES).toString("utf8");
-  const kind = classifyByContent(scan) ?? "application";
-  return { url, size, kind };
+  return {
+    size: Math.min(body.length, MAX_BODY_BUFFER_BYTES),
+    kind: classifyByContent(scan) ?? "application",
+    codeTail: body.subarray(-MAP_COMMENT_SCAN_BYTES).toString("utf8"),
+  };
 }
 
 type BundleFindingFields = Omit<

@@ -846,6 +846,35 @@ describe("bounded body reads", () => {
   });
 });
 
+describe("measureJsWithClassification - source map URL", () => {
+  it("keeps the map a sourcemap header names, without reading the body", async () => {
+    const response = unreadResponse({ sourcemap: "framework.js.map", "content-length": "100" });
+
+    const resource = await measureJsWithClassification(
+      fake<PlaywrightResponse>(response),
+      "https://example.com/_next/static/chunks/framework-abc.js",
+    );
+
+    expect(resource.sourceMapUrl).toBe("https://example.com/_next/static/chunks/framework.js.map");
+    expect(response.body).not.toHaveBeenCalled();
+  });
+
+  it("reads the map a read body names in its last line", async () => {
+    const response = {
+      headers: (): Record<string, string> => ({}),
+      body: (): Promise<Buffer> =>
+        Promise.resolve(Buffer.from("run();\n//# sourceMappingURL=app.js.map\n")),
+    };
+
+    const resource = await measureJsWithClassification(
+      fake<PlaywrightResponse>(response),
+      "https://example.com/assets/app.js",
+    );
+
+    expect(resource.sourceMapUrl).toBe("https://example.com/assets/app.js.map");
+  });
+});
+
 describe("all four rules produce well-formed findings", () => {
   it("every finding has a 16-char hex id, bundle category, null source, and null wcag", () => {
     const findings = buildBundleFindings(
