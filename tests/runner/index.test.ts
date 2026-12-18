@@ -50,6 +50,7 @@ vi.mock("../../src/runner/bundle.js", () => ({
 interface FakePage {
   goto: ReturnType<typeof vi.fn>;
   close: ReturnType<typeof vi.fn>;
+  url: () => string;
 }
 
 interface FakeBrowser {
@@ -62,10 +63,12 @@ interface FakeBrowserServer {
   close: ReturnType<typeof vi.fn>;
 }
 
-function makeFakePage(): FakePage {
+// documentUrl is where the browser ended up, which a redirect can move off the audited URL.
+function makeFakePage(documentUrl = "https://example.com/a"): FakePage {
   return {
     goto: vi.fn(() => Promise.resolve()),
     close: vi.fn(() => Promise.resolve()),
+    url: (): string => documentUrl,
   };
 }
 
@@ -139,6 +142,24 @@ describe("runAudit - source maps", () => {
       expect(log[level]).toHaveBeenCalledWith("map refused");
     },
   );
+});
+
+describe("runAudit - document on loopback", () => {
+  it.each([
+    ["stays on loopback", "http://127.0.0.1:5173/app", true],
+    ["redirects off loopback", "https://login.example.com/", false],
+  ])("records whether the audited document %s", async (_case, documentUrl, onLoopback) => {
+    vi.mocked(createBrowser).mockResolvedValue(launched());
+    vi.mocked(createPage).mockResolvedValueOnce(fake<Page>(makeFakePage(documentUrl)));
+
+    const [result] = await runAudit({
+      urls: ["http://127.0.0.1:5173/app"],
+      checks: ["semantic"],
+      ...RUNNER_DEFAULTS,
+    });
+
+    expect(result?.document_on_loopback).toBe(onLoopback);
+  });
 });
 
 describe("runAudit - navigation failure", () => {

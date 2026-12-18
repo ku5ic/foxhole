@@ -918,6 +918,20 @@ describe("measureJsWithClassification - large chunk code", () => {
     expect(response.body).not.toHaveBeenCalled();
   });
 
+  it("finds an inline map whose comment is longer than the chunk's tail", async () => {
+    const inlineMap = `data:application/json;base64,${"A".repeat(300 * KB)}`;
+    const body = `${"x".repeat(210 * KB)}\n//# sourceMappingURL=${inlineMap}\n`;
+
+    const resource = await measureJsWithClassification(
+      fake<PlaywrightResponse>(sizedResponse(body)),
+      "https://example.com/assets/app.js",
+      true,
+    );
+
+    expect(resource.sourceMapUrl).toBe(inlineMap);
+    expect(resource.code).toBe(body);
+  });
+
   it("keeps no code for a chunk of 200 KB or less", async () => {
     const response = sizedResponse("x".repeat(200 * KB));
 

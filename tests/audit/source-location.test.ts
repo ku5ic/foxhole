@@ -38,18 +38,20 @@ function candidateFor(file: string, overrides: Partial<SourceCandidate> = {}): S
 // The one finding's verified source, and what the resolver reported along the way.
 async function resolve(
   candidate: SourceCandidate | undefined,
-  pageUrl = LOCAL_PAGE,
+  documentOnLoopback = true,
 ): Promise<{ source: SourceLocation | null; reports: string[] }> {
   const reports: string[] = [];
   const page: RunnerPageResult = {
-    ...makePageResult({ url: pageUrl }),
+    ...makePageResult({ url: LOCAL_PAGE }),
     findings: [{ ...makeFinding(), ...(candidate && { source_candidate: candidate }) }],
+    document_on_loopback: documentOnLoopback,
   };
   const resolved = await createSourceResolver((message) => {
     reports.push(message);
   })(page);
   const [finding] = resolved.findings;
   expect(finding).not.toHaveProperty("source_candidate");
+  expect(resolved).not.toHaveProperty("document_on_loopback");
   return { source: finding?.source ?? null, reports };
 }
 
@@ -146,6 +148,20 @@ describe("createSourceResolver", () => {
       expect(reports.join("\n")).toContain("outside the working directory or missing");
     });
 
+    it("a Vue id that only a data-testid or a bound :id line carries", async () => {
+      await fs.writeFile(
+        path.join(workDir, "src", "Bound.vue"),
+        '<button :id="btnId">Save</button>\n<div data-testid="save">x</div>\n',
+      );
+
+      const { source, reports } = await resolve(
+        candidateFor("src/Bound.vue", { line: null, column: null, element_id: "save" }),
+      );
+
+      expect(source).toBeNull();
+      expect(reports.join("\n")).toContain("no single line sets id save");
+    });
+
     it("a Vue id that matches more than one line", async () => {
       await fs.writeFile(
         path.join(workDir, "src", "Twice.vue"),
@@ -161,13 +177,10 @@ describe("createSourceResolver", () => {
     });
   });
 
-  it("gives no source to a page that is not on loopback, without reading the file", async () => {
+  it("gives no source when the audited document left loopback, without reading the file", async () => {
     const readFile = vi.spyOn(fs, "readFile");
 
-    const { source, reports } = await resolve(
-      candidateFor("src/App.svelte"),
-      "https://example.com/",
-    );
+    const { source, reports } = await resolve(candidateFor("src/App.svelte"), false);
 
     expect(source).toBeNull();
     expect(reports).toEqual([]);
@@ -183,6 +196,7 @@ describe("createSourceResolver", () => {
         { ...makeFinding({ id: "a" }), source_candidate: candidate },
         { ...makeFinding({ id: "b" }), source_candidate: { ...candidate, line: 2 } },
       ],
+      document_on_loopback: true,
     };
 
     const resolved = await createSourceResolver(() => undefined)(page);

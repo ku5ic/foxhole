@@ -42,8 +42,10 @@ const MAX_BODY_BUFFER_BYTES = 10 * 1024 * 1024;
 // Body prefix scanned for content signatures. Framework runtime markers appear throughout
 // minified bundles; 64 KB covers the preamble where bundler module definitions concentrate.
 const CONTENT_SCAN_BYTES = 65_536;
-// The end of a script body read for its sourceMappingURL comment, which closes the file.
-const MAP_COMMENT_SCAN_BYTES = 1024;
+// The byte "\n"; prettier and unicorn disagree on the casing of a hex literal.
+const NEWLINE = 10;
+// Bytes that may trail a script's last line.
+const TRAILING_WHITESPACE = new Set(Buffer.from(" \t\r\n"));
 // How many of a large chunk's original modules its finding lists.
 const CONTRIBUTOR_LIMIT = 5;
 
@@ -88,6 +90,14 @@ async function measureResourceSize(response: PlaywrightResponse): Promise<number
   if (declared !== null) return declared;
   const body = await response.body();
   return Math.min(body.length, MAX_BODY_BUFFER_BYTES);
+}
+
+// A script's last non-empty line, where its sourceMappingURL comment sits. An inline data: map
+// makes that line as long as the map, so no fixed-size tail holds it.
+function lastLine(body: Buffer): string {
+  let end = body.length;
+  while (end > 0 && TRAILING_WHITESPACE.has(body[end - 1] ?? NEWLINE)) end -= 1;
+  return body.subarray(body.lastIndexOf(NEWLINE, end - 1) + 1, end).toString("utf8");
 }
 
 function formatKb(bytes: number): string {
@@ -188,7 +198,7 @@ async function measureJsWithClassification(
   keepLargeChunkCode: boolean,
 ): Promise<ResourceInfo> {
   const { size, kind, body } = await measureJsBody(response, url, keepLargeChunkCode);
-  const codeTail = body?.subarray(-MAP_COMMENT_SCAN_BYTES).toString("utf8") ?? null;
+  const codeTail = body === null ? null : lastLine(body);
   const sourceMapUrl = findSourceMapUrl(url, response.headers(), codeTail);
   const keepCode =
     keepLargeChunkCode && body !== null && sourceMapUrl !== null && size > MAX_SINGLE_JS_BYTES;

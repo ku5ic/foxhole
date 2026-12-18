@@ -4,12 +4,12 @@ import { catalog } from "../catalog/index.js";
 import { RunnerError, formatErrorChain } from "../errors.js";
 import { createPage, runPageActions, waitForPageReady, waitForSelector } from "./browser.js";
 import { disambiguateFindingIds } from "./finding-id.js";
-import { BLOCKED_HEADER } from "./network-guard.js";
+import { BLOCKED_HEADER, isLoopbackHostname } from "./network-guard.js";
 import { runAxe } from "./axe.js";
 import { runLighthouseQueued } from "./lighthouse-queue.js";
 import { runSemanticChecks } from "./semantic.js";
 import { analyzeBundle, watchBundleResources } from "./bundle.js";
-import type { BundleRunnerResult } from "./bundle.js";
+import type { BundleRunnerResult, CollectedResources } from "./bundle.js";
 import { sourceMapReport } from "./log.js";
 import type { RunnerLog } from "./log.js";
 import type { BrowserSession, PageContext, RunnerOptions } from "./options.js";
@@ -198,6 +198,34 @@ async function prepareState(
   await waitForPageReady(page, log);
 }
 
+interface LoadedPage {
+  // What the page loaded, recorded during its one navigation.
+  bundleResources: Promise<CollectedResources>;
+  changedByActions: boolean;
+  // Whether the document the checks read, which a redirect or an action may have moved off the
+  // audited URL, is served from loopback.
+  documentOnLoopback: boolean;
+}
+
+// Loads the page once, recording its resources for the bundle check, and brings it to the state
+// its checks audit.
+async function loadForChecks(page: Page, url: string, options: RunnerOptions): Promise<LoadedPage> {
+  const stopBundleWatch = options.checks.includes("bundle")
+    ? watchBundleResources(page, options.log, options.sourceMaps)
+    : undefined;
+  await navigate(page, url, options.log);
+  const bundleResources = stopBundleWatch?.() ?? Promise.resolve({ js: [], css: [], http: [] });
+  const actions = options.actions.get(url) ?? [];
+  await prepareState(page, options.waitFor, actions, options.log);
+  const documentUrl = page.url();
+  return {
+    bundleResources,
+    changedByActions: actions.length > 0,
+    documentOnLoopback:
+      URL.canParse(documentUrl) && isLoopbackHostname(new URL(documentUrl).hostname),
+  };
+}
+
 // The page being audited and when its audit started, including the wait for a browser session.
 interface PageTarget {
   url: string;
@@ -218,20 +246,18 @@ async function auditPage(
   };
   const page = await createPage(session.browser, setup);
   try {
-    const stopBundleWatch = options.checks.includes("bundle")
-      ? watchBundleResources(page, options.log, options.sourceMaps)
-      : undefined;
-    await navigate(page, url, options.log);
-    const bundleResources = stopBundleWatch?.() ?? Promise.resolve({ js: [], css: [], http: [] });
-    const actions = options.actions.get(url) ?? [];
-    await prepareState(page, options.waitFor, actions, options.log);
+    const { bundleResources, changedByActions, documentOnLoopback } = await loadForChecks(
+      page,
+      url,
+      options,
+    );
     const { findings, metrics, unscored } = await runChecks({
       url,
       page,
       cdpPort: session.cdpPort,
       options,
       bundleResources,
-      changedByActions: actions.length > 0,
+      changedByActions,
       sourceMaps: {
         pageUrl: url,
         openPage: () => createPage(session.browser, setup),
@@ -249,6 +275,7 @@ async function auditPage(
       metrics,
       audited_at: new Date().toISOString(),
       duration_ms: Date.now() - startTime,
+      document_on_loopback: documentOnLoopback,
     };
   } finally {
     await page.close();

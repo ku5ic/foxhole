@@ -47,4 +47,9 @@ export type StorageState = z.infer<typeof storageStateSchema>;
 export type PageAction = z.infer<typeof pageActionSchema>;
 
 export type PageStatus = PageResult["status"];
-export type RunnerPageResult = Omit<PageResult, "findings"> & { findings: RunnerFinding[] };
+// A page as the runner returns it. document_on_loopback says whether the document the checks ran
+// on, after any redirect, was served from loopback; src/audit/ reads it and removes it.
+export type RunnerPageResult = Omit<PageResult, "findings"> & {
+  findings: RunnerFinding[];
+  document_on_loopback?: boolean;
+};

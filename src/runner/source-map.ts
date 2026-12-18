@@ -1,4 +1,5 @@
-import { TraceMap } from "@jridgewell/trace-mapping";
+import { FlattenMap } from "@jridgewell/trace-mapping";
+import type { TraceMap } from "@jridgewell/trace-mapping";
 import type { Page, Response } from "playwright";
 
 import { BLOCKED_HEADER } from "./network-guard.js";
@@ -93,7 +94,9 @@ async function readSourceMap(mapUrl: string, context: MapFetchContext): Promise<
     const text = mapUrl.startsWith("data:")
       ? decodeDataUrl(mapUrl)
       : await withTimeout(fetchMapText(mapUrl, context), SOURCE_MAP_TIMEOUT_MS, "Source map fetch");
-    return new TraceMap(text, mapUrl);
+    // FlattenMap reads index maps (ECMA-426 sections) too, into one TraceMap. It resolves a
+    // section's sources against the base, and a data: URL is no base for a file path.
+    return new FlattenMap(text, mapUrl.startsWith("data:") ? null : mapUrl);
   } catch (error) {
     const reason = error instanceof SourceMapRefused ? error.message : String(error);
     context.report(`source map ${describeMapUrl(mapUrl)} not used: ${reason}`);

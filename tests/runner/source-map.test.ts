@@ -89,6 +89,22 @@ describe("loadSourceMap", () => {
     expect(context.opened()).toBe(0);
   });
 
+  it("flattens an index map's sections", async () => {
+    const context = contextFor(() => Promise.resolve(fakeResponse()));
+    const index = JSON.stringify({
+      version: 3,
+      sections: [{ offset: { line: 0, column: 0 }, map: JSON.parse(MAP_JSON) as unknown }],
+    });
+
+    const map = await loadSourceMap(
+      `data:application/json;base64,${Buffer.from(index).toString("base64")}`,
+      context,
+    );
+
+    expect(map?.sources).toEqual(["src/app.ts"]);
+    expect(context.reports).toEqual([]);
+  });
+
   it("fetches and parses a same-origin map once for two lookups", async () => {
     const goto = vi.fn(() => Promise.resolve(fakeResponse()));
     const context = contextFor(goto);

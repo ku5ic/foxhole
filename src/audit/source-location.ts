@@ -2,7 +2,6 @@ import fs from "node:fs/promises";
 import path from "node:path";
 
 import { resolvePathInsideCwd } from "../config/cwd-path.js";
-import { isLoopbackHostname } from "../runner/network-guard.js";
 import type {
   Finding,
   PageResult,
@@ -47,15 +46,19 @@ interface Position {
 }
 
 // A Vue candidate has a file and the element's id: the line is the one line that sets that id.
+// The id attribute starts after whitespace or the tag name's `<`, so data-testid and a bound :id
+// never count.
 function lineForId(lines: string[], elementId: string | null): Position {
   if (elementId === null) throw new CandidateRefused("no line and no element id");
-  const attributes = [`id="${elementId}"`, `id='${elementId}'`];
-  const matches = lines
-    .map((text, index) => ({
-      line: index + 1,
-      column: Math.max(...attributes.map((attribute) => text.indexOf(attribute))) + 1,
-    }))
-    .filter((match) => match.column > 0);
+  const escaped = elementId.replaceAll(/[.*+?^${}()|[\]\\]/g, String.raw`\$&`);
+  const attribute = new RegExp(String.raw`(?:^|[\s<])id=(["'])${escaped}\1`);
+  const matches: Position[] = [];
+  for (const [index, text] of lines.entries()) {
+    const found = attribute.exec(text);
+    if (found !== null) {
+      matches.push({ line: index + 1, column: found.index + found[0].indexOf("id=") + 1 });
+    }
+  }
   const [match] = matches;
   if (match === undefined || matches.length > 1) {
     throw new CandidateRefused(`no single line sets id ${elementId}`);
@@ -112,8 +115,9 @@ async function verifyCandidate(
 }
 
 // Turns each runner candidate into a verified `source`, or drops it with the reason passed to
-// report. Only a page on loopback (a --build run or a local dev server) can point at files in
-// the working directory, so any other page's candidates are dropped without a read.
+// report. Only a document served from loopback (a --build run or a local dev server) can point at
+// files in the working directory, so candidates from any other document, including one a
+// loopback URL redirected to, are dropped without a read.
 function createSourceResolver(
   report: (message: string) => void,
 ): (page: RunnerPageResult) => Promise<PageResult> {
@@ -133,8 +137,7 @@ function createSourceResolver(
     }
   };
 
-  return async (page) => {
-    const local = URL.canParse(page.url) && isLoopbackHostname(new URL(page.url).hostname);
+  return async ({ document_on_loopback: local = false, ...page }) => {
     const findings = await Promise.all(
       page.findings.map((finding) => resolveFinding(finding, local)),
     );
