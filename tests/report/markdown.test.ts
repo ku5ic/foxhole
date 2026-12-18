@@ -1,8 +1,10 @@
+import path from "node:path";
+
 import { describe, it, expect } from "vitest";
 
 import { renderMarkdownReport, renderMarkdownSummary } from "../../src/report/markdown.js";
 import { emptyMetrics } from "../../src/runner/empty-metrics.js";
-import type { AuditReport, PageResult } from "../../src/types/index.js";
+import type { AuditReport, PageResult, SourceLocation } from "../../src/types/index.js";
 import {
   erroredCategory,
   makeFinding,
@@ -307,6 +309,11 @@ describe("renderMarkdownReport findings - backtick sanitization (E4)", () => {
   });
 });
 
+function renderSource(source: SourceLocation): string {
+  const page = makePage([okCategory()], [makeFinding({ source })]);
+  return renderMarkdownReport(makeReport([page]));
+}
+
 describe("renderMarkdownReport findings - source location", () => {
   it("renders no source line when source is null", () => {
     const report = makeReport([makePage([okCategory()], [makeFinding({ source: null })])]);
@@ -325,6 +332,61 @@ describe("renderMarkdownReport findings - source location", () => {
     const output = renderMarkdownReport(report);
 
     expect(output).toContain("**Source:** src/components/Button.tsx:42:8");
+  });
+
+  it("shows a file inside the working directory by its relative path", () => {
+    const file = path.join(process.cwd(), "src", "App.svelte");
+
+    expect(renderSource({ file, line: 4, column: 3, snippet: null })).toContain(
+      "**Source:** src/App.svelte:4:3",
+    );
+  });
+
+  it("keeps a file outside the working directory absolute", () => {
+    const file = path.join(path.parse(process.cwd()).root, "elsewhere", "App.svelte");
+
+    expect(renderSource({ file, line: 4, column: 3, snippet: null })).toContain(
+      `**Source:** ${file}:4:3`,
+    );
+  });
+
+  it("puts the snippet in a fence named for the file's language", () => {
+    const output = renderSource({
+      file: "src/App.svelte",
+      line: 2,
+      column: 1,
+      snippet: "<script>\n<img src=x>\n</script>",
+    });
+
+    expect(output).toContain("```svelte\n<script>\n<img src=x>\n</script>\n```");
+  });
+
+  it("makes the fence longer than any backtick run in the snippet", () => {
+    const output = renderSource({
+      file: "src/notes.js",
+      line: 1,
+      column: 1,
+      snippet: "const s = `a ```` b`;\n# not a heading",
+    });
+
+    expect(output).toContain("`````js\nconst s = `a ```` b`;\n# not a heading\n`````");
+  });
+
+  it("gives the fence no language for an extension it does not know", () => {
+    const output = renderSource({
+      file: "src/App.svelte`x",
+      line: 1,
+      column: 1,
+      snippet: "x",
+    });
+
+    expect(output).toContain("```\nx\n```");
+  });
+
+  it("renders no fence for a source without a snippet", () => {
+    expect(
+      renderSource({ file: "src/App.svelte", line: 1, column: 1, snippet: null }),
+    ).not.toContain("```");
   });
 });
 

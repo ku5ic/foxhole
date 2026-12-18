@@ -1,5 +1,8 @@
+import path from "node:path";
+
 import { linkableDocsUrl } from "./docs-url.js";
 import { erroredChecks } from "./errored-checks.js";
+import { relativeSourcePath } from "./source-path.js";
 import type { AuditReport, Finding, Fix, Severity } from "../types/index.js";
 
 const SARIF_SCHEMA =
@@ -22,6 +25,26 @@ interface SarifRule {
 // A URL audit has no source file, so the page URL is the artifact location.
 function pageLocation(url: string): { physicalLocation: { artifactLocation: { uri: string } } } {
   return { physicalLocation: { artifactLocation: { uri: url } } };
+}
+
+// A finding with a source points at its file and line, relative to %SRCROOT%, the root code
+// scanning checks out. Without one, or with a file outside the working directory, it points at
+// its page.
+function findingLocation(finding: Finding): object {
+  const relative = finding.source === null ? null : relativeSourcePath(finding.source.file);
+  if (relative === null || finding.source === null) return pageLocation(finding.url);
+  return {
+    physicalLocation: {
+      artifactLocation: {
+        uri: relative
+          .split(path.sep)
+          .map((segment) => encodeURIComponent(segment))
+          .join("/"),
+        uriBaseId: "%SRCROOT%",
+      },
+      region: { startLine: finding.source.line, startColumn: finding.source.column },
+    },
+  };
 }
 
 // One rule per rule_id, worded from the report's fix for it when there is one.
@@ -52,7 +75,7 @@ function toResult(finding: Finding, ruleIndex: number): object {
     ruleIndex,
     level: SARIF_LEVELS[finding.severity],
     message: { text: finding.title },
-    locations: [pageLocation(finding.url)],
+    locations: [findingLocation(finding)],
     partialFingerprints: { "foxholeFindingId/v1": finding.id },
     properties: {
       category: finding.category,

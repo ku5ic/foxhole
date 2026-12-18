@@ -1,6 +1,9 @@
+import path from "node:path";
+
 import { linkableDocsUrl } from "./docs-url.js";
 import { CATEGORY_LABELS } from "./labels.js";
 import { wasRequested } from "./requested.js";
+import { relativeSourcePath } from "./source-path.js";
 import { severitySchema } from "../types/schema.js";
 import type {
   AuditReport,
@@ -9,6 +12,7 @@ import type {
   Fix,
   PageResult,
   PerformanceMetrics,
+  SourceLocation,
 } from "../types/index.js";
 
 const LINE_BREAK = /\r\n?|\n/g;
@@ -40,6 +44,36 @@ function sanitizeUnlinkedText(text: string): string {
 // A code span ends at a backtick and a block at a line break, so neither may appear inside one.
 function inlineCode(text: string): string {
   return `\`${text.replaceAll(LINE_BREAK, " ").replaceAll("`", "")}\``;
+}
+
+// Fence info strings by source extension. Only these are written, since a report file can set the
+// path, and a backtick in an info string would break the fence.
+const FENCE_LANGUAGES = new Map([
+  [".svelte", "svelte"],
+  [".vue", "vue"],
+  [".jsx", "jsx"],
+  [".tsx", "tsx"],
+  [".ts", "ts"],
+  [".js", "js"],
+  [".mjs", "js"],
+]);
+
+// The snippet is shown as it is in the file, in a fence one backtick longer than the longest run
+// in it, so no line of it can close the fence.
+function snippetLines(file: string, snippet: string): string[] {
+  const longestRun = Math.max(2, ...(snippet.match(/`+/g) ?? []).map((run) => run.length));
+  const fence = "`".repeat(longestRun + 1);
+  const language = FENCE_LANGUAGES.get(path.extname(file)) ?? "";
+  return [`${fence}${language}`, ...snippet.split(LINE_BREAK), fence];
+}
+
+function sourceLines(source: SourceLocation): string[] {
+  const { file, line, column, snippet } = source;
+  const shown = relativeSourcePath(file) ?? file;
+  return [
+    `**Source:** ${sanitizeUnlinkedText(shown)}:${String(line)}:${String(column)}`,
+    ...(snippet === null ? [] : snippetLines(file, snippet)),
+  ];
 }
 
 function docsLines(ruleId: string, docsUrl: string | null): string[] {
@@ -210,10 +244,7 @@ function renderFinding(finding: Finding): string[] {
     lines.push(`**Detail:** ${sanitizeUnlinkedText(finding.detail)}`);
   if (finding.wcag !== null && finding.wcag !== "")
     lines.push(`**WCAG:** ${sanitizeUnlinkedText(finding.wcag)}`);
-  if (finding.source) {
-    const { file, line, column } = finding.source;
-    lines.push(`**Source:** ${sanitizeUnlinkedText(file)}:${String(line)}:${String(column)}`);
-  }
+  if (finding.source) lines.push(...sourceLines(finding.source));
   lines.push(
     `**Recommendation:** ${sanitizeMarkdownText(finding.recommendation)}`,
     ...docsLines(finding.rule_id, finding.docs_url),

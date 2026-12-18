@@ -1,3 +1,5 @@
+import path from "node:path";
+
 import { describe, it, expect } from "vitest";
 import { z } from "zod";
 
@@ -95,6 +97,42 @@ describe("renderSarifReport", () => {
       partialFingerprints: { "foxholeFindingId/v1": "a11y-image-alt-1" },
       properties: { category: "a11y", severity: "minor", effort: "low" },
     });
+  });
+
+  it("reports a finding with a source at its file and line, relative to the source root", () => {
+    const source = {
+      file: path.join(process.cwd(), "src", "my app", "[id].svelte"),
+      line: 4,
+      column: 3,
+      snippet: "x",
+    };
+    const report = makeReport([makePage([okCategory()], [makeFinding({ source })])]);
+
+    const [result] = parseSarif(renderSarifReport(report)).runs[0]?.results ?? [];
+
+    expect(result?.locations).toEqual([
+      {
+        physicalLocation: {
+          artifactLocation: { uri: "src/my%20app/%5Bid%5D.svelte", uriBaseId: "%SRCROOT%" },
+          region: { startLine: 4, startColumn: 3 },
+        },
+      },
+    ]);
+  });
+
+  it("reports a source outside the working directory at its page URL", () => {
+    const file = path.join(path.parse(process.cwd()).root, "elsewhere", "App.svelte");
+    const finding = makeFinding({
+      url: "https://example.com/",
+      source: { file, line: 1, column: 1, snippet: null },
+    });
+    const report = makeReport([makePage([okCategory()], [finding])]);
+
+    const [result] = parseSarif(renderSarifReport(report)).runs[0]?.results ?? [];
+
+    expect(result?.locations).toEqual([
+      { physicalLocation: { artifactLocation: { uri: "https://example.com/" } } },
+    ]);
   });
 
   it("maps critical to error, major to warning and minor to note", () => {
