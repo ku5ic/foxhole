@@ -12,10 +12,19 @@ import type {
 
 const LINE_BREAK = /\r\n?|\n/g;
 
+// Text opening a line would start a heading, list, rule or setext underline with one of these.
+const LIST_NUMBER = /^\d+(?=[.)])/;
+const BLOCK_MARKER = /^[#+\-*=_~]/;
+
 // Page-derived strings (URLs, error messages, finding text) and report-file fields must not open
 // code spans, HTML tags, links, table cells or new block lines when the report is rendered.
 function sanitizeMarkdownText(text: string): string {
-  return text.replaceAll(LINE_BREAK, " ").replaceAll(/[\\`<>[\]()|]/g, String.raw`\$&`);
+  return text
+    .replaceAll(LINE_BREAK, " ")
+    .replaceAll(/[\\`<>[\]()|]/g, String.raw`\$&`)
+    .trimStart()
+    .replace(LIST_NUMBER, "$&\\")
+    .replace(BLOCK_MARKER, String.raw`\$&`);
 }
 
 // For text that never carries a link of foxhole's own: error messages, which quote the audited

@@ -545,6 +545,22 @@ describe("renderMarkdownReport line breaks and report-file fields", () => {
   });
 });
 
+describe("renderMarkdownReport block markers", () => {
+  it("keeps text on its own line from starting a heading, list or rule", () => {
+    const report = makeReport([
+      makePage([okCategory()], [makeFinding({ description: "   # Fake heading" })]),
+    ]);
+    report.summary = "- fake bullet";
+    report.prioritized_fixes = [makeFix({ description: "1. fake list" })];
+
+    const output = renderMarkdownReport(report);
+
+    expect(output).not.toMatch(/^\s*# Fake heading/m);
+    expect(output).not.toMatch(/^- fake bullet/m);
+    expect(output).not.toMatch(/^1\. fake list/m);
+  });
+});
+
 describe("renderMarkdownSummary", () => {
   it("keeps the score, categories and fixes and leaves out findings, metrics and run details", () => {
     const report = {
