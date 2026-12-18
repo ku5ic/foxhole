@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>React 18 dev build fixture</title>
+  </head>
+  <body>
+    <h1>React 18 dev build fixture</h1>
+    <img src="data:image/gif;base64,R0lGODlhAQABAAAAACwAAAAAAQABAAA=" />
+    <script>
+      // The metadata a React 18 dev build sets on the img, pointing at tests/fixtures/framework.
+      document.querySelector("img").__reactFiber$fixture = {
+        _debugSource: {
+          fileName: "tests/fixtures/framework/App.jsx",
+          lineNumber: 2,
+          columnNumber: 10,
+        },
+      };
+    </script>
+  </body>
+</html>

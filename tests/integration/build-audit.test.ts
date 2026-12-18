@@ -172,3 +172,55 @@ describe("foxhole run --build", () => {
     expect(stdout).toContain('name="Semantic HTML"');
   });
 });
+
+describe("foxhole run --build with framework dev metadata", () => {
+  const sourceDir = path.join(repoRoot, "tests", "fixtures", "framework");
+
+  it.each([
+    [
+      "Svelte",
+      "/svelte.html",
+      "App.svelte",
+      5,
+      1,
+      ["", '<img src="/hero.png" />', "<p>Hello {name}</p>"],
+    ],
+    [
+      "Vue",
+      "/vue.html",
+      "App.vue",
+      2,
+      8,
+      ["<template>", '  <img id="hero" src="/hero.png" />', "  <p>Hello</p>"],
+    ],
+    [
+      "React 18",
+      "/react.html",
+      "App.jsx",
+      2,
+      10,
+      ["export function App() {", '  return <img src="/hero.png" />;', "}"],
+    ],
+  ])(
+    "points a %s finding at its source line",
+    async (_framework, page, file, line, column, snippet) => {
+      const report = await auditBuildPage(page, "semantic");
+
+      const finding = report.pages[0]?.findings.find((f) => f.rule_id === "semantic/img-no-alt");
+      expect(finding?.source).toEqual({
+        file: path.join(sourceDir, file),
+        line,
+        column,
+        snippet: snippet.join("\n"),
+      });
+    },
+  );
+
+  it("gives no source with --source-maps off", async () => {
+    const report = await auditBuildPage("/svelte.html", "semantic", ["--source-maps", "off"]);
+
+    const findings = report.pages[0]?.findings ?? [];
+    expect(findings.length).toBeGreaterThan(0);
+    expect(findings.every((finding) => finding.source === null)).toBe(true);
+  });
+});

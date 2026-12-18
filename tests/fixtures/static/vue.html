@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Vue dev build fixture</title>
+  </head>
+  <body>
+    <h1>Vue dev build fixture</h1>
+    <img id="hero" src="data:image/gif;base64,R0lGODlhAQABAAAAACwAAAAAAQABAAA=" />
+    <script>
+      // The metadata a Vue dev build sets on the img, pointing at tests/fixtures/framework.
+      document.querySelector("img").__vueParentComponent = {
+        type: { __file: "tests/fixtures/framework/App.vue" },
+      };
+    </script>
+  </body>
+</html>
