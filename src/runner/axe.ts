@@ -20,7 +20,11 @@ interface AxeRunnerResult {
 const axeNodeSchema = z.object({
   target: z.array(z.string()),
   html: z.string(),
+  failureSummary: z.string().optional(),
 });
+
+// axe's failure summary comes back from the audited page, so a page could pad it to megabytes.
+const MAX_DETAIL_LENGTH = 1000;
 
 const axeViolationSchema = z.object({
   id: z.string(),
@@ -135,6 +139,7 @@ function mapAxeViolationToFindings(violation: AxeViolation, pageUrl: string): Fi
       textFingerprint: buildTextFingerprint({ ruleId: id, detail: selectorRaw ?? "" }),
       semanticPath: buildSemanticPath(node.html),
       selector: selectorRaw === undefined ? null : sanitizeSelector(selectorRaw),
+      detail: node.failureSummary?.slice(0, MAX_DETAIL_LENGTH) ?? null,
     });
   });
 }

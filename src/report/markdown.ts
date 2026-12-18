@@ -206,6 +206,8 @@ function renderFinding(finding: Finding): string[] {
   lines.push(`**Page:** ${sanitizeMarkdownText(finding.url)}`);
   if (finding.selector !== null && finding.selector !== "")
     lines.push(`**Selector:** ${inlineCode(finding.selector)}`);
+  if (finding.detail !== null && finding.detail !== "")
+    lines.push(`**Detail:** ${sanitizeUnlinkedText(finding.detail)}`);
   if (finding.wcag !== null && finding.wcag !== "")
     lines.push(`**WCAG:** ${sanitizeUnlinkedText(finding.wcag)}`);
   if (finding.source) {

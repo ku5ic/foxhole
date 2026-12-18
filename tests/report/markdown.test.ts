@@ -611,6 +611,26 @@ describe("renderMarkdownReport docs links", () => {
   });
 });
 
+describe("renderMarkdownReport finding detail", () => {
+  it("prints the engine's detail on one escaped line with no live links", () => {
+    const report = makeReport([
+      makePage(
+        [okCategory()],
+        [
+          makeFinding({
+            detail: "Fix any of the following:\n  Contrast of 2.5 <b> https://evil.example",
+          }),
+        ],
+      ),
+    ]);
+
+    const output = renderMarkdownReport(report);
+
+    expect(output).toContain("**Detail:** Fix any of the following:   Contrast of 2.5 \\<b\\>");
+    expect(output).not.toContain("https://evil.example");
+  });
+});
+
 describe("renderMarkdownSummary", () => {
   it("keeps the score, categories and fixes and leaves out findings, metrics and run details", () => {
     const report = {

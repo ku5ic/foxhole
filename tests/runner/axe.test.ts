@@ -219,6 +219,50 @@ describe("mapAxeViolationToFindings - ID stability", () => {
   });
 });
 
+function summaryNode(failureSummary: string): AxeViolation["nodes"][number] {
+  return { target: ["p"], html: "<p>", failureSummary };
+}
+
+describe("mapAxeViolationToFindings - per-element detail", () => {
+  const summary =
+    "Fix any of the following:\n  Element has insufficient color contrast of 2.5 (foreground color: #777777, background color: #ffffff)";
+
+  it("keeps axe's failure summary for the element", () => {
+    const [finding] = mapAxeViolationToFindings(
+      makeViolation({ nodes: [{ target: ["p"], html: "<p>", failureSummary: summary }] }),
+      PAGE_URL,
+    );
+    expect(finding?.detail).toBe(summary);
+  });
+
+  it("caps a long failure summary", () => {
+    const [finding] = mapAxeViolationToFindings(
+      makeViolation({
+        nodes: [{ target: ["p"], html: "<p>", failureSummary: "x".repeat(10_000) }],
+      }),
+      PAGE_URL,
+    );
+    expect(finding?.detail?.length).toBeLessThanOrEqual(1000);
+  });
+
+  it("gives a node with no failure summary no detail", () => {
+    const [finding] = mapAxeViolationToFindings(makeViolation(), PAGE_URL);
+    expect(finding?.detail).toBeNull();
+  });
+
+  it("keeps the ID when only the measured values in the summary change", () => {
+    const [a] = mapAxeViolationToFindings(
+      makeViolation({ nodes: [summaryNode("contrast of 2.5")] }),
+      PAGE_URL,
+    );
+    const [b] = mapAxeViolationToFindings(
+      makeViolation({ nodes: [summaryNode("contrast of 2.6")] }),
+      PAGE_URL,
+    );
+    expect(a?.id).toBe(b?.id);
+  });
+});
+
 describe("mapAxeViolationToFindings - selector handling", () => {
   it("truncates selectors over 200 characters", () => {
     const longSelector = "a".repeat(250);
