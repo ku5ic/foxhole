@@ -49,6 +49,11 @@ describe("foxhole binary", () => {
     ["an unknown run flag", ["run", "--no-such-flag"], "unknown option"],
     ["an unknown command", ["no-such-command"], "unknown command"],
     ["a flag missing its value", ["run", "--concurrency"], "argument missing"],
+    [
+      "an unknown --source-maps mode",
+      ["run", "--url", "https://example.com", "--source-maps", "always"],
+      "--source-maps must be one of",
+    ],
   ])("exits 2 on %s", async (_case, args, message) => {
     const result = await runFoxhole(args);
     expect(result.code).toBe(2);

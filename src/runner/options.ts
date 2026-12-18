@@ -2,7 +2,13 @@ import type { Browser, Page } from "playwright";
 
 import type { CollectedResources } from "./bundle.js";
 import type { RunnerLog } from "./log.js";
-import type { CheckCategory, PageAction, StorageState, ThrottlingPreset } from "../types/index.js";
+import type {
+  CheckCategory,
+  PageAction,
+  SourceMapsMode,
+  StorageState,
+  ThrottlingPreset,
+} from "../types/index.js";
 
 interface RunnerOptions {
   urls: string[];
@@ -23,6 +29,8 @@ interface RunnerOptions {
   waitFor: string | undefined;
   // For navigation, waitFor, and each action.
   waitTimeout: number;
+  // Whether to resolve findings to source files, and how loudly to report a failure.
+  sourceMaps: SourceMapsMode;
   // Steps run before a page's checks, keyed by the URL audited.
   actions: Map<string, PageAction[]>;
   // Called as each page finishes, with how many are done out of how many.

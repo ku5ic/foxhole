@@ -29,6 +29,7 @@ interface CliAuditInput {
   waitFor?: string;
   waitTimeout?: string;
   baseline?: string;
+  sourceMaps?: string;
 }
 
 type NumberFlag = "threshold" | "concurrency" | "perfRuns" | "waitTimeout" | "maxUrls";

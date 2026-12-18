@@ -52,6 +52,10 @@ const RUN_OPTIONS: Option[] = [
     "audit JSON whose findings count as accepted: reported, but left out of the score",
   ),
   new Option(
+    "--source-maps <mode>",
+    "resolve findings to source files: auto, on (warn when it fails), or off (default auto)",
+  ),
+  new Option(
     "--no-sandbox",
     "run Chromium without its sandbox (for root in a container); FOXHOLE_NO_SANDBOX=1 does the same",
   ),
@@ -106,7 +110,7 @@ async function handleRun(options: RunOptions): Promise<number> {
   // Loaded here, not at the top, so other commands and --help skip Lighthouse and Playwright.
   const { buildAuditReport, describeAuditErrors } = await import("../../audit/index.js");
   const log = createStderrLogger({ quiet, debug: debugEnabledByEnv() });
-  const report = await buildAuditReport({ ...settings, log, sourceMaps: "auto" });
+  const report = await buildAuditReport({ ...settings, log });
   await writeReport(report, outputFormat, out);
   await writeGithubOutputs(report);
 

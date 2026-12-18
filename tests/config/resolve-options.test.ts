@@ -139,3 +139,21 @@ describe("resolveRunOptions - sandbox", () => {
     expect(resolveRunOptions({}).sandbox).toBe(false);
   });
 });
+
+describe("resolveRunOptions - sourceMaps", () => {
+  it("defaults to auto", () => {
+    expect(resolveRunOptions({}).sourceMaps).toBe("auto");
+  });
+
+  it("takes the config value, and the flag over it", () => {
+    const config = foxholeConfigSchema.parse({ source_maps: "off" });
+    expect(resolveRunOptions({}, config).sourceMaps).toBe("off");
+    expect(resolveRunOptions({ sourceMaps: "on" }, config).sourceMaps).toBe("on");
+  });
+
+  it("rejects an unknown mode", () => {
+    expect(() => resolveRunOptions({ sourceMaps: "always" })).toThrow(
+      "--source-maps must be one of: auto, on, off",
+    );
+  });
+});

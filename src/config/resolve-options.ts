@@ -4,6 +4,7 @@ import {
   DEFAULT_EXCLUDE_FRAMEWORK,
   DEFAULT_OUTPUT,
   DEFAULT_PERF_RUNS,
+  DEFAULT_SOURCE_MAPS,
   DEFAULT_THROTTLING,
   DEFAULT_WAIT_TIMEOUT_MS,
 } from "./defaults.js";
@@ -14,12 +15,17 @@ import {
   validateThreshold,
 } from "./validate.js";
 import { ConfigError } from "../errors.js";
-import { outputFormatSchema, throttlingPresetSchema } from "../types/schema.js";
+import {
+  outputFormatSchema,
+  sourceMapsModeSchema,
+  throttlingPresetSchema,
+} from "../types/schema.js";
 import type { FoxholeConfig } from "./schema.js";
 import type {
   CheckCategory,
   OutputFormat,
   PageAction,
+  SourceMapsMode,
   StorageState,
   ThrottlingPreset,
 } from "../types/index.js";
@@ -43,6 +49,8 @@ interface AuditSettings {
   // that wait, and each action.
   waitFor: string | undefined;
   waitTimeout: number;
+  // Whether to resolve findings to source files: off skips it, on warns when it fails.
+  sourceMaps: SourceMapsMode;
   // Steps run on a page before its checks, keyed by the urls entry as written; a key naming no
   // audited target is unused.
   actions: Record<string, PageAction[]>;
@@ -66,6 +74,7 @@ interface SettingFlags {
   sandbox?: boolean;
   waitFor?: string;
   waitTimeout?: number | undefined;
+  sourceMaps?: string;
 }
 
 function splitList(raw: string): string[] {
@@ -148,6 +157,11 @@ function resolveSharedSettings(flags: SettingFlags, config?: FoxholeConfig): Sha
       DEFAULT_EXCLUDE_FRAMEWORK,
     ),
     sandbox: flags.sandbox !== false && sandboxAllowedByEnv(),
+    sourceMaps: parseChoice(
+      "--source-maps",
+      sourceMapsModeSchema.options,
+      pick(flags.sourceMaps, fromConfig.source_maps, DEFAULT_SOURCE_MAPS),
+    ),
     ...resolvePageSetup(flags, fromConfig),
   };
 }

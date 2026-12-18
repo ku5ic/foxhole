@@ -68,7 +68,6 @@ async function runMcpAudit(
   const report = await buildAuditReport({
     ...resolved,
     log: createStderrLogger({ quiet: true, debug: debugEnabledByEnv() }),
-    sourceMaps: "auto",
     onPageAudited: context.reportProgress,
   });
   return { report, reportId: cacheReport(report) };

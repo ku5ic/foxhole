@@ -16,6 +16,7 @@ import type {
   runMetaSchema,
   severitySchema,
   sourceLocationSchema,
+  sourceMapsModeSchema,
   storageStateSchema,
   throttlingPresetSchema,
   outputFormatSchema,
@@ -36,6 +37,7 @@ export type RunMeta = z.infer<typeof runMetaSchema>;
 export type AuditReport = z.infer<typeof auditReportSchema>;
 export type RunDiff = z.infer<typeof runDiffSchema>;
 export type ThrottlingPreset = z.infer<typeof throttlingPresetSchema>;
+export type SourceMapsMode = z.infer<typeof sourceMapsModeSchema>;
 export type OutputFormat = z.infer<typeof outputFormatSchema>;
 export type StorageState = z.infer<typeof storageStateSchema>;
 export type PageAction = z.infer<typeof pageActionSchema>;

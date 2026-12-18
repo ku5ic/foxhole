@@ -110,6 +110,16 @@ describe("handleRun --header", () => {
   });
 });
 
+describe("handleRun --source-maps", () => {
+  it("passes the mode to the audit layer", async () => {
+    vi.mocked(buildAuditReport).mockResolvedValue(emptyReport());
+
+    await handleRun({ url: "https://example.com", sourceMaps: "off" });
+
+    expect(buildAuditReport).toHaveBeenCalledWith(expect.objectContaining({ sourceMaps: "off" }));
+  });
+});
+
 describe("handleRun --sitemap", () => {
   it("audits the sitemap's URLs in sitemap mode, capped by --max-urls, and prints its notes", async () => {
     vi.mocked(buildAuditReport).mockResolvedValue(emptyReport());

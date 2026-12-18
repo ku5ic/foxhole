@@ -16,7 +16,6 @@ type BuildAuditOptions = AuditSettings & {
   urls: string[];
   inputMode: InputMode;
   log: RunnerLog;
-  sourceMaps: "auto" | "on" | "off";
   // A local build directory to serve; root-relative urls ("/about.html") resolve against it.
   build?: string | undefined;
   // An earlier report's path; findings it has on the same page path are marked accepted.

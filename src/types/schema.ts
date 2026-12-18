@@ -7,6 +7,7 @@ const categoryStatusSchema = z.enum(["ok", "errored", "skipped"]);
 const inputModeSchema = z.enum(["url", "urls", "build", "sitemap"]);
 const throttlingPresetSchema = z.enum(["desktop", "mobile", "none"]);
 const outputFormatSchema = z.enum(["markdown", "json", "sarif", "junit"]);
+const sourceMapsModeSchema = z.enum(["auto", "on", "off"]);
 
 const sourceLocationSchema = z.object({
   file: z.string(),
@@ -110,7 +111,7 @@ const runMetaSchema = z
     concurrency: z.number().int(),
     perf_runs: z.number().int(),
     perf_profile: throttlingPresetSchema,
-    source_maps: z.enum(["auto", "on", "off"]),
+    source_maps: sourceMapsModeSchema,
     exclude_framework: z.boolean().optional().default(false),
     run_id: z.string().nullable().optional(),
     project_id: z.string().nullable().optional(),
@@ -194,6 +195,7 @@ export {
   inputModeSchema,
   throttlingPresetSchema,
   outputFormatSchema,
+  sourceMapsModeSchema,
   sourceLocationSchema,
   findingSchema,
   fixSchema,

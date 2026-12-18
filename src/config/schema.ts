@@ -10,6 +10,7 @@ import {
   checkCategorySchema,
   outputFormatSchema,
   pageActionSchema,
+  sourceMapsModeSchema,
   throttlingPresetSchema,
 } from "../types/schema.js";
 
@@ -25,6 +26,7 @@ const foxholeConfigSchema = z
     out: z.string().optional(),
     threshold: z.number().min(0).max(100).optional(),
     exclude_framework: z.boolean().optional().default(DEFAULT_EXCLUDE_FRAMEWORK),
+    source_maps: sourceMapsModeSchema.optional(),
     // Lets MCP audits reach private and link-local addresses, which they refuse by default.
     allow_private_network: z.boolean().optional(),
     // Sent with every request to the audited origin, and by Lighthouse to every host.

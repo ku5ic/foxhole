@@ -109,6 +109,7 @@ const RUNNER_DEFAULTS = {
   storageState: undefined,
   waitFor: undefined,
   waitTimeout: 30_000,
+  sourceMaps: "auto",
   actions: new Map<string, PageAction[]>(),
 } as const;
 
