@@ -12,9 +12,10 @@ import type {
 
 const LINE_BREAK = /\r\n?|\n/g;
 
-// Text opening a line would start a heading, list, rule or setext underline with one of these.
-const LIST_NUMBER = /^\d+(?=[.)])/;
-const BLOCK_MARKER = /^[#+\-*=_~]/;
+// Text opening a line starts a block with one of these: a list number or a heading or bullet
+// marker followed by a space, or a run of three that makes a rule, a fence or an underline.
+const LIST_NUMBER = /^\d{1,9}(?=[.)](?:\s|$))/;
+const BLOCK_MARKER = /^(?:#{1,6}|[+*-])(?=\s|$)|^([-*_=~])(?=(?:\s*\1){2})/;
 
 // Page-derived strings (URLs, error messages, finding text) and report-file fields must not open
 // code spans, HTML tags, links, table cells or new block lines when the report is rendered.

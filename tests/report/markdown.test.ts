@@ -561,6 +561,28 @@ describe("renderMarkdownReport block markers", () => {
   });
 });
 
+describe("renderMarkdownReport inline values", () => {
+  it("leaves a number or marker with no space after it unescaped", () => {
+    const report = makeReport([
+      makePage([okCategory()], [makeFinding({ wcag: "1.3.6", description: "-webkit-box" })]),
+    ]);
+    report.meta.foxhole_version = "1.0.8";
+
+    const output = renderMarkdownReport(report);
+
+    expect(output).toContain("**WCAG:** 1.3.6");
+    expect(output).toContain("| Foxhole version | 1.0.8 |");
+    expect(output).toMatch(/^-webkit-box$/m);
+  });
+
+  it("escapes a thematic break run", () => {
+    const report = makeReport([makePage([okCategory()])]);
+    report.summary = "***";
+
+    expect(renderMarkdownReport(report)).not.toMatch(/^\*\*\*$/m);
+  });
+});
+
 describe("renderMarkdownSummary", () => {
   it("keeps the score, categories and fixes and leaves out findings, metrics and run details", () => {
     const report = {
