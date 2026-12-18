@@ -1,9 +1,10 @@
 import { runAudit } from "../runner/index.js";
+import { sourceMapReport } from "../runner/log.js";
 import type { RunnerLog } from "../runner/log.js";
 import { pageKey } from "../runner/finding-id.js";
 import { readAuditReport } from "./read-report.js";
 import { scorePage, scoreReport } from "./score.js";
-import { withoutSourceCandidates } from "./source-location.js";
+import { createSourceResolver } from "./source-location.js";
 import type { ScorePageOptions } from "./score.js";
 import { prioritizeFindings } from "./prioritize.js";
 import { summarizeReport } from "./summarize.js";
@@ -132,7 +133,8 @@ async function auditUrls(
   const startTime = Date.now();
 
   const runnerPages = await runAudit({ ...options, urls: normalizedUrls, actions });
-  const rawPages = runnerPages.map((page) => withoutSourceCandidates(page));
+  const resolveSources = createSourceResolver(sourceMapReport(options.log, options.sourceMaps));
+  const rawPages = await Promise.all(runnerPages.map((page) => resolveSources(page)));
 
   const scoreOptions: ScorePageOptions = {
     requestedChecks: options.checks,

@@ -1,3 +1,5 @@
+import type { SourceMapsMode } from "../types/index.js";
+
 // Where the runner reports what it does; the caller decides what is shown and where.
 interface RunnerLog {
   // Steps of a run, which --quiet hides.
@@ -8,4 +10,11 @@ interface RunnerLog {
   debug: (message: string) => void;
 }
 
+// Where a source map or source location that can't be used is reported: each one is a warning
+// under --source-maps on, and debug detail under auto.
+function sourceMapReport(log: RunnerLog, mode: SourceMapsMode): (message: string) => void {
+  return mode === "on" ? log.warn : log.debug;
+}
+
+export { sourceMapReport };
 export type { RunnerLog };

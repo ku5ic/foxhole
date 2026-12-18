@@ -10,6 +10,7 @@ import { runLighthouseQueued } from "./lighthouse-queue.js";
 import { runSemanticChecks } from "./semantic.js";
 import { analyzeBundle, watchBundleResources } from "./bundle.js";
 import type { BundleRunnerResult } from "./bundle.js";
+import { sourceMapReport } from "./log.js";
 import type { RunnerLog } from "./log.js";
 import type { BrowserSession, PageContext, RunnerOptions } from "./options.js";
 import { CHECK_ORDER } from "../types/check-order.js";
@@ -234,7 +235,7 @@ async function auditPage(
       sourceMaps: {
         pageUrl: url,
         openPage: () => createPage(session.browser, setup),
-        report: options.sourceMaps === "on" ? options.log.warn : options.log.debug,
+        report: sourceMapReport(options.log, options.sourceMaps),
         cache: mapCache,
       },
     });
