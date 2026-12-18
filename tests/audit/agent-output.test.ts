@@ -118,3 +118,27 @@ describe("boundReportForAgent error messages", () => {
     expect(Math.max(...categoryMessageLengths)).toBeLessThanOrEqual(300);
   });
 });
+
+describe("boundReportForAgent report-file strings", () => {
+  it("truncates the summary, fix descriptions, finding urls and source files", () => {
+    const long = "s".repeat(10_000);
+    const report = withFindings(1);
+    report.summary = long;
+    report.prioritized_fixes = [makeFix({ description: long })];
+    const [page] = report.pages;
+    if (!page) throw new Error("fixture has no page");
+    page.findings = page.findings.map((finding) => ({
+      ...finding,
+      url: long,
+      source: { file: long, line: 1, column: 1, snippet: null },
+    }));
+
+    const bounded = boundReportForAgent(report);
+    const finding = bounded.pages[0]?.findings[0];
+
+    expect(bounded.summary.length).toBeLessThanOrEqual(300);
+    expect(bounded.prioritized_fixes[0]?.description.length).toBeLessThanOrEqual(300);
+    expect(finding?.url.length).toBeLessThanOrEqual(300);
+    expect(finding?.source?.file.length).toBeLessThanOrEqual(300);
+  });
+});

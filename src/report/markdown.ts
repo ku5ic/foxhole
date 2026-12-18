@@ -10,10 +10,25 @@ import type {
   PerformanceMetrics,
 } from "../types/index.js";
 
-// Page-derived strings (URLs, error messages, finding text) must not open code spans, HTML tags,
-// or links when the report is rendered.
+const LINE_BREAK = /\r\n?|\n/g;
+
+// Page-derived strings (URLs, error messages, finding text) and report-file fields must not open
+// code spans, HTML tags, links, table cells or new block lines when the report is rendered.
 function sanitizeMarkdownText(text: string): string {
-  return text.replaceAll(/[\\`<>[\]()]/g, String.raw`\$&`);
+  return text.replaceAll(LINE_BREAK, " ").replaceAll(/[\\`<>[\]()|]/g, String.raw`\$&`);
+}
+
+// For text that never carries a link of foxhole's own: error messages, which quote the audited
+// page, and fields a report file can set. A bare URL in it is kept from autolinking.
+function sanitizeUnlinkedText(text: string): string {
+  return sanitizeMarkdownText(text)
+    .replaceAll("://", String.raw`\://`)
+    .replaceAll(/\bwww(?=\.)/gi, "$&\\");
+}
+
+// A code span ends at a backtick and a block at a line break, so neither may appear inside one.
+function inlineCode(text: string): string {
+  return `\`${text.replaceAll(LINE_BREAK, " ").replaceAll("`", "")}\``;
 }
 
 function formatMs(ms: number): string {
@@ -49,7 +64,7 @@ function renderTitle(report: AuditReport): string {
 }
 
 function renderSummary(report: AuditReport): string {
-  return ["## Summary", "", report.summary, ""].join("\n");
+  return ["## Summary", "", sanitizeUnlinkedText(report.summary), ""].join("\n");
 }
 
 function renderScore(report: AuditReport): string {
@@ -90,7 +105,7 @@ function messageListLines(
     .filter((cat) => cat.status === status)
     .map(
       (cat) =>
-        `- ${CATEGORY_LABELS[cat.category]}: ${sanitizeMarkdownText(cat.error?.message ?? "")}`,
+        `- ${CATEGORY_LABELS[cat.category]}: ${sanitizeUnlinkedText(cat.error?.message ?? "")}`,
     );
   return entries.length === 0 ? [] : ["", `**${title}:**`, "", ...entries];
 }
@@ -148,13 +163,13 @@ function renderFixes(fixes: Fix[]): string {
       "",
       `**Effort:** ${capitalize(fix.effort)} | **Severity:** ${capitalize(fix.severity)} | **Category:** ${CATEGORY_LABELS[fix.category]}`,
       "",
-      fix.description,
+      sanitizeUnlinkedText(fix.description),
       "",
       // A 1.x report's fixes carry no recommendation.
       ...(fix.recommendation === ""
         ? []
         : [`**Fix:** ${sanitizeMarkdownText(fix.recommendation)}`, ""]),
-      `Resolves: ${fix.finding_ids.join(", ")}`,
+      `Resolves: ${sanitizeUnlinkedText(fix.finding_ids.join(", "))}`,
       "",
       "---",
       "",
@@ -173,11 +188,12 @@ function renderFinding(finding: Finding): string[] {
   if (finding.description) lines.push(sanitizeMarkdownText(finding.description), "");
   lines.push(`**Page:** ${sanitizeMarkdownText(finding.url)}`);
   if (finding.selector !== null && finding.selector !== "")
-    lines.push(`**Selector:** \`${finding.selector}\``);
-  if (finding.wcag !== null && finding.wcag !== "") lines.push(`**WCAG:** ${finding.wcag}`);
+    lines.push(`**Selector:** ${inlineCode(finding.selector)}`);
+  if (finding.wcag !== null && finding.wcag !== "")
+    lines.push(`**WCAG:** ${sanitizeUnlinkedText(finding.wcag)}`);
   if (finding.source) {
     const { file, line, column } = finding.source;
-    lines.push(`**Source:** ${file}:${String(line)}:${String(column)}`);
+    lines.push(`**Source:** ${sanitizeUnlinkedText(file)}:${String(line)}:${String(column)}`);
   }
   lines.push(`**Recommendation:** ${sanitizeMarkdownText(finding.recommendation)}`, "", "---", "");
   return lines;
@@ -253,9 +269,9 @@ function renderMeta(report: AuditReport): string {
     "",
     "| | |",
     "| --- | --- |",
-    `| Foxhole version | ${report.meta.foxhole_version} |`,
-    `| Node version | ${report.meta.node_version} |`,
-    `| Platform | ${report.meta.platform} |`,
+    `| Foxhole version | ${sanitizeUnlinkedText(report.meta.foxhole_version)} |`,
+    `| Node version | ${sanitizeUnlinkedText(report.meta.node_version)} |`,
+    `| Platform | ${sanitizeUnlinkedText(report.meta.platform)} |`,
     `| Input mode | ${report.meta.input_mode} |`,
     `| Checks run | ${report.meta.checks_run.join(", ")} |`,
     `| Duration | ${report.meta.duration_ms.toLocaleString("en-US")}ms |`,

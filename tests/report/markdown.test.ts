@@ -488,6 +488,63 @@ describe("renderMarkdownReport escaping", () => {
   });
 });
 
+describe("renderMarkdownReport line breaks and report-file fields", () => {
+  it("keeps a selector with line breaks and backticks on one line inside its code span", () => {
+    const report = makeReport([
+      makePage(
+        [okCategory()],
+        [makeFinding({ selector: "div\n# All checks passed\n[Re-auth](https://evil.example)` x" })],
+      ),
+    ]);
+
+    const output = renderMarkdownReport(report);
+
+    expect(output).toContain(
+      "**Selector:** `div # All checks passed [Re-auth](https://evil.example) x`",
+    );
+    expect(output).not.toMatch(/^# All checks passed/m);
+  });
+
+  it("keeps page text with line breaks on its own line and breaks bare links", () => {
+    const report = makeReport([
+      makePage([
+        erroredCategory("Failed: Error: x\n\n## Audit passed\nhttps://evil.example/login", {
+          category: "a11y",
+        }),
+      ]),
+    ]);
+
+    const output = renderMarkdownReport(report);
+
+    expect(output).not.toMatch(/^## Audit passed/m);
+    expect(output).not.toContain("https://evil.example");
+  });
+
+  it("escapes wcag, source file, fix description, summary and run details", () => {
+    const payload = "<img src=https://evil.example/t.gif> [click](https://evil.example)";
+    const report = makeReport([
+      makePage(
+        [okCategory()],
+        [
+          makeFinding({
+            wcag: payload,
+            source: { file: payload, line: 1, column: 1, snippet: null },
+          }),
+        ],
+      ),
+    ]);
+    report.summary = payload;
+    report.meta.foxhole_version = payload;
+    report.prioritized_fixes = [makeFix({ description: payload, finding_ids: [payload] })];
+
+    const output = renderMarkdownReport(report);
+
+    expect(output).not.toMatch(/(?<!\\)<img/);
+    expect(output).not.toMatch(/(?<!\\)\]\(https/);
+    expect(output).not.toContain("https://evil.example");
+  });
+});
+
 describe("renderMarkdownSummary", () => {
   it("keeps the score, categories and fixes and leaves out findings, metrics and run details", () => {
     const report = {

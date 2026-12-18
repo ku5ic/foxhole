@@ -75,3 +75,32 @@ describe("sample-report fixture round-trip", () => {
     expect(result.success).toBe(true);
   });
 });
+
+describe("readAuditReport invalid report", () => {
+  it("names the first few schema issues and counts the rest", async () => {
+    const { writeFileSync, unlinkSync } = await import("node:fs");
+    const tmpPath = path.resolve(__dirname, "../fixtures/__tmp-many-issues.json");
+    writeFileSync(
+      tmpPath,
+      JSON.stringify({ version: 1, pages: Array.from({ length: 10 }, () => "x") }),
+    );
+    try {
+      await expect(readAuditReport(tmpPath)).rejects.toThrow(ConfigError);
+      await expect(readAuditReport(tmpPath)).rejects.toThrow(/; and \d+ more$/);
+    } finally {
+      unlinkSync(tmpPath);
+    }
+  });
+
+  it("throws ConfigError for a report with too many schema issues for zod to collect", async () => {
+    const { writeFileSync, unlinkSync } = await import("node:fs");
+    const tmpPath = path.resolve(__dirname, "../fixtures/__tmp-huge-invalid.json");
+    const page = { findings: Array.from({ length: 20_000 }, () => ({ id: "x" })) };
+    writeFileSync(tmpPath, JSON.stringify({ version: 1, pages: [page] }));
+    try {
+      await expect(readAuditReport(tmpPath)).rejects.toThrow(ConfigError);
+    } finally {
+      unlinkSync(tmpPath);
+    }
+  });
+});

@@ -19,6 +19,10 @@ describe("sanitizeSelector", () => {
     expect(sanitizeSelector("<`>`")).toBe("");
   });
 
+  it("turns line breaks into spaces", () => {
+    expect(sanitizeSelector("div\r\n# heading\nspan")).toBe("div # heading span");
+  });
+
   it("returns an empty string for an empty input", () => {
     expect(sanitizeSelector("")).toBe("");
   });

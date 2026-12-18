@@ -4,6 +4,7 @@ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import type { RequestHandlerExtra } from "@modelcontextprotocol/sdk/shared/protocol.js";
 import type { ServerNotification, ServerRequest } from "@modelcontextprotocol/sdk/types.js";
 
+import { boundMessage } from "../audit/agent-output.js";
 import { formatErrorChain } from "../errors.js";
 
 import { readFoxholeVersion } from "../version.js";
@@ -20,7 +21,7 @@ function errorResult(error: unknown): {
   isError: true;
   content: [{ type: "text"; text: string }];
 } {
-  const message = error instanceof Error ? error.message : "Unexpected error";
+  const message = error instanceof Error ? boundMessage(error.message) : "Unexpected error";
   return { isError: true, content: [{ type: "text", text: JSON.stringify({ error: message }) }] };
 }
 

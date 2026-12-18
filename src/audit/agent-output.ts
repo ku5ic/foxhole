@@ -1,3 +1,5 @@
+import { stripVTControlCharacters } from "node:util";
+
 import type { AuditReport, Finding, Fix, RunDiff } from "../types/index.js";
 
 // Finding text comes from the audited page, so a hostile page could flood an agent's context.
@@ -7,6 +9,11 @@ const MAX_TEXT_LENGTH = 300;
 
 function truncate(text: string): string {
   return text.length <= MAX_TEXT_LENGTH ? text : `${text.slice(0, MAX_TEXT_LENGTH - 3)}...`;
+}
+
+// Error text can carry terminal colour codes, which mean nothing to an agent.
+function boundMessage(text: string): string {
+  return truncate(stripVTControlCharacters(text));
 }
 
 function truncateNullable(text: string | null): string | null {
@@ -22,6 +29,15 @@ function boundFinding(finding: Finding): Finding {
     description: truncate(finding.description),
     recommendation: truncate(finding.recommendation),
     selector: truncateNullable(finding.selector),
+    url: truncate(finding.url),
+    source:
+      finding.source === null
+        ? null
+        : {
+            ...finding.source,
+            file: truncate(finding.source.file),
+            snippet: truncateNullable(finding.source.snippet),
+          },
     impact: truncateNullable(finding.impact),
     wcag: truncateNullable(finding.wcag),
   };
@@ -38,6 +54,7 @@ function boundFixes(fixes: Fix[]): Fix[] {
     ...fix,
     finding_ids: fix.finding_ids.slice(0, MAX_LIST_LENGTH),
     title: truncate(fix.title),
+    description: truncate(fix.description),
     recommendation: truncate(fix.recommendation),
     pages_affected: fix.pages_affected.slice(0, MAX_LIST_LENGTH),
   }));
@@ -65,7 +82,7 @@ function boundReportForAgent(report: AuditReport): AuditReport {
   ];
   return {
     ...report,
-    summary: report.summary + notes.join(""),
+    summary: truncate(report.summary) + notes.join(""),
     pages: report.pages.map((page) => ({
       ...page,
       error: boundError(page.error),
@@ -93,4 +110,4 @@ function boundDiffForAgent(diff: RunDiff): RunDiff {
   };
 }
 
-export { boundDiffForAgent, boundFixes, boundReportForAgent };
+export { boundDiffForAgent, boundFixes, boundMessage, boundReportForAgent };

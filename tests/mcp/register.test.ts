@@ -47,3 +47,17 @@ describe("errorResult cause chain", () => {
     expect(result.content[0].text).not.toContain("root:x");
   });
 });
+
+const ESCAPE = "\u{1B}";
+
+describe("errorResult bounds", () => {
+  it("caps a long message", () => {
+    const result = errorResult(new ConfigError("x".repeat(100_000)));
+    expect(result.content[0].text.length).toBeLessThan(1000);
+  });
+
+  it("strips terminal escape codes", () => {
+    const result = errorResult(new Error(`${ESCAPE}[31mred${ESCAPE}[0m`));
+    expect(JSON.parse(result.content[0].text)).toEqual({ error: "red" });
+  });
+});
