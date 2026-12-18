@@ -1,50 +1,25 @@
 import { describe, it, expect } from "vitest";
 
 import { compareVerdict, diffReports } from "../../src/audit/diff.js";
-import type { AuditReport, PageResult, RunDiff, Severity } from "../../src/types/index.js";
+import type { AuditReport, RunDiff, Severity } from "../../src/types/index.js";
 import { emptyMetrics } from "../../src/runner/empty-metrics.js";
-import { makeFinding } from "../helpers/reports.js";
-
-function basePage(overrides: Partial<PageResult> = {}): PageResult {
-  return {
-    url: "https://example.com",
-    status: "ok",
-    error: null,
-    score: 80,
-    categories: [],
-    findings: [],
-    metrics: emptyMetrics(),
-    audited_at: "2026-04-07T00:00:00.000Z",
-    duration_ms: 0,
-    ...overrides,
-  };
-}
+import { baseMeta, makeFinding, makePageResult } from "../helpers/reports.js";
 
 function makeReport(overrides: Partial<AuditReport> = {}): AuditReport {
   return {
     version: 1,
     summary: "Test report.",
     score: 80,
-    pages: [basePage()],
+    pages: [makePageResult()],
     prioritized_fixes: [],
-    meta: {
+    meta: baseMeta({
       foxhole_version: "0.1.0",
       node_version: "v20.11.0",
       platform: "darwin-arm64",
-      audited_at: "2026-04-07T00:00:00.000Z",
-      input_mode: "url",
       checks_run: ["a11y"],
       page_count: 1,
       duration_ms: 1000,
-      threshold: null,
-      passed: true,
-      concurrency: 1,
-      perf_runs: 1,
-      exclude_framework: false,
-      perf_profile: "none",
-      source_maps: "auto",
-      dependencies: { axe_core: "0.0.0", lighthouse: "0.0.0", playwright: "0.0.0" },
-    },
+    }),
     ...overrides,
   };
 }
@@ -60,7 +35,7 @@ describe("diffReports", () => {
   it("identifies regressions (findings in after not in before)", () => {
     const before = makeReport();
     const after = makeReport({
-      pages: [basePage({ findings: [makeFinding({ id: "new-issue" })] })],
+      pages: [makePageResult({ findings: [makeFinding({ id: "new-issue" })] })],
     });
 
     const diff = diffReports(before, after);
@@ -70,7 +45,7 @@ describe("diffReports", () => {
 
   it("identifies improvements (findings in before not in after)", () => {
     const before = makeReport({
-      pages: [basePage({ findings: [makeFinding({ id: "fixed-issue" })] })],
+      pages: [makePageResult({ findings: [makeFinding({ id: "fixed-issue" })] })],
     });
     const after = makeReport();
 
@@ -81,8 +56,8 @@ describe("diffReports", () => {
 
   it("identifies unchanged findings", () => {
     const shared = makeFinding({ id: "stable-issue" });
-    const before = makeReport({ pages: [basePage({ findings: [shared] })] });
-    const after = makeReport({ pages: [basePage({ findings: [shared] })] });
+    const before = makeReport({ pages: [makePageResult({ findings: [shared] })] });
+    const after = makeReport({ pages: [makePageResult({ findings: [shared] })] });
 
     const diff = diffReports(before, after);
     expect(diff.unchanged).toHaveLength(1);
@@ -91,10 +66,10 @@ describe("diffReports", () => {
 
   it("computes metrics_delta for fields where both values are non-null", () => {
     const before = makeReport({
-      pages: [basePage({ metrics: { ...emptyMetrics(), lcp: 3000, fcp: 1500 } })],
+      pages: [makePageResult({ metrics: { ...emptyMetrics(), lcp: 3000, fcp: 1500 } })],
     });
     const after = makeReport({
-      pages: [basePage({ metrics: { ...emptyMetrics(), lcp: 2500, fcp: 1200 } })],
+      pages: [makePageResult({ metrics: { ...emptyMetrics(), lcp: 2500, fcp: 1200 } })],
     });
 
     const diff = diffReports(before, after);
@@ -104,10 +79,10 @@ describe("diffReports", () => {
 
   it("skips metrics_delta for fields where either value is null", () => {
     const before = makeReport({
-      pages: [basePage({ metrics: { ...emptyMetrics(), lcp: 3000, cls: null } })],
+      pages: [makePageResult({ metrics: { ...emptyMetrics(), lcp: 3000, cls: null } })],
     });
     const after = makeReport({
-      pages: [basePage({ metrics: { ...emptyMetrics(), lcp: 2500, cls: 0.1 } })],
+      pages: [makePageResult({ metrics: { ...emptyMetrics(), lcp: 2500, cls: 0.1 } })],
     });
 
     const diff = diffReports(before, after);
@@ -203,9 +178,11 @@ describe("diffReports", () => {
 
 describe("diffReports with errored pages and categories", () => {
   it("does not count an errored after page's old findings as resolved", () => {
-    const before = makeReport({ pages: [basePage({ findings: [makeFinding({ id: "old" })] })] });
+    const before = makeReport({
+      pages: [makePageResult({ findings: [makeFinding({ id: "old" })] })],
+    });
     const after = makeReport({
-      pages: [basePage({ status: "errored", error: { message: "navigation failed" } })],
+      pages: [makePageResult({ status: "errored", error: { message: "navigation failed" } })],
     });
 
     expect(diffReports(before, after).improvements).toHaveLength(0);
@@ -223,10 +200,10 @@ describe("diffReports with errored pages and categories", () => {
       minor_count: 0,
     };
     const before = makeReport({
-      pages: [basePage({ categories: [erroredA11y] })],
+      pages: [makePageResult({ categories: [erroredA11y] })],
     });
     const after = makeReport({
-      pages: [basePage({ findings: [makeFinding({ id: "new", category: "a11y" })] })],
+      pages: [makePageResult({ findings: [makeFinding({ id: "new", category: "a11y" })] })],
     });
 
     expect(diffReports(before, after).regressions).toHaveLength(0);
@@ -244,9 +221,9 @@ describe("diffReports with errored pages and categories", () => {
       minor_count: 0,
     };
     const before = makeReport({
-      pages: [basePage({ findings: [makeFinding({ id: "slow", category: "perf" })] })],
+      pages: [makePageResult({ findings: [makeFinding({ id: "slow", category: "perf" })] })],
     });
-    const after = makeReport({ pages: [basePage({ categories: [skippedPerf] })] });
+    const after = makeReport({ pages: [makePageResult({ categories: [skippedPerf] })] });
 
     expect(diffReports(before, after).improvements).toHaveLength(0);
   });
@@ -254,7 +231,7 @@ describe("diffReports with errored pages and categories", () => {
   it("skips an errored page's findings when the two runs served it on different ports", () => {
     const before = makeReport({
       pages: [
-        basePage({
+        makePageResult({
           url: "http://127.0.0.1:51234/index.html",
           status: "errored",
           error: { message: "navigation failed" },
@@ -262,7 +239,9 @@ describe("diffReports with errored pages and categories", () => {
       ],
     });
     const url = "http://127.0.0.1:60123/index.html";
-    const after = makeReport({ pages: [basePage({ url, findings: [makeFinding({ url })] })] });
+    const after = makeReport({
+      pages: [makePageResult({ url, findings: [makeFinding({ url })] })],
+    });
 
     expect(diffReports(before, after).regressions).toHaveLength(0);
   });
@@ -284,8 +263,12 @@ describe("diffReports comparability", () => {
   });
 
   it("keeps runs comparable when the same pages were served on different ports", () => {
-    const before = makeReport({ pages: [basePage({ url: "http://127.0.0.1:51234/index.html" })] });
-    const after = makeReport({ pages: [basePage({ url: "http://127.0.0.1:60123/index.html" })] });
+    const before = makeReport({
+      pages: [makePageResult({ url: "http://127.0.0.1:51234/index.html" })],
+    });
+    const after = makeReport({
+      pages: [makePageResult({ url: "http://127.0.0.1:60123/index.html" })],
+    });
 
     expect(diffReports(before, after).comparability_notes).toEqual([]);
   });
@@ -303,7 +286,7 @@ describe("diffReports comparability", () => {
 
   it("marks runs over a different set of pages not comparable", () => {
     const before = makeReport();
-    const after = makeReport({ pages: [basePage({ url: "https://example.com/other" })] });
+    const after = makeReport({ pages: [makePageResult({ url: "https://example.com/other" })] });
 
     expect(diffReports(before, after).comparable).toBe(false);
   });

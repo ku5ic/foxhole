@@ -1,6 +1,7 @@
 import type { CatalogEntry } from "./entry.js";
 
-const bundleCatalog: Record<string, CatalogEntry<"bundle">> = {
+// Typed by its keys, so the bundle runner looks up its four rules with no missing-entry case.
+const bundleCatalog = {
   "bundle/total-js-size": {
     rule_id: "bundle/total-js-size",
     source: "bundle",
@@ -50,6 +51,9 @@ const bundleCatalog: Record<string, CatalogEntry<"bundle">> = {
     description_template: "A resource is loaded over HTTP instead of HTTPS.",
     recommendation: "Update the resource URL to use HTTPS.",
   },
-};
+} satisfies Record<string, CatalogEntry<"bundle">>;
+
+type BundleRuleId = keyof typeof bundleCatalog;
 
 export { bundleCatalog };
+export type { BundleRuleId };

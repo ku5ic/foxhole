@@ -14,11 +14,11 @@ import type { RunnerLog } from "./log.js";
 import type { BrowserSession, PageContext, RunnerOptions } from "./options.js";
 import { CHECK_ORDER } from "../types/check-order.js";
 import { emptyMetrics } from "./empty-metrics.js";
+import { buildUnscoredCategorySummary } from "./unscored-summary.js";
 import { createSessionPool } from "./session-pool.js";
 import { withTimeout } from "./timeout.js";
 import type {
   CategorySummary,
-  CategoryStatus,
   CheckCategory,
   Finding,
   PageAction,
@@ -36,24 +36,6 @@ interface CheckRunner {
   // Why the check cannot audit the state config actions leave, for a check that loads the page
   // itself.
   reloadsPage?: string;
-}
-
-// A requested check with no score: one that errored, or one skipped on this page, with why.
-function buildUnscoredCategorySummary(
-  category: CheckCategory,
-  status: Exclude<CategoryStatus, "ok">,
-  message: string,
-): CategorySummary {
-  return {
-    category,
-    status,
-    error: { message },
-    score: 0,
-    findings_count: 0,
-    critical_count: 0,
-    major_count: 0,
-    minor_count: 0,
-  };
 }
 
 function buildErroredPageResult(
@@ -275,7 +257,6 @@ async function runWithConcurrency<T>(
   concurrency: number,
   fn: (url: string, worker: number) => Promise<T>,
 ): Promise<T[]> {
-  if (urls.length === 0) return [];
   const results = Array.from<T>({ length: urls.length });
   let nextIndex = 0;
 

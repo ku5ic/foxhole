@@ -2,6 +2,7 @@ import type { buildAuditReport } from "../../src/audit/index.js";
 import { DEFAULT_WAIT_TIMEOUT_MS } from "../../src/config/defaults.js";
 import { createStderrLogger } from "../../src/log.js";
 import { emptyMetrics } from "../../src/runner/empty-metrics.js";
+import { buildUnscoredCategorySummary } from "../../src/runner/unscored-summary.js";
 import type {
   AuditReport,
   CategorySummary,
@@ -9,6 +10,29 @@ import type {
   Fix,
   PageResult,
 } from "../../src/types/index.js";
+
+// The meta every test report starts from.
+function baseMeta(overrides: Partial<AuditReport["meta"]> = {}): AuditReport["meta"] {
+  return {
+    foxhole_version: "test",
+    node_version: "test",
+    platform: "test-arm64",
+    audited_at: "2026-04-07T00:00:00.000Z",
+    input_mode: "url",
+    checks_run: [],
+    page_count: 0,
+    duration_ms: 0,
+    threshold: null,
+    passed: true,
+    concurrency: 1,
+    perf_runs: 1,
+    exclude_framework: false,
+    perf_profile: "none",
+    source_maps: "auto",
+    dependencies: { axe_core: "0.0.0", lighthouse: "0.0.0", playwright: "0.0.0" },
+    ...overrides,
+  };
+}
 
 // An AuditReport with no pages, for tests that only care what was passed to or returned from
 // buildAuditReport.
@@ -19,24 +43,7 @@ function emptyReport(passed = true): AuditReport {
     score: 100,
     pages: [],
     prioritized_fixes: [],
-    meta: {
-      foxhole_version: "test",
-      node_version: "test",
-      platform: "test-arm64",
-      audited_at: "2026-04-07T00:00:00.000Z",
-      input_mode: "url",
-      checks_run: [],
-      page_count: 0,
-      duration_ms: 0,
-      threshold: null,
-      passed,
-      concurrency: 1,
-      perf_runs: 1,
-      exclude_framework: false,
-      perf_profile: "none",
-      source_maps: "auto",
-      dependencies: { axe_core: "0.0.0", lighthouse: "0.0.0", playwright: "0.0.0" },
-    },
+    meta: baseMeta({ passed }),
   };
 }
 
@@ -58,31 +65,11 @@ function erroredCategory(
   message: string,
   overrides: Partial<CategorySummary> = {},
 ): CategorySummary {
-  return {
-    category: "perf",
-    status: "errored",
-    error: { message },
-    score: 0,
-    findings_count: 0,
-    critical_count: 0,
-    major_count: 0,
-    minor_count: 0,
-    ...overrides,
-  };
+  return { ...buildUnscoredCategorySummary("perf", "errored", message), ...overrides };
 }
 
 function skippedCategory(overrides: Partial<CategorySummary> = {}): CategorySummary {
-  return {
-    category: "perf",
-    status: "skipped",
-    error: null,
-    score: 0,
-    findings_count: 0,
-    critical_count: 0,
-    major_count: 0,
-    minor_count: 0,
-    ...overrides,
-  };
+  return { ...buildUnscoredCategorySummary("perf", "skipped", null), ...overrides };
 }
 
 function makeFinding(overrides: Partial<Finding> = {}): Finding {
@@ -111,18 +98,23 @@ function hasImageAlt(report: AuditReport): boolean {
   return report.pages[0]?.findings.some((finding) => finding.rule_id === "a11y/image-alt") ?? false;
 }
 
-function makePage(categories: CategorySummary[], findings: Finding[] = []): PageResult {
+function makePageResult(overrides: Partial<PageResult> = {}): PageResult {
   return {
     url: "https://example.com",
     status: "ok",
     error: null,
     score: 80,
-    categories,
-    findings,
+    categories: [],
+    findings: [],
     metrics: emptyMetrics(),
     audited_at: "2026-04-30T00:00:00.000Z",
     duration_ms: 0,
+    ...overrides,
   };
+}
+
+function makePage(categories: CategorySummary[], findings: Finding[] = []): PageResult {
+  return makePageResult({ categories, findings });
 }
 
 function makeReport(pages: PageResult[]): AuditReport {
@@ -132,24 +124,11 @@ function makeReport(pages: PageResult[]): AuditReport {
     score: 80,
     pages,
     prioritized_fixes: [],
-    meta: {
-      foxhole_version: "test",
-      node_version: "test",
-      platform: "test-arm64",
+    meta: baseMeta({
       audited_at: "2026-04-30T00:00:00.000Z",
-      input_mode: "url",
       checks_run: ["a11y"],
       page_count: 1,
-      duration_ms: 0,
-      threshold: null,
-      passed: true,
-      concurrency: 1,
-      perf_runs: 1,
-      exclude_framework: false,
-      perf_profile: "none",
-      source_maps: "auto",
-      dependencies: { axe_core: "0.0.0", lighthouse: "0.0.0", playwright: "0.0.0" },
-    },
+    }),
   };
 }
 
@@ -189,12 +168,14 @@ const AUDIT_DEFAULTS = {
 
 export {
   AUDIT_DEFAULTS,
+  baseMeta,
   emptyReport,
   erroredCategory,
   hasImageAlt,
   makeFinding,
   makeFix,
   makePage,
+  makePageResult,
   makeReport,
   okCategory,
   skippedCategory,

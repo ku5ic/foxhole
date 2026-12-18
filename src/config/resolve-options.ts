@@ -48,13 +48,25 @@ interface AuditSettings {
   actions: Record<string, PageAction[]>;
 }
 
-type ResolvedRunOptions = Omit<
-  AuditSettings,
-  "blockPrivateNetwork" | "headers" | "storageState"
-> & {
+// The settings both entry points resolve the same way: flag, then config, then default.
+type SharedSettings = Omit<AuditSettings, "blockPrivateNetwork" | "headers" | "storageState">;
+
+type ResolvedRunOptions = SharedSettings & {
   outputFormat: OutputFormat;
   out: string | undefined;
 };
+
+interface SettingFlags {
+  checks?: string;
+  threshold?: number | undefined;
+  throttling?: string;
+  concurrency?: number | undefined;
+  perfRuns?: number | undefined;
+  excludeFramework?: boolean;
+  sandbox?: boolean;
+  waitFor?: string;
+  waitTimeout?: number | undefined;
+}
 
 function splitList(raw: string): string[] {
   return raw.split(",").map((s) => s.trim());
@@ -97,7 +109,7 @@ function parseOutputFormat(raw: string): OutputFormat {
   return parseChoice("--output", outputFormatSchema.options, raw);
 }
 
-type PageSetup = Pick<ResolvedRunOptions, "waitFor" | "waitTimeout" | "actions">;
+type PageSetup = Pick<SharedSettings, "waitFor" | "waitTimeout" | "actions">;
 
 // What each page waits for and does before its checks. Actions come from the config only.
 function resolvePageSetup(
@@ -115,45 +127,39 @@ function resolvePageSetup(
   };
 }
 
-function resolveRunOptions(
-  rawOptions: {
-    checks?: string;
-    threshold?: number | undefined;
-    output?: string;
-    throttling?: string;
-    concurrency?: number | undefined;
-    perfRuns?: number | undefined;
-    out?: string;
-    excludeFramework?: boolean;
-    sandbox?: boolean;
-    waitFor?: string;
-    waitTimeout?: number | undefined;
-  },
-  config?: FoxholeConfig,
-): ResolvedRunOptions {
+function resolveSharedSettings(flags: SettingFlags, config?: FoxholeConfig): SharedSettings {
   const fromConfig: Partial<FoxholeConfig> = config ?? {};
   return {
-    checks: resolveChecks(rawOptions.checks, config),
-    threshold: resolveThreshold(rawOptions.threshold, config),
-    outputFormat: parseOutputFormat(pick(rawOptions.output, fromConfig.output, DEFAULT_OUTPUT)),
+    checks: resolveChecks(flags.checks, config),
+    threshold: resolveThreshold(flags.threshold, config),
     throttling: parseChoice(
       "--throttling",
       throttlingPresetSchema.options,
-      pick(rawOptions.throttling, fromConfig.throttling, DEFAULT_THROTTLING),
+      pick(flags.throttling, fromConfig.throttling, DEFAULT_THROTTLING),
     ),
     concurrency: validatePositiveInteger(
       "--concurrency",
-      pick(rawOptions.concurrency, fromConfig.concurrency, DEFAULT_CONCURRENCY),
+      pick(flags.concurrency, fromConfig.concurrency, DEFAULT_CONCURRENCY),
     ),
-    perfRuns: validatePerfRuns(pick(rawOptions.perfRuns, fromConfig.perf_runs, DEFAULT_PERF_RUNS)),
-    out: rawOptions.out ?? fromConfig.out,
+    perfRuns: validatePerfRuns(pick(flags.perfRuns, fromConfig.perf_runs, DEFAULT_PERF_RUNS)),
     excludeFramework: pick(
-      rawOptions.excludeFramework,
+      flags.excludeFramework,
       fromConfig.exclude_framework,
       DEFAULT_EXCLUDE_FRAMEWORK,
     ),
-    sandbox: rawOptions.sandbox !== false && sandboxAllowedByEnv(),
-    ...resolvePageSetup(rawOptions, fromConfig),
+    sandbox: flags.sandbox !== false && sandboxAllowedByEnv(),
+    ...resolvePageSetup(flags, fromConfig),
+  };
+}
+
+function resolveRunOptions(
+  flags: SettingFlags & { output?: string; out?: string },
+  config?: FoxholeConfig,
+): ResolvedRunOptions {
+  return {
+    ...resolveSharedSettings(flags, config),
+    outputFormat: parseOutputFormat(pick(flags.output, config?.output, DEFAULT_OUTPUT)),
+    out: flags.out ?? config?.out,
   };
 }
 
@@ -162,10 +168,7 @@ export {
   parseChoice,
   parseOutputFormat,
   resolveRunOptions,
-  resolveChecks,
-  resolvePageSetup,
-  resolveThreshold,
-  sandboxAllowedByEnv,
+  resolveSharedSettings,
   splitList,
 };
 export type { AuditSettings };

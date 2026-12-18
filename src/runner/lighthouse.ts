@@ -3,7 +3,8 @@ import { computeMedianRun, filterToValidRuns } from "lighthouse/core/lib/median-
 import { z } from "zod";
 
 import { RunnerError } from "../errors.js";
-import { catalog } from "../catalog/index.js";
+import { catalog, catalogText } from "../catalog/index.js";
+import type { CatalogText } from "../catalog/index.js";
 import { buildTextFingerprint } from "./finding-id.js";
 import { makeFinding } from "./make-finding.js";
 import { parseEngineOutput } from "./parse-output.js";
@@ -208,16 +209,8 @@ function describeAudit(
   audit: LighthouseAudit,
   entry: CatalogEntry | undefined,
   weight: number,
-): Pick<Finding, "severity" | "effort" | "title" | "description" | "recommendation"> {
-  if (entry) {
-    return {
-      severity: entry.default_severity,
-      effort: entry.default_effort,
-      title: entry.title_template,
-      description: entry.description_template,
-      recommendation: entry.recommendation,
-    };
-  }
+): CatalogText {
+  if (entry) return catalogText(entry);
   return {
     severity: severityFromWeight(weight),
     effort: "medium",

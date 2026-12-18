@@ -105,7 +105,7 @@ const runMetaSchema = z
     passed: z.boolean(),
     concurrency: z.number().int(),
     perf_runs: z.number().int(),
-    perf_profile: z.enum(["desktop", "mobile", "none"]),
+    perf_profile: throttlingPresetSchema,
     source_maps: z.enum(["auto", "on", "off"]),
     exclude_framework: z.boolean().optional().default(false),
     run_id: z.string().nullable().optional(),

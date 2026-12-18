@@ -10,7 +10,6 @@ import { discoverConfig } from "../../config/discover.js";
 import { resolveCliAuditOptions } from "../../config/resolve-cli-options.js";
 import { debugEnabledByEnv } from "../../config/resolve-options.js";
 import { createStderrLogger } from "../../log.js";
-import { buildAuditReport, describeAuditErrors } from "../../audit/index.js";
 import { renderReport } from "../../report/index.js";
 import type { RunOptions } from "../options.js";
 import { checkCategorySchema } from "../../types/schema.js";
@@ -104,6 +103,8 @@ async function handleRun(options: RunOptions): Promise<number> {
     for (const note of notes) process.stderr.write(`[foxhole] ${note}\n`);
   }
 
+  // Loaded here, not at the top, so other commands and --help skip Lighthouse and Playwright.
+  const { buildAuditReport, describeAuditErrors } = await import("../../audit/index.js");
   const log = createStderrLogger({ quiet, debug: debugEnabledByEnv() });
   const report = await buildAuditReport({ ...settings, log, sourceMaps: "auto" });
   await writeReport(report, outputFormat, out);

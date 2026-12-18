@@ -3,7 +3,8 @@ import type { Page } from "playwright";
 import { z } from "zod";
 
 import { RunnerError } from "../errors.js";
-import { catalog } from "../catalog/index.js";
+import { catalog, catalogText } from "../catalog/index.js";
+import type { CatalogText } from "../catalog/index.js";
 import { buildSemanticPath, buildTextFingerprint } from "./finding-id.js";
 import { makeFinding } from "./make-finding.js";
 import { parseEngineOutput } from "./parse-output.js";
@@ -125,19 +126,24 @@ function mapSemanticResultToFindings(result: SemanticCheckResult, pageUrl: strin
   const check = plainRuleId(result.check, UNREADABLE_CHECK);
   const ruleId = `semantic/${check}`;
   const entry = catalog[ruleId];
+  const text: Omit<CatalogText, "description"> = entry
+    ? catalogText(entry)
+    : {
+        severity: "minor",
+        effort: "low",
+        title: uncatalogedCheckTitle(check),
+        recommendation: "Review and fix the semantic issue.",
+      };
 
   return result.issues.map((issue) => {
     const semanticPath = issue.outerHTML === null ? "" : buildSemanticPath(issue.outerHTML);
     const textFingerprint = buildTextFingerprint({ ruleId: check, detail: issue.detail });
     return makeFinding({
+      ...text,
       category: "semantic",
       ruleId,
       pageUrl,
-      severity: entry ? entry.default_severity : "minor",
-      effort: entry ? entry.default_effort : "low",
-      title: entry ? entry.title_template : uncatalogedCheckTitle(check),
       description: issue.detail,
-      recommendation: entry ? entry.recommendation : "Review and fix the semantic issue.",
       textFingerprint,
       semanticPath,
       selector: issue.selector === null ? null : sanitizeSelector(issue.selector),

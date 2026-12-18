@@ -25,22 +25,10 @@ vi.mock("../../src/runner/axe.js", () => ({
   runAxe: vi.fn().mockResolvedValue({ findings: [] }),
 }));
 
-vi.mock("../../src/runner/lighthouse.js", () => ({
-  runLighthouse: vi.fn().mockResolvedValue({
-    metrics: {
-      lcp: null,
-      fid: null,
-      cls: null,
-      fcp: null,
-      ttfb: null,
-      tbt: null,
-      performance_score: null,
-      accessibility_score: null,
-      bundle_size: null,
-    },
-    findings: [],
-  }),
-}));
+vi.mock("../../src/runner/lighthouse.js", async () => {
+  const { emptyMetrics } = await import("../../src/runner/empty-metrics.js");
+  return { runLighthouse: vi.fn().mockResolvedValue({ metrics: emptyMetrics(), findings: [] }) };
+});
 
 vi.mock("../../src/runner/semantic.js", () => ({
   runSemanticChecks: vi.fn().mockResolvedValue({ findings: [] }),
@@ -240,23 +228,14 @@ describe("runAudit - per-category error isolation", () => {
     vi.mocked(runAxe).mockRejectedValueOnce(new RunnerError("Failed to run axe-core"));
     vi.mocked(runSemanticChecks).mockResolvedValueOnce({
       findings: [
-        {
+        makeFinding({
           id: "abcdef1234567890",
-          kind: null,
-          accepted: false,
           category: "semantic",
-          severity: "minor",
-          effort: "low",
           rule_id: "semantic/missing-h1",
           title: "Missing h1",
           description: "No h1 found.",
           recommendation: "Add an h1.",
-          selector: null,
-          wcag: null,
-          impact: null,
-          source: null,
-          url: "https://example.com",
-        },
+        }),
       ],
     });
 

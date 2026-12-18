@@ -14,24 +14,13 @@ import { runFullAuditTool } from "../../src/mcp/tools/run_full_audit.js";
 import { runAccessibilityAuditTool } from "../../src/mcp/tools/run_accessibility_audit.js";
 import { runPerformanceAuditTool } from "../../src/mcp/tools/run_performance_audit.js";
 import { NO_PROGRESS } from "../helpers/mcp.js";
-import { emptyMetrics } from "../../src/runner/empty-metrics.js";
 import type { AuditReport, PageResult } from "../../src/types/index.js";
 import type { FoxholeConfig } from "../../src/config/schema.js";
 import type { DiscoveredConfig } from "../../src/config/discover.js";
-import { emptyReport } from "../helpers/reports.js";
+import { emptyReport, makePageResult } from "../helpers/reports.js";
 
-function makePage(url: string, error: { message: string } | null = null): PageResult {
-  return {
-    url,
-    status: error === null ? "ok" : "errored",
-    error,
-    score: 100,
-    categories: [],
-    findings: [],
-    metrics: emptyMetrics(),
-    audited_at: "2026-06-01T00:00:00.000Z",
-    duration_ms: 0,
-  };
+function auditedPage(url: string, error: { message: string } | null = null): PageResult {
+  return makePageResult({ url, status: error === null ? "ok" : "errored", error, score: 100 });
 }
 
 function makeReport(pages: PageResult[] = []): AuditReport {
@@ -116,8 +105,8 @@ describe("run_accessibility_audit handler", () => {
   it("returns each page's status and error with its a11y findings", async () => {
     vi.mocked(buildAuditReport).mockResolvedValue(
       makeReport([
-        makePage("https://example.com/ok"),
-        makePage("https://example.com/down", { message: "Page answered with HTTP 503" }),
+        auditedPage("https://example.com/ok"),
+        auditedPage("https://example.com/down", { message: "Page answered with HTTP 503" }),
       ]),
     );
     const result = await runAccessibilityAuditTool.handler(
@@ -153,7 +142,7 @@ describe("run_accessibility_audit handler", () => {
 describe("run_performance_audit handler", () => {
   it("returns every page's categories, findings and metrics", async () => {
     vi.mocked(buildAuditReport).mockResolvedValue(
-      makeReport([makePage("https://example.com/1"), makePage("https://example.com/2")]),
+      makeReport([auditedPage("https://example.com/1"), auditedPage("https://example.com/2")]),
     );
     const result = await runPerformanceAuditTool.handler(
       { urls: ["https://example.com/1", "https://example.com/2"] },

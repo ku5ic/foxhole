@@ -8,7 +8,7 @@ import {
 } from "../../src/runner/finding-id.js";
 import { makeFinding } from "../../src/runner/make-finding.js";
 import type { Finding, PageResult } from "../../src/types/index.js";
-import { emptyMetrics } from "../../src/runner/empty-metrics.js";
+import { makePageResult } from "../helpers/reports.js";
 
 const BASE_INPUT = {
   pageUrl: "https://example.com/page",
@@ -173,17 +173,7 @@ function altlessImage(pageUrl: string): Finding {
 }
 
 function page(url: string, findings: Finding[]): PageResult {
-  return {
-    url,
-    status: "ok",
-    error: null,
-    score: 100,
-    audited_at: "2026-12-16T00:00:00.000Z",
-    duration_ms: 0,
-    findings,
-    metrics: emptyMetrics(),
-    categories: [],
-  };
+  return makePageResult({ url, findings });
 }
 
 function ids(pages: PageResult[]): string[] {

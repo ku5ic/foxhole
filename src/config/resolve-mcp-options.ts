@@ -4,22 +4,9 @@ import { resolvePathInsideCwd } from "./cwd-path.js";
 import { discoverConfig } from "./discover.js";
 import { resolveTargets } from "./resolve-targets.js";
 import { resolveAuth } from "./auth.js";
-import {
-  resolveChecks,
-  resolvePageSetup,
-  resolveThreshold,
-  sandboxAllowedByEnv,
-} from "./resolve-options.js";
+import { resolveSharedSettings } from "./resolve-options.js";
 import type { AuditSettings } from "./resolve-options.js";
-import {
-  DEFAULT_CONCURRENCY,
-  DEFAULT_EXCLUDE_FRAMEWORK,
-  DEFAULT_PERF_RUNS,
-  DEFAULT_THROTTLING,
-} from "./defaults.js";
-import { validatePerfRuns } from "./validate.js";
 import { ConfigError } from "../errors.js";
-import type { FoxholeConfig } from "./schema.js";
 import type { CheckCategory, InputMode } from "../types/index.js";
 
 interface McpAuditInput {
@@ -51,25 +38,6 @@ async function resolveMcpConfigPath(configPath: string): Promise<string> {
     throw new ConfigError(`config must be the ${MCP_CONFIG_NAME} in ${cwd}`);
   }
   return resolvePathInsideCwd(configPath, "config");
-}
-
-type ConfiguredSettings = Pick<
-  ResolvedMcpAudit,
-  "throttling" | "concurrency" | "perfRuns" | "excludeFramework" | "blockPrivateNetwork"
->;
-
-// Settings an agent cannot pass, perf_runs aside, so they come from the config or the defaults.
-function configuredSettings(
-  input: McpAuditInput,
-  fromConfig: Partial<FoxholeConfig>,
-): ConfiguredSettings {
-  return {
-    throttling: fromConfig.throttling ?? DEFAULT_THROTTLING,
-    concurrency: fromConfig.concurrency ?? DEFAULT_CONCURRENCY,
-    perfRuns: validatePerfRuns(input.perf_runs ?? fromConfig.perf_runs ?? DEFAULT_PERF_RUNS),
-    excludeFramework: fromConfig.exclude_framework ?? DEFAULT_EXCLUDE_FRAMEWORK,
-    blockPrivateNetwork: fromConfig.allow_private_network !== true,
-  };
 }
 
 // An agent picks MCP targets, possibly steered by page content, so config headers go only to
@@ -104,16 +72,21 @@ async function resolveMcpAuditOptions(
 
   const auth = await resolveAuth({}, discovered);
 
+  // An agent passes only threshold and perf_runs; the other settings come from the config or
+  // the defaults.
+  const settings = resolveSharedSettings(
+    { threshold: input.threshold, perfRuns: input.perf_runs },
+    config,
+  );
+
   return {
-    ...configuredSettings(input, config ?? {}),
+    ...settings,
+    checks: forcedChecks ?? input.checks ?? settings.checks,
+    blockPrivateNetwork: config?.allow_private_network !== true,
     headers: headersForTargets(auth.headers, targets.urls, config?.header_origins),
     storageState: auth.storageState,
-    ...resolvePageSetup({}, config ?? {}),
     ...targets,
     build,
-    checks: forcedChecks ?? input.checks ?? resolveChecks(undefined, config),
-    threshold: resolveThreshold(input.threshold, config),
-    sandbox: sandboxAllowedByEnv(),
   };
 }
 

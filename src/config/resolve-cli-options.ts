@@ -107,3 +107,4 @@ async function resolveCliAuditOptions(
 }
 
 export { resolveCliAuditOptions };
+export type { CliAuditInput };

@@ -5,7 +5,7 @@ import type { Page } from "playwright";
 import { z } from "zod";
 
 import { RunnerError } from "../errors.js";
-import { catalog } from "../catalog/index.js";
+import { catalog, catalogText } from "../catalog/index.js";
 import { buildSemanticPath, buildTextFingerprint } from "./finding-id.js";
 import { makeFinding } from "./make-finding.js";
 import { parseEngineOutput } from "./parse-output.js";
@@ -99,16 +99,7 @@ function uncatalogedRuleText(
 // the audited page, so its own help text and URL are page-controlled.
 function describeAxeRule(id: string, violation: AxeViolation): AxeRuleText {
   const entry = catalog[`a11y/${id}`];
-  if (entry) {
-    return {
-      severity: entry.default_severity,
-      effort: entry.default_effort,
-      wcag: entry.wcag,
-      title: entry.title_template,
-      description: entry.description_template,
-      recommendation: entry.recommendation,
-    };
-  }
+  if (entry) return { ...catalogText(entry), wcag: entry.wcag };
   return {
     severity: mapAxeImpactToSeverity(violation.impact),
     effort: "medium",

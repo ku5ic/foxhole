@@ -6,7 +6,7 @@ import { ConfigError } from "../../src/errors.js";
 import { handleRun } from "../../src/cli/commands/run.js";
 import { buildAuditReport } from "../../src/audit/index.js";
 import { resolveSitemapTargets } from "../../src/config/sitemap.js";
-import { emptyReport, makeFix } from "../helpers/reports.js";
+import { emptyReport, makeFix, makePageResult } from "../helpers/reports.js";
 
 vi.mock("../../src/config/sitemap.js", () => ({
   resolveSitemapTargets: vi.fn(),
@@ -255,28 +255,7 @@ describe("handleRun exit code", () => {
 
 describe("handleRun partial runs", () => {
   it("writes the report, then fails with a RunnerError when one page errored", async () => {
-    const okPage = {
-      url: "https://example.com/a",
-      status: "ok" as const,
-      error: null,
-      score: 100,
-      categories: [],
-      findings: [],
-      metrics: {
-        lcp: null,
-        fid: null,
-        cls: null,
-        fcp: null,
-        ttfb: null,
-        tbt: null,
-        performance_score: null,
-        accessibility_score: null,
-        bundle_size: null,
-        framework_bundle_size: null,
-      },
-      audited_at: "2026-04-07T00:00:00.000Z",
-      duration_ms: 0,
-    };
+    const okPage = makePageResult({ url: "https://example.com/a", score: 100 });
     const erroredPage = {
       ...okPage,
       url: "https://example.com/b",

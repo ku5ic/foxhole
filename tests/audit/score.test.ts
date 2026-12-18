@@ -8,23 +8,17 @@ import type {
   PerformanceMetrics,
 } from "../../src/types/index.js";
 import { emptyMetrics } from "../../src/runner/empty-metrics.js";
-import { makeFinding } from "../helpers/reports.js";
+import { makeFinding, makePageResult } from "../helpers/reports.js";
 
-function makePageResult(
+function pageWithFindings(
   findings: Finding[],
   metricsOverrides: Partial<PerformanceMetrics> = {},
 ): PageResult {
-  return {
-    url: "https://example.com",
-    status: "ok",
-    error: null,
-    score: 0,
-    categories: [],
+  return makePageResult({
     findings,
+    score: 0,
     metrics: { ...emptyMetrics(), ...metricsOverrides },
-    audited_at: "2026-04-07T00:00:00.000Z",
-    duration_ms: 0,
-  };
+  });
 }
 
 // Curve reference (SEVERITY_WEIGHTS: critical=10, major=4, minor=1, SCORE_SCALE=40):
@@ -104,7 +98,7 @@ describe("scoreFromFindings", () => {
 
 describe("scorePage", () => {
   it("always returns exactly 4 categories covering all check types", () => {
-    const original = makePageResult([
+    const original = pageWithFindings([
       makeFinding({ id: "f1", category: "a11y", severity: "critical" }),
     ]);
 
@@ -119,7 +113,7 @@ describe("scorePage", () => {
   });
 
   it("marks non-requested categories as skipped", () => {
-    const original = makePageResult([]);
+    const original = pageWithFindings([]);
     const scored = scorePage(original, { requestedChecks: ["a11y", "semantic"] });
 
     const perf = scored.categories.find((c) => c.category === "perf");
@@ -129,7 +123,7 @@ describe("scorePage", () => {
   });
 
   it("computes page score from all findings, not from the category mean", () => {
-    const original = makePageResult([
+    const original = pageWithFindings([
       makeFinding({ id: "f1", category: "a11y", severity: "critical" }),
       makeFinding({ id: "f2", category: "semantic", severity: "minor" }),
     ]);
@@ -157,7 +151,7 @@ describe("scorePage", () => {
       makeFinding({ id: "f1", category: "a11y", severity: "critical" }),
       makeFinding({ id: "f2", category: "semantic", severity: "minor" }),
     ];
-    const original = makePageResult(findings);
+    const original = pageWithFindings(findings);
 
     const scored = scorePage(original);
 
@@ -165,7 +159,7 @@ describe("scorePage", () => {
   });
 
   it("a page with one critical scores below 80 regardless of how many clean categories ran", () => {
-    const original = makePageResult([
+    const original = pageWithFindings([
       makeFinding({ id: "f1", category: "a11y", severity: "critical" }),
     ]);
 
@@ -189,7 +183,7 @@ describe("scorePage", () => {
       minor_count: 0,
     };
     const original: PageResult = {
-      ...makePageResult([]),
+      ...pageWithFindings([]),
       categories: [erroredCategory],
     };
 
@@ -221,7 +215,7 @@ describe("scorePage", () => {
       minor_count: 0,
     };
     const original: PageResult = {
-      ...makePageResult([]),
+      ...pageWithFindings([]),
       categories: [erroredA11y],
     };
 
@@ -231,7 +225,7 @@ describe("scorePage", () => {
   });
 
   it("does not mutate the input", () => {
-    const original = makePageResult([makeFinding({ severity: "critical" })]);
+    const original = pageWithFindings([makeFinding({ severity: "critical" })]);
     scorePage(original);
     expect(original.score).toBe(0);
     expect(original.categories).toHaveLength(0);
@@ -275,7 +269,7 @@ describe("scorePage", () => {
 
     it("flag off produces same result as no option (regression)", () => {
       const findings = [FRAMEWORK_CHUNK_FINDING, TOTAL_JS_FINDING, A11Y_FINDING];
-      const page = makePageResult(findings, {
+      const page = pageWithFindings(findings, {
         bundle_size: OVER_THRESHOLD,
         framework_bundle_size: FRAMEWORK_BYTES,
       });
@@ -287,7 +281,7 @@ describe("scorePage", () => {
 
     it("framework large-chunk finding is dropped from the score when flag is on", () => {
       const findings = [FRAMEWORK_CHUNK_FINDING];
-      const page = makePageResult(findings, {
+      const page = pageWithFindings(findings, {
         bundle_size: OVER_THRESHOLD,
         framework_bundle_size: FRAMEWORK_BYTES,
       });
@@ -298,7 +292,7 @@ describe("scorePage", () => {
 
     it("application large-chunk finding is retained in the score when flag is on", () => {
       const findings = [APP_CHUNK_FINDING];
-      const page = makePageResult(findings, {
+      const page = pageWithFindings(findings, {
         bundle_size: OVER_THRESHOLD,
         framework_bundle_size: FRAMEWORK_BYTES,
       });
@@ -310,7 +304,7 @@ describe("scorePage", () => {
     it("total-js-size finding is dropped from score when app bytes are under threshold", () => {
       // app bytes = 150 KB < 500 KB -> finding excluded from score
       const findings = [TOTAL_JS_FINDING];
-      const page = makePageResult(findings, {
+      const page = pageWithFindings(findings, {
         bundle_size: OVER_THRESHOLD,
         framework_bundle_size: FRAMEWORK_BYTES,
       });
@@ -321,7 +315,7 @@ describe("scorePage", () => {
     it("total-js-size finding is retained in score when app bytes still exceed threshold", () => {
       // app bytes = 600 KB - 50 KB = 550 KB, over the 500 KB threshold
       const findings = [TOTAL_JS_FINDING];
-      const page = makePageResult(findings, {
+      const page = pageWithFindings(findings, {
         bundle_size: 600 * 1024,
         framework_bundle_size: 50 * 1024,
       });
@@ -332,7 +326,7 @@ describe("scorePage", () => {
 
     it("finding counts reflect the full finding set regardless of the flag", () => {
       const findings = [FRAMEWORK_CHUNK_FINDING, TOTAL_JS_FINDING, APP_CHUNK_FINDING];
-      const page = makePageResult(findings, {
+      const page = pageWithFindings(findings, {
         bundle_size: OVER_THRESHOLD,
         framework_bundle_size: FRAMEWORK_BYTES,
       });
@@ -346,7 +340,7 @@ describe("scorePage", () => {
 
     it("handles null bundle_size and framework_bundle_size safely (treats as 0 bytes)", () => {
       const findings = [FRAMEWORK_CHUNK_FINDING, TOTAL_JS_FINDING];
-      const page = makePageResult(findings);
+      const page = pageWithFindings(findings);
       // null metrics: framework bytes = 0, total bytes = 0, app bytes = 0 <= 500 KB
       // both findings excluded from score
       expect(() => scorePage(page, { excludeFramework: true })).not.toThrow();
@@ -356,7 +350,7 @@ describe("scorePage", () => {
 
     it("non-bundle findings are never excluded regardless of the flag", () => {
       const findings = [A11Y_FINDING, FRAMEWORK_CHUNK_FINDING];
-      const page = makePageResult(findings, {
+      const page = pageWithFindings(findings, {
         bundle_size: OVER_THRESHOLD,
         framework_bundle_size: FRAMEWORK_BYTES,
       });
@@ -374,15 +368,15 @@ describe("scoreReport", () => {
 
   it("returns average score across ok pages", () => {
     const pages: PageResult[] = [
-      { ...makePageResult([]), score: 80 },
-      { ...makePageResult([]), score: 60 },
+      { ...pageWithFindings([]), score: 80 },
+      { ...pageWithFindings([]), score: 60 },
     ];
     expect(scoreReport(pages)).toBe(70);
   });
 
   it("returns 0 when all pages are errored", () => {
     const errored: PageResult = {
-      ...makePageResult([]),
+      ...pageWithFindings([]),
       status: "errored",
       error: { message: "failed" },
       score: 0,
@@ -391,9 +385,9 @@ describe("scoreReport", () => {
   });
 
   it("excludes errored pages from the average", () => {
-    const ok: PageResult = { ...makePageResult([]), score: 80 };
+    const ok: PageResult = { ...pageWithFindings([]), score: 80 };
     const errored: PageResult = {
-      ...makePageResult([]),
+      ...pageWithFindings([]),
       status: "errored",
       error: { message: "failed" },
       score: 0,

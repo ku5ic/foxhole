@@ -265,18 +265,7 @@ describe("renderMarkdownReport - what to do", () => {
   it("prints each fix's recommendation", () => {
     const report = makeReport([makePage([okCategory()])]);
     report.prioritized_fixes = [
-      {
-        rank: 1,
-        finding_ids: ["abc123"],
-        rule_id: "a11y/image-alt",
-        title: "Images must have alternative text",
-        description: "1 minor accessibility finding that should be addressed.",
-        recommendation: "Add a descriptive alt attribute to each image.",
-        effort: "low",
-        severity: "minor",
-        category: "a11y",
-        pages_affected: ["https://example.com"],
-      },
+      makeFix({ recommendation: "Add a descriptive alt attribute to each image." }),
     ];
 
     expect(renderMarkdownReport(report)).toContain(
@@ -490,20 +479,7 @@ describe("renderMarkdownReport escaping", () => {
       { ...makePage([okCategory()]), url: "https://example.com/<b>x</b>" },
       makePage([okCategory()]),
     ]);
-    report.prioritized_fixes = [
-      {
-        rank: 1,
-        finding_ids: ["abc123"],
-        rule_id: "a11y/test",
-        title: payload,
-        description: "1 minor accessibility finding that should be addressed.",
-        recommendation: "Fix it.",
-        effort: "low",
-        severity: "minor",
-        category: "a11y",
-        pages_affected: ["https://example.com"],
-      },
-    ];
+    report.prioritized_fixes = [makeFix({ title: payload })];
 
     const output = renderMarkdownReport(report);
 

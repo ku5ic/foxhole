@@ -1,6 +1,8 @@
 import type { Page, Response as PlaywrightResponse } from "playwright";
 
-import { catalog } from "../catalog/index.js";
+import { bundleCatalog } from "../catalog/bundle.js";
+import { catalogText } from "../catalog/index.js";
+import type { BundleRuleId } from "../catalog/bundle.js";
 import { buildTextFingerprint } from "./finding-id.js";
 import type { RunnerLog } from "./log.js";
 import { makeFinding } from "./make-finding.js";
@@ -186,41 +188,29 @@ async function measureJsWithClassification(
   return { url, size, kind };
 }
 
-interface BundleRuleDefaults {
-  severity: Finding["severity"];
-  effort: Finding["effort"];
-  title: string;
-  recommendation: string;
-}
-
 type BundleFindingFields = Omit<
   MakeFindingArgs,
   "category" | "ruleId" | "severity" | "effort" | "title" | "recommendation"
 > & { recommendation?: string };
 
-// Catalog values win; the defaults cover a rule the catalog lacks.
-function makeBundleFinding(
-  ruleId: string,
-  defaults: BundleRuleDefaults,
-  fields: BundleFindingFields,
-): Finding {
-  const entry = catalog[ruleId];
+function makeBundleFinding(ruleId: BundleRuleId, fields: BundleFindingFields): Finding {
   return makeFinding({
+    ...catalogText(bundleCatalog[ruleId]),
     category: "bundle",
     ruleId,
-    severity: entry?.default_severity ?? defaults.severity,
-    effort: entry?.default_effort ?? defaults.effort,
-    title: entry?.title_template ?? defaults.title,
     ...fields,
-    recommendation: fields.recommendation ?? entry?.recommendation ?? defaults.recommendation,
   });
+}
+
+function sumFrameworkBytes(jsResources: ResourceInfo[]): number {
+  return jsResources
+    .filter((r) => (r.kind ?? classifyResource(r.url)) === "framework")
+    .reduce((sum, r) => sum + r.size, 0);
 }
 
 function describeTotalJs(jsResources: ResourceInfo[], totalJs: number): string {
   const detail = formatKb(totalJs);
-  const frameworkBytes = jsResources
-    .filter((r) => (r.kind ?? classifyResource(r.url)) === "framework")
-    .reduce((sum, r) => sum + r.size, 0);
+  const frameworkBytes = sumFrameworkBytes(jsResources);
   const detectedFramework = detectFramework(jsResources.map((r) => r.url));
   if (frameworkBytes > 0) {
     const frameworkLabel =
@@ -237,22 +227,13 @@ function totalJsFindings(jsResources: ResourceInfo[], pageUrl: string): Finding[
   if (totalJs <= MAX_TOTAL_JS_BYTES) return [];
   const ruleId = "bundle/total-js-size";
   return [
-    makeBundleFinding(
-      ruleId,
-      {
-        severity: "major",
-        effort: "high",
-        title: "Total JavaScript transfer size exceeds 500 KB",
-        recommendation: "Split bundles, remove unused code, and lazy-load non-critical JavaScript.",
-      },
-      {
-        pageUrl,
-        description: describeTotalJs(jsResources, totalJs),
-        // Empty detail: ruleId + pageUrl already uniquely identify this single-instance finding.
-        // Passing the measured KB would make the ID change across runs.
-        textFingerprint: buildTextFingerprint({ ruleId, detail: "" }),
-      },
-    ),
+    makeBundleFinding(ruleId, {
+      pageUrl,
+      description: describeTotalJs(jsResources, totalJs),
+      // Empty detail: ruleId + pageUrl already uniquely identify this single-instance finding.
+      // Passing the measured KB would make the ID change across runs.
+      textFingerprint: buildTextFingerprint({ ruleId, detail: "" }),
+    }),
   ];
 }
 
@@ -263,24 +244,15 @@ function largeChunkFindings(jsResources: ResourceInfo[], pageUrl: string): Findi
     .map((resource) => {
       const sanitized = sanitizeResourceUrl(resource.url);
       const kind = resource.kind ?? classifyResource(resource.url);
-      return makeBundleFinding(
-        ruleId,
-        {
-          severity: "minor",
-          effort: "medium",
-          title: "Single JavaScript resource exceeds 200 KB",
-          recommendation: "Split this bundle into smaller chunks or lazy-load non-critical parts.",
-        },
-        {
-          pageUrl,
-          description: `${sanitized} is ${formatKb(resource.size)}.`,
-          ...(kind === "framework" && { recommendation: FRAMEWORK_CHUNK_RECOMMENDATION }),
-          semanticPath: sanitized,
-          // The path, not the URL, so a --build run on another port keeps the ID.
-          textFingerprint: buildTextFingerprint({ ruleId, detail: sanitized }),
-          kind,
-        },
-      );
+      return makeBundleFinding(ruleId, {
+        pageUrl,
+        description: `${sanitized} is ${formatKb(resource.size)}.`,
+        ...(kind === "framework" && { recommendation: FRAMEWORK_CHUNK_RECOMMENDATION }),
+        semanticPath: sanitized,
+        // The path, not the URL, so a --build run on another port keeps the ID.
+        textFingerprint: buildTextFingerprint({ ruleId, detail: sanitized }),
+        kind,
+      });
     });
 }
 
@@ -289,22 +261,12 @@ function totalCssFindings(cssResources: ResourceInfo[], pageUrl: string): Findin
   if (totalCss <= MAX_TOTAL_CSS_BYTES) return [];
   const ruleId = "bundle/total-css-size";
   return [
-    makeBundleFinding(
-      ruleId,
-      {
-        severity: "minor",
-        effort: "medium",
-        title: "Total CSS transfer size exceeds 100 KB",
-        recommendation:
-          "Remove unused CSS, split critical from non-critical styles, and load non-critical CSS asynchronously.",
-      },
-      {
-        pageUrl,
-        description: `Total CSS transferred is ${formatKb(totalCss)}, which exceeds the 100 KB threshold.`,
-        // Empty detail: ruleId + pageUrl already uniquely identify this single-instance finding.
-        textFingerprint: buildTextFingerprint({ ruleId, detail: "" }),
-      },
-    ),
+    makeBundleFinding(ruleId, {
+      pageUrl,
+      description: `Total CSS transferred is ${formatKb(totalCss)}, which exceeds the 100 KB threshold.`,
+      // Empty detail: ruleId + pageUrl already uniquely identify this single-instance finding.
+      textFingerprint: buildTextFingerprint({ ruleId, detail: "" }),
+    }),
   ];
 }
 
@@ -327,21 +289,12 @@ function insecureResourceFindings(httpResources: string[], pageUrl: string): Fin
   );
   return insecure.map((resourceUrl) => {
     const sanitized = sanitizeResourceUrl(resourceUrl);
-    return makeBundleFinding(
-      ruleId,
-      {
-        severity: "critical",
-        effort: "low",
-        title: "Resource loaded over insecure HTTP",
-        recommendation: "Update the resource URL to use HTTPS.",
-      },
-      {
-        pageUrl,
-        description: `${sanitized} is loaded over HTTP instead of HTTPS.`,
-        semanticPath: sanitized,
-        textFingerprint: buildTextFingerprint({ ruleId, detail: resourceUrl }),
-      },
-    );
+    return makeBundleFinding(ruleId, {
+      pageUrl,
+      description: `${sanitized} is loaded over HTTP instead of HTTPS.`,
+      semanticPath: sanitized,
+      textFingerprint: buildTextFingerprint({ ruleId, detail: resourceUrl }),
+    });
   });
 }
 
@@ -458,9 +411,7 @@ async function analyzeBundle(
 
   const findings = buildBundleFindings(uniqueJs, uniqueCss, uniqueHttp, pageUrl);
   const totalJs = uniqueJs.reduce((sum, r) => sum + r.size, 0);
-  const frameworkJs = uniqueJs
-    .filter((r) => (r.kind ?? classifyResource(r.url)) === "framework")
-    .reduce((sum, r) => sum + r.size, 0);
+  const frameworkJs = sumFrameworkBytes(uniqueJs);
 
   return {
     findings,

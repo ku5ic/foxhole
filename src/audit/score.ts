@@ -1,4 +1,5 @@
 import { MAX_TOTAL_JS_BYTES } from "../runner/bundle.js";
+import { buildUnscoredCategorySummary } from "../runner/unscored-summary.js";
 import { CHECK_ORDER } from "../types/check-order.js";
 import type {
   CheckCategory,
@@ -65,19 +66,6 @@ function buildCategorySummary(
   };
 }
 
-function buildSkippedCategorySummary(category: CheckCategory): CategorySummary {
-  return {
-    category,
-    status: "skipped",
-    error: null,
-    score: 0,
-    findings_count: 0,
-    critical_count: 0,
-    major_count: 0,
-    minor_count: 0,
-  };
-}
-
 function scorePage(pageResult: PageResult, options: ScorePageOptions = {}): PageResult {
   const { requestedChecks = CHECK_ORDER, excludeFramework = false } = options;
 
@@ -96,7 +84,7 @@ function scorePage(pageResult: PageResult, options: ScorePageOptions = {}): Page
   const categories: CategorySummary[] = CHECK_ORDER.map((cat) => {
     const unscored = unscoredByCategory.get(cat);
     if (unscored !== undefined) return unscored;
-    if (!requestedChecks.includes(cat)) return buildSkippedCategorySummary(cat);
+    if (!requestedChecks.includes(cat)) return buildUnscoredCategorySummary(cat, "skipped", null);
     return buildCategorySummary(cat, pageResult.findings, scoringFindings);
   });
 

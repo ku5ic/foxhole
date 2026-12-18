@@ -20,6 +20,10 @@ function formatMs(ms: number): string {
   return `${Math.round(ms).toLocaleString("en-US")}ms`;
 }
 
+function capitalize(word: string): string {
+  return `${word.charAt(0).toUpperCase()}${word.slice(1)}`;
+}
+
 function formatKb(bytes: number): string {
   return `${(bytes / 1024).toFixed(1)} KB`;
 }
@@ -122,12 +126,12 @@ function renderResultsByPage(pages: PageResult[]): string {
   const lines = ["## Results by page", ""];
 
   for (const page of pages) {
-    lines.push(`### ${sanitizeMarkdownText(page.url)} - score ${String(page.score)}`, "");
-    const tableLines = renderCategoryTableLines(page.categories);
-    if (tableLines.length > 0) {
-      lines.push(...tableLines);
-    }
-    lines.push("");
+    lines.push(
+      `### ${sanitizeMarkdownText(page.url)} - score ${String(page.score)}`,
+      "",
+      ...renderCategoryTableLines(page.categories),
+      "",
+    );
   }
 
   return lines.join("\n");
@@ -142,7 +146,7 @@ function renderFixes(fixes: Fix[]): string {
     lines.push(
       `### ${String(fix.rank)}. ${sanitizeMarkdownText(fix.title)}`,
       "",
-      `**Effort:** ${fix.effort.charAt(0).toUpperCase()}${fix.effort.slice(1)} | **Severity:** ${fix.severity.charAt(0).toUpperCase()}${fix.severity.slice(1)} | **Category:** ${CATEGORY_LABELS[fix.category]}`,
+      `**Effort:** ${capitalize(fix.effort)} | **Severity:** ${capitalize(fix.severity)} | **Category:** ${CATEGORY_LABELS[fix.category]}`,
       "",
       fix.description,
       "",
@@ -162,8 +166,10 @@ function renderFixes(fixes: Fix[]): string {
 
 function renderFinding(finding: Finding): string[] {
   const kindTag = finding.kind === "framework" ? " (framework)" : "";
-  const severityLabel = `${finding.severity.charAt(0).toUpperCase()}${finding.severity.slice(1)}`;
-  const lines = [`#### [${severityLabel}] ${sanitizeMarkdownText(finding.title)}${kindTag}`, ""];
+  const lines = [
+    `#### [${capitalize(finding.severity)}] ${sanitizeMarkdownText(finding.title)}${kindTag}`,
+    "",
+  ];
   if (finding.description) lines.push(sanitizeMarkdownText(finding.description), "");
   lines.push(`**Page:** ${sanitizeMarkdownText(finding.url)}`);
   if (finding.selector !== null && finding.selector !== "")

@@ -3,18 +3,17 @@ import type {
   Finding,
   PerformanceMetrics,
   RunDiff,
-  RunMeta,
   Severity,
 } from "../types/index.js";
+import { performanceMetricsSchema } from "../types/schema.js";
 import { pageKey } from "../runner/finding-id.js";
 import { CHECK_ORDER } from "../types/check-order.js";
 import { emptyMetrics } from "../runner/empty-metrics.js";
 import { SEVERITY_RANK } from "./prioritize.js";
 
-type RunMetaSnapshot = Pick<
-  RunMeta,
-  "foxhole_version" | "audited_at" | "perf_profile" | "dependencies"
->;
+type RunMetaSnapshot = RunDiff["before_meta"];
+
+const METRIC_KEYS = performanceMetricsSchema.keyof().options;
 
 // "<page path> <category>" for each check that errored or was skipped. Its findings neither
 // regress nor resolve, since a check that did not run says nothing about whether an issue was
@@ -46,20 +45,7 @@ function computeMetricsDelta(
   after: PerformanceMetrics,
 ): Partial<PerformanceMetrics> {
   const delta: Partial<Record<keyof PerformanceMetrics, number>> = {};
-  const keys: (keyof PerformanceMetrics)[] = [
-    "lcp",
-    "fid",
-    "cls",
-    "fcp",
-    "ttfb",
-    "tbt",
-    "performance_score",
-    "accessibility_score",
-    "bundle_size",
-    "framework_bundle_size",
-  ];
-
-  for (const key of keys) {
+  for (const key of METRIC_KEYS) {
     const beforeVal = before[key];
     const afterVal = after[key];
     if (beforeVal !== null && afterVal !== null) {
