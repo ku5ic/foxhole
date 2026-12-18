@@ -55,5 +55,8 @@ const bundleCatalog = {
 
 type BundleRuleId = keyof typeof bundleCatalog;
 
-export { bundleCatalog };
+// The bundle/total-js-size threshold, which scoring also reads to spare framework-heavy pages.
+const MAX_TOTAL_JS_BYTES = 500 * 1024;
+
+export { bundleCatalog, MAX_TOTAL_JS_BYTES };
 export type { BundleRuleId };

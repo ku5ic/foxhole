@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import type { Page, Response } from "playwright";
 
 import { findSourceMapUrl, loadSourceMap } from "../../src/runner/source-map.js";
-import type { MapFetchContext, SourceMapCache } from "../../src/runner/source-map.js";
+import type { MapFetchContext } from "../../src/runner/source-map.js";
 import { fake } from "../helpers/fake.js";
 
 const PAGE_URL = "http://127.0.0.1:4000/index.html";
@@ -49,13 +49,10 @@ function contextFor(goto: () => Promise<Response | null>): MapFetchContext & {
     report: (message): void => {
       reports.push(message);
     },
+    cache: new Map(),
     opened: (): number => opened,
     reports,
   };
-}
-
-function newCache(): SourceMapCache {
-  return new Map();
 }
 
 describe("findSourceMapUrl", () => {
@@ -86,7 +83,7 @@ describe("loadSourceMap", () => {
     const context = contextFor(() => Promise.resolve(fakeResponse()));
     const dataUrl = `data:application/json;base64,${Buffer.from(MAP_JSON).toString("base64")}`;
 
-    const map = await loadSourceMap(dataUrl, context, newCache());
+    const map = await loadSourceMap(dataUrl, context);
 
     expect(map?.sources).toEqual(["src/app.ts"]);
     expect(context.opened()).toBe(0);
@@ -95,10 +92,9 @@ describe("loadSourceMap", () => {
   it("fetches and parses a same-origin map once for two lookups", async () => {
     const goto = vi.fn(() => Promise.resolve(fakeResponse()));
     const context = contextFor(goto);
-    const cache = newCache();
 
-    const first = await loadSourceMap(MAP_URL, context, cache);
-    const second = await loadSourceMap(MAP_URL, context, cache);
+    const first = await loadSourceMap(MAP_URL, context);
+    const second = await loadSourceMap(MAP_URL, context);
 
     expect(first?.sources).toEqual(["src/app.ts"]);
     expect(second).toBe(first);
@@ -140,7 +136,7 @@ describe("loadSourceMap", () => {
   ])("uses no map %s, and says why", async (_case, mapUrl, response, reason) => {
     const context = contextFor(() => Promise.resolve(response));
 
-    const map = await loadSourceMap(mapUrl, context, newCache());
+    const map = await loadSourceMap(mapUrl, context);
 
     expect(map).toBeNull();
     expect(context.reports.join("\n")).toContain(reason);
@@ -151,7 +147,7 @@ describe("loadSourceMap", () => {
     try {
       const context = contextFor(() => new Promise<Response | null>(() => undefined));
 
-      const pending = loadSourceMap(MAP_URL, context, newCache());
+      const pending = loadSourceMap(MAP_URL, context);
       await vi.advanceTimersByTimeAsync(60_000);
 
       expect(await pending).toBeNull();

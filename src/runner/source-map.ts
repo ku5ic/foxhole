@@ -33,6 +33,8 @@ interface MapFetchContext {
   openPage: () => Promise<Page>;
   // Why a map could not be used, for the caller to log at the level its mode asks for.
   report: (message: string) => void;
+  // Shared by every page of the run.
+  cache: SourceMapCache;
 }
 
 // One entry per map URL for the whole run, so pages sharing a bundle fetch its map once.
@@ -100,29 +102,18 @@ async function readSourceMap(mapUrl: string, context: MapFetchContext): Promise<
 }
 
 // The parsed map, or null when it is on another origin or could not be fetched or parsed.
-async function loadSourceMap(
-  mapUrl: string,
-  context: MapFetchContext,
-  cache: SourceMapCache,
-): Promise<TraceMap | null> {
+async function loadSourceMap(mapUrl: string, context: MapFetchContext): Promise<TraceMap | null> {
   if (!mapUrl.startsWith("data:") && new URL(mapUrl).origin !== new URL(context.pageUrl).origin) {
     context.report(`source map ${describeMapUrl(mapUrl)} not used: on another origin`);
     return null;
   }
-  let entry = cache.get(mapUrl);
+  let entry = context.cache.get(mapUrl);
   if (entry === undefined) {
     entry = readSourceMap(mapUrl, context);
-    cache.set(mapUrl, entry);
+    context.cache.set(mapUrl, entry);
   }
   return entry;
 }
 
-export { findSourceMapUrl };
-/**
-@internal
-*/
-export { loadSourceMap };
-/**
-@internal
-*/
+export { findSourceMapUrl, loadSourceMap };
 export type { MapFetchContext, SourceMapCache };

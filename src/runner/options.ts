@@ -2,6 +2,7 @@ import type { Browser, Page } from "playwright";
 
 import type { CollectedResources } from "./bundle.js";
 import type { RunnerLog } from "./log.js";
+import type { MapFetchContext } from "./source-map.js";
 import type {
   CheckCategory,
   PageAction,
@@ -52,6 +53,8 @@ interface PageContext {
   bundleResources: Promise<CollectedResources>;
   // Config actions changed the page after it loaded, a state Lighthouse cannot reach.
   changedByActions: boolean;
+  // How this page's checks fetch the source maps its scripts name.
+  sourceMaps: MapFetchContext;
 }
 
 export type { BrowserSession, PageContext, RunnerOptions };

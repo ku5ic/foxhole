@@ -1,4 +1,4 @@
-import { MAX_TOTAL_JS_BYTES } from "../runner/bundle.js";
+import { MAX_TOTAL_JS_BYTES } from "../catalog/bundle.js";
 import { buildUnscoredCategorySummary } from "../runner/unscored-summary.js";
 import { CHECK_ORDER } from "../types/check-order.js";
 import type {

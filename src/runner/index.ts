@@ -16,6 +16,7 @@ import { CHECK_ORDER } from "../types/check-order.js";
 import { emptyMetrics } from "./empty-metrics.js";
 import { buildUnscoredCategorySummary } from "./unscored-summary.js";
 import { createSessionPool } from "./session-pool.js";
+import type { SourceMapCache } from "./source-map.js";
 import { withTimeout } from "./timeout.js";
 import type {
   CategorySummary,
@@ -96,9 +97,9 @@ const CHECK_RUNNERS: Record<CheckCategory, CheckRunner> = {
     },
   },
   bundle: {
-    run: async ({ page, url, bundleResources }) => {
+    run: async ({ page, url, bundleResources, sourceMaps }) => {
       const analyze = async (): Promise<BundleRunnerResult> =>
-        analyzeBundle(page, url, await bundleResources);
+        analyzeBundle(page, url, await bundleResources, sourceMaps);
       const result = await withTimeout(analyze(), BUNDLE_TIMEOUT_MS, "Bundle analysis");
       return {
         findings: result.findings,
@@ -189,21 +190,28 @@ async function prepareState(
   await waitForPageReady(page, log);
 }
 
+// The page being audited and when its audit started, including the wait for a browser session.
+interface PageTarget {
+  url: string;
+  startTime: number;
+}
+
 async function auditPage(
-  url: string,
+  { url, startTime }: PageTarget,
   session: BrowserSession,
   options: RunnerOptions,
-  startTime: number,
+  mapCache: SourceMapCache,
 ): Promise<PageResult> {
-  const page = await createPage(session.browser, {
+  const setup = {
     origin: new URL(url).origin,
     headers: options.headers,
     storageState: options.storageState,
     timeoutMs: options.waitTimeout,
-  });
+  };
+  const page = await createPage(session.browser, setup);
   try {
     const stopBundleWatch = options.checks.includes("bundle")
-      ? watchBundleResources(page, options.log)
+      ? watchBundleResources(page, options.log, options.sourceMaps)
       : undefined;
     await navigate(page, url, options.log);
     const bundleResources = stopBundleWatch?.() ?? Promise.resolve({ js: [], css: [], http: [] });
@@ -216,6 +224,12 @@ async function auditPage(
       options,
       bundleResources,
       changedByActions: actions.length > 0,
+      sourceMaps: {
+        pageUrl: url,
+        openPage: () => createPage(session.browser, setup),
+        report: options.sourceMaps === "on" ? options.log.warn : options.log.debug,
+        cache: mapCache,
+      },
     });
     return {
       url,
@@ -237,16 +251,17 @@ async function auditSinglePage(
   url: string,
   options: RunnerOptions,
   acquireSession: () => Promise<BrowserSession>,
+  mapCache: SourceMapCache,
 ): Promise<PageResult> {
-  const pageStartTime = Date.now();
+  const startTime = Date.now();
   options.log.progress(`Auditing ${url}`);
   try {
-    return await auditPage(url, await acquireSession(), options, pageStartTime);
+    return await auditPage({ url, startTime }, await acquireSession(), options, mapCache);
   } catch (error) {
     if (!(error instanceof RunnerError)) throw error;
     const msg = formatErrorChain(error);
     options.log.warn(`failed ${url}: ${msg}`);
-    return buildErroredPageResult(url, options.checks, msg, Date.now() - pageStartTime);
+    return buildErroredPageResult(url, options.checks, msg, Date.now() - startTime);
   }
 }
 
@@ -283,13 +298,14 @@ async function runAudit(options: RunnerOptions): Promise<PageResult[]> {
   }
 
   const sessions = createSessionPool(options);
+  const mapCache: SourceMapCache = new Map();
   let done = 0;
   try {
     const pages = await runWithConcurrency(
       options.urls,
       options.concurrency,
       async (url, worker) => {
-        const page = await auditSinglePage(url, options, () => sessions.acquire(worker));
+        const page = await auditSinglePage(url, options, () => sessions.acquire(worker), mapCache);
         done++;
         options.onPageAudited?.(done, options.urls.length, url);
         return page;

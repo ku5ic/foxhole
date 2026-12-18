@@ -1,15 +1,17 @@
 import type { Page, Response as PlaywrightResponse } from "playwright";
 
-import { bundleCatalog } from "../catalog/bundle.js";
+import { bundleCatalog, MAX_TOTAL_JS_BYTES } from "../catalog/bundle.js";
 import { catalogText } from "../catalog/index.js";
 import type { BundleRuleId } from "../catalog/bundle.js";
+import { largestContributors } from "./chunk-contributors.js";
 import { buildTextFingerprint } from "./finding-id.js";
 import type { RunnerLog } from "./log.js";
 import { makeFinding } from "./make-finding.js";
-import { findSourceMapUrl } from "./source-map.js";
+import { findSourceMapUrl, loadSourceMap } from "./source-map.js";
+import type { MapFetchContext } from "./source-map.js";
 import { isLoopbackHostname } from "./network-guard.js";
 import type { MakeFindingArgs } from "./make-finding.js";
-import type { Finding } from "../types/index.js";
+import type { Finding, SourceMapsMode } from "../types/index.js";
 
 interface BundleRunnerResult {
   findings: Finding[];
@@ -23,11 +25,14 @@ interface ResourceInfo {
   kind?: "framework" | "application";
   // The source map a script names, by header or by the comment closing a body foxhole read.
   sourceMapUrl?: string;
+  // The code of a mapped chunk over the single-chunk limit, kept for its module breakdown.
+  code?: string;
+  // That chunk's biggest original modules, read from its map, for the finding's detail.
+  contributors?: string;
 }
 
 const JS_CONTENT_TYPES = ["application/javascript", "text/javascript"];
 const CSS_CONTENT_TYPES = ["text/css"];
-const MAX_TOTAL_JS_BYTES = 500 * 1024;
 const MAX_SINGLE_JS_BYTES = 200 * 1024;
 const MAX_TOTAL_CSS_BYTES = 100 * 1024;
 // The largest size reported for one resource. A response that declares more is sized from its
@@ -39,6 +44,8 @@ const MAX_BODY_BUFFER_BYTES = 10 * 1024 * 1024;
 const CONTENT_SCAN_BYTES = 65_536;
 // The end of a script body read for its sourceMappingURL comment, which closes the file.
 const MAP_COMMENT_SCAN_BYTES = 1024;
+// How many of a large chunk's original modules its finding lists.
+const CONTRIBUTOR_LIMIT = 5;
 
 function isContentType(response: PlaywrightResponse, types: string[]): boolean {
   const contentType = response.headers()["content-type"] ?? "";
@@ -60,6 +67,15 @@ function declaredLength(response: PlaywrightResponse): number | null {
   return Number.isSafeInteger(parsed) && parsed >= 0 ? parsed : null;
 }
 
+// The decoded body's length from Content-Length, or null when the header is missing or describes
+// a compressed transfer. Under content-encoding, Content-Length is the compressed size while the
+// body is decoded; using it would let gzipped bundles below the transfer threshold but above the
+// decoded threshold slip past the size checks.
+function uncompressedLength(response: PlaywrightResponse): number | null {
+  const encoding = response.headers()["content-encoding"];
+  return encoding === undefined || encoding === "" ? declaredLength(response) : null;
+}
+
 // A declared length past the cap means the decoded body is at least that large too.
 function exceedsBodyCap(response: PlaywrightResponse): boolean {
   const declared = declaredLength(response);
@@ -68,13 +84,8 @@ function exceedsBodyCap(response: PlaywrightResponse): boolean {
 
 async function measureResourceSize(response: PlaywrightResponse): Promise<number> {
   if (exceedsBodyCap(response)) return MAX_BODY_BUFFER_BYTES;
-  // Only use Content-Length when the response is not compressed. If content-encoding is present,
-  // Content-Length reflects the compressed transfer size while body.length is the decoded size;
-  // using the compressed size would let gzipped bundles below the transfer threshold but above
-  // the decoded threshold slip past the size checks.
-  const declared = declaredLength(response);
-  const encoding = response.headers()["content-encoding"];
-  if (declared !== null && (encoding === undefined || encoding === "")) return declared;
+  const declared = uncompressedLength(response);
+  if (declared !== null) return declared;
   const body = await response.body();
   return Math.min(body.length, MAX_BODY_BUFFER_BYTES);
 }
@@ -168,43 +179,50 @@ function classifyByContent(bodyText: string): "framework" | null {
   return FRAMEWORK_CONTENT_SIGNATURES.some((sig) => bodyText.includes(sig)) ? "framework" : null;
 }
 
-// Reads the response body once and uses it for both size measurement and content-signature
-// classification. For URL-matched framework chunks the body is not read (URL fast-path);
-// for unmatched chunks the body is unavoidable because content scanning requires it.
+// Reads the response body once and uses it for size, content classification, the map comment
+// and, for a large chunk, the code its map breaks down. A framework chunk matched by URL is sized
+// from its header without reading the body (URL fast path), unless that breakdown needs it.
 async function measureJsWithClassification(
   response: PlaywrightResponse,
   url: string,
+  keepLargeChunkCode: boolean,
 ): Promise<ResourceInfo> {
-  const measured = await measureJsBody(response, url);
-  const sourceMapUrl = findSourceMapUrl(url, response.headers(), measured.codeTail);
+  const { size, kind, body } = await measureJsBody(response, url, keepLargeChunkCode);
+  const codeTail = body?.subarray(-MAP_COMMENT_SCAN_BYTES).toString("utf8") ?? null;
+  const sourceMapUrl = findSourceMapUrl(url, response.headers(), codeTail);
+  const keepCode =
+    keepLargeChunkCode && body !== null && sourceMapUrl !== null && size > MAX_SINGLE_JS_BYTES;
   return {
     url,
-    size: measured.size,
-    kind: measured.kind,
+    size,
+    kind,
     ...(sourceMapUrl !== null && { sourceMapUrl }),
+    ...(keepCode && { code: body.toString("utf8") }),
   };
 }
 
 async function measureJsBody(
   response: PlaywrightResponse,
   url: string,
-): Promise<{ size: number; kind: "framework" | "application"; codeTail: string | null }> {
-  if (classifyResource(url) === "framework") {
-    return { size: await measureResourceSize(response), kind: "framework", codeTail: null };
-  }
-  if (exceedsBodyCap(response)) {
-    return { size: MAX_BODY_BUFFER_BYTES, kind: "application", codeTail: null };
+  keepLargeChunkCode: boolean,
+): Promise<{ size: number; kind: "framework" | "application"; body: Buffer | null }> {
+  const urlKind = classifyResource(url);
+  if (exceedsBodyCap(response)) return { size: MAX_BODY_BUFFER_BYTES, kind: urlKind, body: null };
+  const declared = uncompressedLength(response);
+  const codeNeeded = keepLargeChunkCode && (declared ?? 0) > MAX_SINGLE_JS_BYTES;
+  if (urlKind === "framework" && declared !== null && !codeNeeded) {
+    return { size: declared, kind: urlKind, body: null };
   }
 
-  // Read the body once for decoded size, content classification and the map comment.
-  // This bypasses the Content-Length shortcut for unmatched JS chunks, but the body
-  // is required for the scan and provides the same decoded-size accuracy.
+  // An unmatched chunk needs its body for the content scan, which bypasses the Content-Length
+  // shortcut but gives the same decoded-size accuracy; a framework chunk gets here for its
+  // decoded size or its code.
   const body = await response.body();
   const scan = body.subarray(0, CONTENT_SCAN_BYTES).toString("utf8");
   return {
     size: Math.min(body.length, MAX_BODY_BUFFER_BYTES),
-    kind: classifyByContent(scan) ?? "application",
-    codeTail: body.subarray(-MAP_COMMENT_SCAN_BYTES).toString("utf8"),
+    kind: urlKind === "framework" ? urlKind : (classifyByContent(scan) ?? "application"),
+    body,
   };
 }
 
@@ -272,6 +290,7 @@ function largeChunkFindings(jsResources: ResourceInfo[], pageUrl: string): Findi
         // The path, not the URL, so a --build run on another port keeps the ID.
         textFingerprint: buildTextFingerprint({ ruleId, detail: sanitized }),
         kind,
+        detail: resource.contributors ?? null,
       });
     });
 }
@@ -371,6 +390,7 @@ interface CollectedResources {
 async function recordResponse(
   response: PlaywrightResponse,
   collected: CollectedResources,
+  keepLargeChunkCode: boolean,
 ): Promise<void> {
   const responseUrl = response.url();
   const status = response.status();
@@ -382,7 +402,7 @@ async function recordResponse(
   const isCss = isContentType(response, CSS_CONTENT_TYPES) || hasPathExtension(responseUrl, ".css");
 
   if (isJs) {
-    const resource = await measureJsWithClassification(response, responseUrl);
+    const resource = await measureJsWithClassification(response, responseUrl, keepLargeChunkCode);
     collected.js.push(resource);
     if (isCss) collected.css.push({ url: responseUrl, size: resource.size });
   } else if (isCss) {
@@ -392,14 +412,20 @@ async function recordResponse(
 
 // Records the page's responses from before its one navigation, so bundle analysis needs no
 // second load. The returned function stops recording and resolves once every response already
-// seen has been measured.
-function watchBundleResources(page: Page, log: RunnerLog): () => Promise<CollectedResources> {
+// seen has been measured. A body is read while its response is current, so a large chunk's code
+// is kept here unless source maps are off.
+function watchBundleResources(
+  page: Page,
+  log: RunnerLog,
+  sourceMaps: SourceMapsMode,
+): () => Promise<CollectedResources> {
   const collected: CollectedResources = { js: [], css: [], http: [] };
+  const keepLargeChunkCode = sourceMaps !== "off";
   const measuring: Promise<void>[] = [];
 
   const measure = async (response: PlaywrightResponse): Promise<void> => {
     try {
-      await recordResponse(response, collected);
+      await recordResponse(response, collected, keepLargeChunkCode);
     } catch (err) {
       // body may not be available for redirects or certain resource types; non-fatal
       log.progress(
@@ -419,13 +445,43 @@ function watchBundleResources(page: Page, log: RunnerLog): () => Promise<Collect
   };
 }
 
+async function describeContributors(
+  resource: ResourceInfo,
+  sourceMaps: MapFetchContext,
+): Promise<string | undefined> {
+  if (resource.code === undefined || resource.sourceMapUrl === undefined) return undefined;
+  const map = await loadSourceMap(resource.sourceMapUrl, sourceMaps);
+  const contributors =
+    map === null ? [] : largestContributors(map, resource.code, CONTRIBUTOR_LIMIT);
+  if (contributors.length === 0) return undefined;
+  const listed = contributors.map(({ module, bytes }) => `${module} (${formatKb(bytes)})`);
+  return `Largest original modules: ${listed.join(", ")}.`;
+}
+
+// Only chunks whose code was kept are broken down, so this loads no map when source maps are off.
+async function addContributors(
+  resources: ResourceInfo[],
+  sourceMaps: MapFetchContext,
+): Promise<ResourceInfo[]> {
+  return Promise.all(
+    resources.map(async (resource) => {
+      const contributors = await describeContributors(resource, sourceMaps);
+      return contributors === undefined ? resource : { ...resource, contributors };
+    }),
+  );
+}
+
 async function analyzeBundle(
   page: Page,
   pageUrl: string,
   collected: CollectedResources,
+  sourceMaps: MapFetchContext,
 ): Promise<BundleRunnerResult> {
   const nomoduleUrls = await collectNomoduleUrls(page);
-  const uniqueJs = filterNomoduleResources(deduplicateResources(collected.js), nomoduleUrls);
+  const uniqueJs = await addContributors(
+    filterNomoduleResources(deduplicateResources(collected.js), nomoduleUrls),
+    sourceMaps,
+  );
   const uniqueCss = deduplicateResources(collected.css);
   const uniqueHttp = [...new Set(collected.http)];
 
@@ -440,7 +496,7 @@ async function analyzeBundle(
   };
 }
 
-export { watchBundleResources, analyzeBundle, MAX_TOTAL_JS_BYTES };
+export { watchBundleResources, analyzeBundle };
 export type { BundleRunnerResult, CollectedResources };
 /**
 @internal

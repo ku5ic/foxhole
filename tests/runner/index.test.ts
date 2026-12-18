@@ -8,6 +8,7 @@ import { createBrowser, createPage } from "../../src/runner/browser.js";
 import { runAxe } from "../../src/runner/axe.js";
 import { runLighthouse } from "../../src/runner/lighthouse.js";
 import { runSemanticChecks } from "../../src/runner/semantic.js";
+import { analyzeBundle } from "../../src/runner/bundle.js";
 import type { CollectedResources } from "../../src/runner/bundle.js";
 import type { PageAction } from "../../src/types/index.js";
 import { RunnerError } from "../../src/errors.js";
@@ -112,6 +113,33 @@ const RUNNER_DEFAULTS = {
   sourceMaps: "auto",
   actions: new Map<string, PageAction[]>(),
 } as const;
+
+describe("runAudit - source maps", () => {
+  it.each([
+    ["on", "warn"],
+    ["auto", "debug"],
+  ] as const)(
+    "gives every page one map cache, reporting map failures in %s mode as %s",
+    async (sourceMaps, level) => {
+      vi.mocked(createBrowser).mockResolvedValue(launched());
+      const log = stubLog();
+
+      await runAudit({
+        urls: ["https://example.com/a", "https://example.com/b"],
+        checks: ["bundle"],
+        ...RUNNER_DEFAULTS,
+        log,
+        sourceMaps,
+      });
+      const contexts = vi.mocked(analyzeBundle).mock.calls.map((call) => call[3]);
+      contexts[0]?.report("map refused");
+
+      expect(contexts).toHaveLength(2);
+      expect(contexts[0]?.cache).toBe(contexts[1]?.cache);
+      expect(log[level]).toHaveBeenCalledWith("map refused");
+    },
+  );
+});
 
 describe("runAudit - navigation failure", () => {
   it("emits an errored PageResult shaped per spec when browser creation fails", async () => {

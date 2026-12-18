@@ -3,6 +3,7 @@ import type { Mock } from "vitest";
 import type { Page, Response as PlaywrightResponse } from "playwright";
 
 import {
+  analyzeBundle,
   buildBundleFindings,
   classifyByContent,
   classifyResource,
@@ -15,6 +16,7 @@ import {
   watchBundleResources,
   type ResourceInfo,
 } from "../../src/runner/bundle.js";
+import type { MapFetchContext } from "../../src/runner/source-map.js";
 import type { Finding } from "../../src/types/index.js";
 import { fake } from "../helpers/fake.js";
 import { stubLog } from "../helpers/log.js";
@@ -839,6 +841,7 @@ describe("bounded body reads", () => {
     const resource = await measureJsWithClassification(
       fake<PlaywrightResponse>(response),
       "https://example.com/app.js",
+      false,
     );
 
     expect(resource.size).toBe(10 * 1024 * 1024);
@@ -853,6 +856,7 @@ describe("measureJsWithClassification - source map URL", () => {
     const resource = await measureJsWithClassification(
       fake<PlaywrightResponse>(response),
       "https://example.com/_next/static/chunks/framework-abc.js",
+      false,
     );
 
     expect(resource.sourceMapUrl).toBe("https://example.com/_next/static/chunks/framework.js.map");
@@ -869,9 +873,139 @@ describe("measureJsWithClassification - source map URL", () => {
     const resource = await measureJsWithClassification(
       fake<PlaywrightResponse>(response),
       "https://example.com/assets/app.js",
+      false,
     );
 
     expect(resource.sourceMapUrl).toBe("https://example.com/assets/app.js.map");
+  });
+});
+
+// A response that declares its length, for the paths that size a body without reading it.
+function sizedResponse(body: string): ReturnType<typeof unreadResponse> {
+  const response = unreadResponse({ "content-length": String(Buffer.byteLength(body)) });
+  response.body.mockResolvedValue(Buffer.from(body));
+  return response;
+}
+
+describe("measureJsWithClassification - large chunk code", () => {
+  const FRAMEWORK_URL = "https://example.com/assets/vendor-abc.js";
+  const largeBody = `${"x".repeat(210 * KB)}\n//# sourceMappingURL=vendor-abc.js.map\n`;
+
+  it("reads a framework chunk over 200 KB that its Content-Length sized, for its code and map", async () => {
+    const response = sizedResponse(largeBody);
+
+    const resource = await measureJsWithClassification(
+      fake<PlaywrightResponse>(response),
+      FRAMEWORK_URL,
+      true,
+    );
+
+    expect(resource.code).toBe(largeBody);
+    expect(resource.sourceMapUrl).toBe("https://example.com/assets/vendor-abc.js.map");
+    expect(resource.kind).toBe("framework");
+  });
+
+  it("leaves a framework chunk's body unread when source maps are off", async () => {
+    const response = sizedResponse(largeBody);
+
+    const resource = await measureJsWithClassification(
+      fake<PlaywrightResponse>(response),
+      FRAMEWORK_URL,
+      false,
+    );
+
+    expect(resource.code).toBeUndefined();
+    expect(response.body).not.toHaveBeenCalled();
+  });
+
+  it("keeps no code for a chunk of 200 KB or less", async () => {
+    const response = sizedResponse("x".repeat(200 * KB));
+
+    const resource = await measureJsWithClassification(
+      fake<PlaywrightResponse>(response),
+      "https://example.com/assets/app.js",
+      true,
+    );
+
+    expect(resource.code).toBeUndefined();
+  });
+});
+
+describe("analyzeBundle - large chunk contributors", () => {
+  const code = `${"a".repeat(150 * KB)}\n${"b".repeat(60 * KB)}`;
+  const mapJson = JSON.stringify({
+    version: 3,
+    names: [],
+    sources: ["src/one.ts", "src/two.ts"],
+    mappings: "AAAA;ACAA",
+  });
+  const inlineMap = `data:application/json;base64,${Buffer.from(mapJson).toString("base64")}`;
+  const page = fake<Page>({ evaluate: (): Promise<string[]> => Promise.resolve([]) });
+
+  function mapContext(): MapFetchContext & { reports: string[] } {
+    const reports: string[] = [];
+    return {
+      pageUrl: PAGE_URL,
+      openPage: (): Promise<Page> => Promise.reject(new Error("no map page in unit tests")),
+      report: (message): void => {
+        reports.push(message);
+      },
+      cache: new Map(),
+      reports,
+    };
+  }
+
+  async function chunkFinding(
+    resource: ResourceInfo,
+    context: MapFetchContext,
+  ): Promise<Finding | undefined> {
+    const collected = { js: [resource], css: [], http: [] };
+    const result = await analyzeBundle(page, PAGE_URL, collected, context);
+    return result.findings.find((f) => f.rule_id === "bundle/large-javascript-chunk");
+  }
+
+  it("lists a large chunk's biggest original modules as its detail", async () => {
+    const resource = {
+      url: `${PAGE_URL}/assets/app.js`,
+      size: 210 * KB,
+      code,
+      sourceMapUrl: inlineMap,
+    };
+
+    const finding = await chunkFinding(resource, mapContext());
+
+    expect(finding?.detail).toBe(
+      "Largest original modules: src/one.ts (150.0 KB), src/two.ts (60.0 KB).",
+    );
+  });
+
+  it("gives no detail when the chunk's map can't be used", async () => {
+    const context = mapContext();
+    const resource = {
+      url: `${PAGE_URL}/assets/app.js`,
+      size: 210 * KB,
+      code,
+      sourceMapUrl: "https://cdn.example.net/app.js.map",
+    };
+
+    const finding = await chunkFinding(resource, context);
+
+    expect(finding?.detail).toBeNull();
+    expect(context.reports).toEqual(["source map /app.js.map not used: on another origin"]);
+  });
+
+  it("loads no map for a chunk whose code was not kept", async () => {
+    const context = mapContext();
+    const resource = {
+      url: `${PAGE_URL}/assets/app.js`,
+      size: 210 * KB,
+      sourceMapUrl: "https://cdn.example.net/app.js.map",
+    };
+
+    const finding = await chunkFinding(resource, context);
+
+    expect(finding?.detail).toBeNull();
+    expect(context.reports).toEqual([]);
   });
 });
 
@@ -949,7 +1083,7 @@ describe("watchBundleResources", () => {
   it("waits for responses still being measured when it stops", async () => {
     const { page, emit } = pageWithResponses();
     const body = Promise.withResolvers<Buffer>();
-    const stop = watchBundleResources(fake<Page>(page), stubLog());
+    const stop = watchBundleResources(fake<Page>(page), stubLog(), "auto");
     emit({
       url: (): string => "https://example.com/app.js",
       status: (): number => 200,

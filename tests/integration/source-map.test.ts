@@ -91,6 +91,7 @@ async function openSession(
       report: (message): void => {
         reports.push(message);
       },
+      cache: new Map(),
     },
     reports,
     close: async (): Promise<void> => {
@@ -104,7 +105,7 @@ describe("loadSourceMap with a real browser", () => {
   it("loads a same-origin map", async () => {
     const session = await openSession(undefined);
     try {
-      const map = await loadSourceMap(`${siteOrigin}/app.js.map`, session.context, new Map());
+      const map = await loadSourceMap(`${siteOrigin}/app.js.map`, session.context);
       expect(map?.sources).toEqual(["src/app.ts"]);
     } finally {
       await session.close();
@@ -115,7 +116,7 @@ describe("loadSourceMap with a real browser", () => {
     const guard = await startNetworkGuard([`${siteOrigin}/index.html`]);
     const session = await openSession(guard);
     try {
-      const map = await loadSourceMap(`${siteOrigin}/metadata.map`, session.context, new Map());
+      const map = await loadSourceMap(`${siteOrigin}/metadata.map`, session.context);
       expect(map).toBeNull();
       expect(session.reports.join("\n")).toContain("refused by the network guard");
     } finally {
@@ -127,7 +128,7 @@ describe("loadSourceMap with a real browser", () => {
   it("refuses a map that redirects to another origin when no guard runs", async () => {
     const session = await openSession(undefined);
     try {
-      const map = await loadSourceMap(`${siteOrigin}/moved.map`, session.context, new Map());
+      const map = await loadSourceMap(`${siteOrigin}/moved.map`, session.context);
       expect(map).toBeNull();
       expect(session.reports.join("\n")).toContain("redirected to another origin");
     } finally {
