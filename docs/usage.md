@@ -85,6 +85,7 @@ Options:
   --exclude-framework  Exclude framework JS findings from score computation
   --no-sandbox         Run Chromium without its sandbox (FOXHOLE_NO_SANDBOX=1 does the same)
   --baseline           Earlier JSON report; findings it already has are accepted and left out of the score
+  --source-maps        Source locations and source map reads: auto, on (warn on each failure), or off (default: auto)
   --header             HTTP header as name:value, repeatable (see Authenticated pages)
   --storage-state      Playwright storage state file whose cookies the audit sends
   --wait-for           CSS selector every page must show before checks run
@@ -156,6 +157,7 @@ Store project settings in `foxhole.config.json`. CLI flags always take precedenc
   "concurrency": 1,
   "perf_runs": 1,
   "exclude_framework": false,
+  "source_maps": "auto",
   "headers": { "x-preview-token": "..." },
   "header_origins": ["https://example.com"],
   "storage_state": "./auth/state.json",
@@ -308,6 +310,7 @@ foxhole run --build ./dist --urls /login,/dashboard,/settings
 
 ## Known limitations
 
-- `Finding.source` is always null. Source map integration is planned for a later phase.
+- `Finding.source` needs a dev build. Foxhole reads it from the element metadata Svelte 5, React 18 and Vue 3 dev builds attach, on a page served from loopback (`--build` or a local dev server), and keeps it only for a source file inside the working directory. Production builds, React 19 and Angular give `source: null`.
+- A large chunk's module breakdown needs a source map on the audited origin, named by header, comment or `data:` URL, served with a `Content-Length` of at most 5 MB and no compression.
 - `--build` serves static files only, with no server-side rendering and no proxy for backend API requests. Audit pages that need either against a running environment.
 - Lighthouse scores vary from run to run. Use `--perf-runs` to report the median of several runs, and `foxhole compare` to follow the trend.

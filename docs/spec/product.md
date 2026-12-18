@@ -112,13 +112,8 @@ Flags:
 | `--storage-state`     | string             | none                               | Playwright storage state file. Its cookies reach every check, Lighthouse included; its `localStorage` reaches every check but Lighthouse                                       |
 | `--wait-for`          | string             | none                               | CSS selector every page must show, after networkidle and the 500 ms buffer, before checks run. A page where it never shows is errored                                          |
 | `--wait-timeout`      | number             | `30000`                            | Milliseconds allowed for navigation, `--wait-for`, and each config action                                                                                                      |
+| `--source-maps`       | enum               | `auto`                             | Source locations and source map reads: `auto`, `on` (warn on each one that can't be used) or `off` (section 10)                                                                |
 | `--quiet`             | boolean            | `false`                            | Suppress progress output to stderr                                                                                                                                             |
-
-Not yet implemented (post-v1):
-
-| Flag            | Description                                                                              |
-| --------------- | ---------------------------------------------------------------------------------------- |
-| `--source-maps` | `auto`, `on`, or `off`. Source map resolution; all findings currently set `source: null` |
 
 Mutual exclusion rules:
 
@@ -322,39 +317,50 @@ These rules are enforced by:
 
 No automated scan checks report text for forbidden tokens; catalog strings are reviewed by hand.
 
-## 10. Source map resolution
+## 10. Source locations and source maps
 
 ### 10.1 Behavior
 
-> **Implementation status:** Source map resolution is not yet implemented, and there is no `--source-maps` flag: `meta.source_maps` is always `"auto"` and every finding has `source: null`. Sections 10.1 to 10.4 describe the intended design for a later phase, not current behavior.
+With `--source-maps` at `auto` (the default) or `on`, foxhole adds two things to findings when the page allows it:
 
-When `--source-maps` is `auto` or `on`, Foxhole attempts to resolve every finding to a source file location. The resolution chain:
+- `source` on axe and semantic findings: where the offending element is in the project's source, with a snippet. The runner reads it from the metadata a framework's dev build attaches to the element, walking up to the nearest element that has some:
 
-1. Identify the runtime artifact responsible for the finding (DOM element, network request, etc.)
-2. Locate the source map for the bundle containing that artifact
-3. Resolve the runtime location through the source map to a source file path, line, and column
-4. Read the source file (in `--build` mode, from disk; in `--url` mode, from the served path) to extract a snippet
+  | Framework | Metadata                                       | Gives                                                          |
+  | --------- | ---------------------------------------------- | -------------------------------------------------------------- |
+  | Svelte 5  | `__svelte_meta.loc`, set only by `dev` builds  | file, line, column (0-based, shifted to 1-based)               |
+  | React 18  | the element's fiber `_debugSource`, from Babel | file, line, column                                             |
+  | Vue 3     | the component's `type.__file`                  | file only; the line is the one line setting the element's `id` |
 
-If any step fails, the finding's `source` field is set to `null` and the finding still ships. Source map resolution failure is logged at debug level, never escalated to an error.
+  React 19 removed `_debugSource` and Angular exposes no location, so their findings keep `source: null`.
+
+- `detail` on `bundle/large-javascript-chunk`: the five original modules that produced the most bytes of the chunk, read from its source map. A segment counts up to the next segment on its line, the last one to the line's end, in UTF-8 bytes.
+
+A location or map foxhole can't use leaves `source` null or the detail empty, and the finding still ships.
 
 ### 10.2 Modes
 
-- `auto` (default): attempt resolution, silently fall back to null on failure
-- `on`: attempt resolution, log a warning when it fails
-- `off`: skip resolution entirely, faster but less actionable
+- `auto` (default): read and verify, and log each failure at debug level (`FOXHOLE_DEBUG=1`)
+- `on`: the same, with a warning on stderr for each failure
+- `off`: read no element metadata, keep no chunk code and fetch no map
 
 ### 10.3 Limitations
 
-Documented in the README and surfaced in the report when relevant:
-
-- Production URLs without source maps return null for `source` on most findings
-- Source maps must be either inline, served alongside the bundle (`bundle.js.map`), or referenced via `sourceMappingURL` comment
-- Cross-origin source maps are not fetched in v1
-- The reported source location reflects the last build, not the current state of the file on disk. Stale source maps point at outdated lines.
+- Element locations need a dev build's metadata on the page. Production builds strip it, so a public production URL gets no `source`.
+- Only a page on loopback, a `--build` run or a local dev server, can point at files. Foxhole reads them from the working directory.
+- A map is used only when the script names it, by a `sourcemap` (or `x-sourcemap`) header or a closing `sourceMappingURL` comment, or inline as a `data:` URL. It is fetched through the browser, with the page's headers and the MCP network guard, only from the audited origin, before and after redirects. It needs a `Content-Length` of at most 5 MB and no compression, and each fetch has 15 seconds.
+- A location reflects the build that served the page, not the file on disk since.
 
 ### 10.4 Verification
 
-Foxhole never reports a source location it cannot verify exists. In `--build` mode, the resolved file path must exist on disk relative to the build directory's project root, otherwise the location is discarded. This is the rule that prevents false positives from misconfigured builds.
+Foxhole never reports a location it cannot verify. A candidate becomes `source` only when:
+
+- its file has a source extension: `.svelte`, `.vue`, `.jsx`, `.tsx`, `.ts`, `.js` or `.mjs`
+- no part of its path, or of the path a link resolves to, is a dot folder or file (`.env`, `.git`) or `node_modules`
+- it sits inside the working directory after symlinks resolve
+- it is at most 1 MB, and its line exists
+- for Vue, exactly one line sets the element's `id`
+
+The snippet is the line with one line of context on each side, each capped at 200 characters. Anything else gives `source: null`.
 
 ## 11. Exit codes
 
@@ -430,8 +436,7 @@ Tunable knobs and their tradeoffs:
 | `--throttling`  | none    | none (observed)           | mobile (full throttling)   |
 | `--perf-runs`   | 1       | 1                         | 3 or more (median run)     |
 | `--checks`      | all     | subset                    | all                        |
-
-`--source-maps` is planned for a later release and is not implemented in v1.
+| `--source-maps` | auto    | off (no map fetches)      | auto or on                 |
 
 Document these in the README and the spec. Do not hide them. Power users tune from defaults.
 
@@ -453,8 +458,8 @@ These are the conditions under which v1.0.0 ships.
 - All four checks (`perf`, `a11y`, `semantic`, `bundle`) functional
 - All four output formats (`json`, `markdown`, `sarif`, `junit`) produce conforming output
 - All six MCP tools implemented and tested
-- Source map resolution working in `--build` mode end-to-end (not yet implemented)
-- Source map resolution working for public URLs that serve maps (not yet implemented)
+- Source locations from framework dev metadata, end to end on `--build` and loopback dev servers
+- Large-chunk module breakdowns from the same-origin source maps a URL serves
 - Exit code contract honored
 - Config file resolution working with documented precedence
 
@@ -506,7 +511,7 @@ All six are resolved in architecture spec section 13:
 
 1. MCP server invocation: the `foxhole mcp` subcommand.
 2. Internal static server: `serve-handler` on Node's `http` module.
-3. Source map resolution library: `@jridgewell/trace-mapping`, once source maps are built.
+3. Source map resolution library: `@jridgewell/trace-mapping`.
 4. Lighthouse integration: the programmatic `lighthouse` package.
 5. Findings catalog format: TypeScript.
 6. Pages affected: `Fix.pages_affected`, derived from `finding_ids`.

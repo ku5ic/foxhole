@@ -30,7 +30,7 @@ Effort has three levels matching severity. `low` is "minutes", `medium` is "an a
 
 ### 1.2 SourceLocation
 
-Added by the product spec discussion, for where a finding lives in the source (`docs/spec/product.md` section 10). Nothing sets it yet, so `Finding.source` is always `null`.
+Where a finding's element lives in the project's source (`docs/spec/product.md` section 10). Foxhole sets it on axe and semantic findings from a framework dev build's element metadata, on a page served from loopback.
 
 ```typescript
 export interface SourceLocation {
@@ -43,7 +43,7 @@ export interface SourceLocation {
 
 `file` is always absolute. The renderers show it relative to the working directory; the schema does not assume one. A location is kept only when its file exists on disk inside the working directory, after symlinks resolve; anything foxhole cannot verify is `null`, never a guess.
 
-`snippet` is null when the file resolved but could not be read (permissions, deleted between build and audit, etc.). A successful resolution with no snippet is rare but valid.
+Foxhole drops a location whose file it cannot read, since it cannot then check the line, so every location it writes has a snippet. Each snippet line is capped at 200 characters. `null` stays valid for reports other writers produce.
 
 ### 1.3 Finding
 
@@ -60,7 +60,7 @@ export interface Finding {
   selector: string | null; // CSS selector for DOM-based findings, null for network-based
   wcag: string | null; // e.g. "1.4.3" for color contrast, null if not applicable
   impact: string | null; // short impact statement from vendor (axe especially), null if absent
-  source: SourceLocation | null; // reserved for source map resolution; always null today
+  source: SourceLocation | null; // where the element is in the source; null when foxhole cannot verify one
   kind: "framework" | "application" | null; // bundle only: JS chunk origin; null for all other findings
   url: string; // canonical URL of the page on which this finding was raised
   accepted: boolean; // true when the run's --baseline report has this finding; left out of every score
@@ -72,12 +72,12 @@ export interface Finding {
 Seven additions over the product spec's draft schema:
 
 1. `rule_id` is now explicit. The architecture spec requires it for catalog lookup; making it part of the schema makes it queryable from consumers.
-2. `source` is the new field for source map resolution.
+2. `source` points at the element's line in the source, verified as section 1.2 describes.
 3. `id` is now defined as a stable hash, specified in section 2.
 4. `kind` classifies `bundle/large-javascript-chunk` findings as `"framework"` or `"application"` based on the chunk URL. All other findings carry `null`. The total-JS finding (`bundle/total-js-size`) also carries `null` because the total spans both origins. Populated by the bundle runner; all other runners set it to `null`.
 5. `accepted` (2.0) is true when `foxhole run --baseline <report>` found the same `id` on the same page path and query in that report. An accepted finding is still reported and counted in `CategorySummary` counts, but no page, category or report score includes it, so a threshold gates only findings the baseline lacks. A report written before 2.0 has no `accepted` field; it reads as `false`.
 6. `docs_url` (2.0) links to the rule's documentation. Foxhole builds axe's link from the installed axe-core version and the rule id, and takes Lighthouse's from the audit's own description; semantic and bundle rules have none. A report written before 2.0 has none; it reads as `null`.
-7. `detail` (2.0) is what the engine reports about this one instance, such as axe's failure summary for the element. It comes from the audited page, so it is page-controlled text, and it is not part of the finding `id`. A report written before 2.0 has none; it reads as `null`.
+7. `detail` (2.0) is what the engine reports about this one instance, such as axe's failure summary for the element, or for a large JavaScript chunk the five original modules its source map says produced the most bytes. It comes from the audited page, so it is page-controlled text, and it is not part of the finding `id`. A report written before 2.0 has none; it reads as `null`.
 
 ### 1.4 Fix
 

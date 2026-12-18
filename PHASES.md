@@ -8,11 +8,7 @@ This document is the roadmap Foxhole v1.0.0 was built from. It describes what ea
 
 Phases 0-7 are complete and shipped as 1.0.0 through 1.0.8. The phase sections below record what each phase delivered at the time; later releases changed some of it.
 
-Release 2.0.0 moves to Node 24 and pnpm and adds: one Chromium per worker, which Lighthouse shares over its debugging port; `--perf-runs` with the median run reported; `--wait-for`, `--wait-timeout` and config page actions; `--header` and `--storage-state`; `--sitemap` and `--max-urls`; `--baseline` and `compare --fail-on-new`; SARIF and JUnit output with GitHub annotations; MCP report handles, filters, build audits and the private-network guard; and a catalog of 132 rules (91 axe-core, 30 Lighthouse, 7 semantic, 4 bundle).
-
-Still deferred:
-
-- `Finding.source` is always null; source map integration and the `--source-maps` flag are deferred
+Release 2.0.0 moves to Node 24 and pnpm and adds: one Chromium per worker, which Lighthouse shares over its debugging port; `--perf-runs` with the median run reported; `--wait-for`, `--wait-timeout` and config page actions; `--header` and `--storage-state`; `--sitemap` and `--max-urls`; `--baseline` and `compare --fail-on-new`; SARIF and JUnit output with GitHub annotations; MCP report handles, filters, build audits and the private-network guard; source locations from framework dev metadata, each rule's docs link, axe's per-element failure summary, and a large chunk's biggest original modules from its source map, under `--source-maps`; and a catalog of 132 rules (91 axe-core, 30 Lighthouse, 7 semantic, 4 bundle).
 
 ---
 
@@ -62,7 +58,7 @@ Still deferred:
 
 ### Deferred from Phase 1
 
-- **`Finding.source` (source map integration):** All runners set `source: null`. Resolving bundle coordinates to original source locations via source maps is deferred to Phase 3 or later. Tracked in architecture spec 13.3.
+- **`Finding.source` (source map integration):** at Phase 1, all runners set `source: null`. Resolved in 2.0.0: axe and semantic findings take their location from framework dev metadata, verified in `src/audit/source-location.ts`, and large-chunk findings list their original modules from the chunk's source map.
 - **Lighthouse + Playwright Chrome unification:** at Phase 1, Lighthouse opened a separate Chromium instance from the Playwright page. Resolved in 2.0.0: Lighthouse connects to the worker's Chromium over its debugging port.
 - **CLI flag wiring for `--checks` filtering:** at Phase 1, `checks_run` was passed through unvalidated. Resolved since: `validateChecks` in `src/config/validate.ts` rejects unknown checks.
 

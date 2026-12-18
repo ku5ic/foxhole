@@ -178,7 +178,7 @@ function axeDocsUrl(ruleId: string): string {
 
 // Each node's element is found by its raw target while the page still holds it: the sanitized
 // selector a finding keeps has lost its combinators. A target of more than one selector reaches
-// into a frame or shadow root, and is not looked up.
+// into a frame, and is not looked up.
 function axeScript(sourceMaps: SourceMapsMode): string {
   return `
     (async () => {

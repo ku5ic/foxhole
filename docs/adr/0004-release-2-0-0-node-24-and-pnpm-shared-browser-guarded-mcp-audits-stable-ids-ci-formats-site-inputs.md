@@ -68,6 +68,13 @@ Each piece of shared knowledge has one owner. `AuditSettings` in `src/config/res
 
 - Rejected: keeping only the ESLint import patterns, the cheapest option. They cannot see cycles or the stability metrics, and the folder rules beyond the runner went unchecked.
 
+### Source locations, rule docs and engine detail
+
+Every finding had `source: null`, and no report linked a rule's documentation. Each finding now carries what an agent needs to write the fix, all from data the engines and frameworks maintain. axe and Lighthouse findings link their rule's docs, axe's built from the installed axe-core version, and axe's per-element failure summary becomes `detail` (1f518ba, ae8737b, 1ab3a90). The axe and semantic runners read each element's source from Svelte 5, React 18 and Vue 3 dev metadata inside the page, since a selector can't find the element again afterwards, and `src/audit/` verifies each candidate against the working directory before it becomes `source` (9e79381, 41c6313). A large chunk's `detail` lists its five biggest original modules from its source map, fetched through the browser from the audited origin only (e3a0b1c, 8b0f7f5). Markdown shows the snippet and SARIF points at the file (a6925c5). `--source-maps off` turns the reads and fetches off (e6d7c81).
+
+- Rejected: hand-written fix examples per rule, which go stale as the engines change.
+- Rejected: compiling a real Svelte component in the tests, which makes svelte a dependency. Hand-written fixtures set the same metadata a dev build sets (74a4dff).
+
 ## Consequences
 
 - Consumers on Node 20 or 22 stay on 1.x.
@@ -77,6 +84,6 @@ Each piece of shared knowledge has one owner. `AuditSettings` in `src/config/res
 - More Lighthouse opportunities surface as findings, so 2.x performance scores can be lower than 1.x scores for the same page.
 - With `perf` and `--header`, Lighthouse sends the headers to every host the page loads from; README says so.
 - The first pnpm OIDC publish is unconfirmed until this release runs `release.yml`.
-- `Finding.source` stays null; source maps remain deferred.
+- `source` appears only for dev builds served from loopback; production URLs keep `source: null`.
 - A new audit setting is one field on `AuditSettings` and its resolvers; a change that breaks folder direction, adds a cycle or grows a function past 50 lines fails `pnpm run check`.
 - dependency-cruiser's metric rules exempt edges inside a folder, edges out of `src/cli/` and `src/mcp/`, and three named modules, each with its reason in `.dependency-cruiser.js`.

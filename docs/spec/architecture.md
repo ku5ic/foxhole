@@ -272,7 +272,7 @@ The runner is responsible for:
 - Looking up the Foxhole rule id from the vendor rule id
 - Pulling the authored `title`, `description`, and `recommendation` from the findings catalog
 - Extracting the selector and impact text
-- Setting `source: null` (source map resolution happens later, not in the runner)
+- Setting `source: null`, and for axe and semantic findings attaching the element's source candidate, which `src/audit/` verifies (section 7)
 - Setting the URL of the page being audited
 
 If the vendor rule id is not in the findings catalog, the runner still emits a `Finding`: axe misses get a title and description foxhole writes itself, naming the rule, and a recommendation pointing at axe's rule list; Lighthouse misses keep the audit's own title and description, with a link to its docs. With `FOXHOLE_DEBUG=1`, `runChecks` logs one debug line per missing rule after each check.
@@ -342,53 +342,34 @@ stdout:
 
 This separation is what makes Foxhole work in pipes (`foxhole run ... | jq`).
 
-## 7. Source map resolution
+## 7. Source locations and source maps
 
-> **Implementation status:** Not implemented. `Finding.source` is always `null`, there is no `--source-maps` flag (`meta.source_maps` is recorded as `"auto"` and nothing reads it), and `@jridgewell/trace-mapping` is not a dependency. This section is the target design.
+Product spec section 10 is the behavior; this section is where each part lives.
 
-### 7.1 Pipeline
+### 7.1 Element sources: runners read, the audit verifies
 
-Source map resolution runs after all runners complete for a page, before the `PageResult` is finalized. It mutates each `Finding` to populate the `source` field.
+1. The axe and semantic runners read a candidate inside their own `page.evaluate`, while the script still holds the element. A selector can't find it again afterwards: semantic selectors are bare tag names, and `sanitizeSelector` strips `>`. axe looks each node up by its raw `target`; a target of more than one selector reaches into a frame and is not looked up.
+2. The in-page reader, `src/runner/dom-source.ts`, walks up to the nearest element with Svelte, React 18 or Vue dev metadata and returns file, line, column (1-based) and, for Vue, the element's id. A getter that throws gives no candidate.
+3. `parseSourceCandidate` checks the candidate against `sourceCandidateSchema` (`src/types/schema.ts`), bounded because the page sets it. A bad candidate is dropped on its own and never fails the check.
+4. `makeFinding` stores it in `source_candidate`, a field of `RunnerFinding` outside the report schema.
+5. `src/audit/source-location.ts` turns each candidate into `source` or drops it, and removes the field, so no report carries it. It reuses `resolvePathInsideCwd` from `src/config/cwd-path.ts`, and reads each file once per run.
 
-The pipeline:
+### 7.2 Bundle chunks: the map names the modules
 
-1. For each finding with a selector pointing at a DOM element:
-   a. Locate the element in the page
-   b. Walk up to the nearest component boundary (heuristic: nearest element with a data attribute matching common bundlers, falling back to nearest element with a meaningful class name)
-   c. Identify the bundle that produced this component (via stack trace if available, via React DevTools fiber if React, via heuristic mapping otherwise)
-   d. Fetch and parse the source map for that bundle (cached per run)
-   e. Resolve to source file, line, column
-   f. Read the source file, extract a snippet (the offending line plus 1 line of context)
-   g. Verify the file exists; if not, set `source: null` and continue
+1. `src/runner/bundle.ts` records each script's map URL from its `sourcemap` header, or from the closing `sourceMappingURL` comment when the body was read. For a chunk over 200 KB with a map, it keeps the code, read from the original response in the response handler. A framework chunk sized from its `Content-Length` is read for this too, with no second request.
+2. `src/runner/source-map.ts` loads the map through a page `createPage` opens with the audited page's setup, so headers and the network guard apply, and checks origin, redirects, `Content-Length` and encoding before reading the body.
+3. `src/runner/chunk-contributors.ts` sizes each original module from the map's decoded segments, and the finding's `detail` lists the top five.
 
-2. For findings from network analysis (bundle, perf):
-   a. The bundle URL is the artifact
-   b. Source map resolves bundle URL to source file directly
+### 7.3 Library and caching
 
-3. For findings without a clear runtime artifact (some semantic findings, run-level metrics):
-   a. `source: null`
-
-### 7.2 Library choice
-
-`@jridgewell/trace-mapping` is used for source map parsing. Faster than `source-map`, actively maintained, used by Vite and esbuild. The `source-map` package is older and slower.
-
-Source map fetching uses native `fetch` for `--url` mode and `fs.readFile` for `--build` mode. No additional HTTP client dependency.
-
-### 7.3 Caching
-
-Source maps are cached in memory for the duration of a single run, keyed by source map URL or path. A 10-route SPA that shares a single bundle resolves the source map once, not ten times.
-
-The cache is dropped at the end of the run. No persistent caching in v1; the speed gain is not worth the staleness risk.
+`@jridgewell/trace-mapping` parses maps. Maps are cached per run by URL, in `runAudit`, so pages sharing a bundle fetch its map once. Source files are read once per run in the audit's resolver. Neither cache outlives the run.
 
 ### 7.4 Failure modes
 
-Documented in section 10 of the product spec. The implementation guarantees:
-
-- A failed resolution sets `source: null` and the finding ships
-- A resolved path that does not exist on disk (in `--build` mode) is discarded
-- `--source-maps off` skips the entire pipeline
-- `--source-maps on` logs a warning per failed resolution; `auto` logs at debug level only
-- Cross-origin source-map URLs are not fetched in v1, per product spec 10.3
+- A location or map that fails any check leaves `source` null or the detail empty, and the finding ships.
+- `--source-maps on` warns once per failure, and `auto` logs at debug level; `sourceMapReport` in `src/runner/log.ts` picks the level for both.
+- `--source-maps off` reads no metadata, keeps no chunk code and fetches no map.
+- Maps on another origin are not fetched (product spec 10.3).
 
 ## 8. Internal static server
 

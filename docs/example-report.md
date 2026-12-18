@@ -13,7 +13,7 @@ The score of 32 is below the threshold of 80, so this run exits 1 and would fail
 ## Foxhole Audit Report
 
 **URL:** https://example.com/
-**Audited:** 2026-12-18T13:28:01.667Z
+**Audited:** 2026-12-18T15:30:47.621Z
 **Duration:** 9.4s
 
 ### Summary
@@ -44,6 +44,8 @@ Lighthouse performance score: 100.
 
 **Fix:** Wrap all content in landmark elements such as \<main\>, \<nav\>, \<header\>, or \<footer\>.
 
+**Docs:** [a11y/region](https://dequeuniversity.com/rules/axe/4.14/region)
+
 Resolves: aaeb9ef49531cbcd, 3302a47896febb02, 792da433c7811a6e, 2946517a01963f6f, 98a138ec3e9629ea, 5c4ccf31906f4741, 92576a7bebbdc233
 
 ---
@@ -56,6 +58,8 @@ Resolves: aaeb9ef49531cbcd, 3302a47896febb02, 792da433c7811a6e, 2946517a01963f6f
 
 **Fix:** Wrap the primary content in a single \<main\> element.
 
+**Docs:** [a11y/landmark-one-main](https://dequeuniversity.com/rules/axe/4.14/landmark-one-main)
+
 Resolves: 8f8e5c1716d16ea7
 
 ---
@@ -67,6 +71,8 @@ Resolves: 8f8e5c1716d16ea7
 1 major accessibility finding that should be addressed.
 
 **Fix:** Add one h1 that names the page's main content.
+
+**Docs:** [a11y/page-has-heading-one](https://dequeuniversity.com/rules/axe/4.14/page-has-heading-one)
 
 Resolves: 27ec0a3897a74f00
 
@@ -92,6 +98,8 @@ Resolves: b2af381557f6a6a4
 
 **Fix:** Preload critical resources with \<link rel=preload\>, flatten dependency chains where possible, and inline the smallest critical resources to eliminate a network round-trip.
 
+**Docs:** [perf/network-dependency-tree-insight](https://developer.chrome.com/docs/performance/insights/network-dependency-tree)
+
 Resolves: 9c60aeb4d1b2a2ea
 
 ---
@@ -103,6 +111,8 @@ Resolves: 9c60aeb4d1b2a2ea
 1 minor perf finding that should be addressed.
 
 **Fix:** Set Cache-Control: max-age=31536000, immutable on versioned static assets and use content-hashed filenames so caches can be invalidated by deploying new URLs.
+
+**Docs:** [perf/cache-insight](https://developer.chrome.com/docs/performance/insights/cache)
 
 Resolves: 8a7a3fff676606db
 
@@ -118,7 +128,9 @@ The page is missing a main landmark, or has more than one.
 
 **Page:** https://example.com/
 **Selector:** `html`
+**Detail:** Fix all of the following: Document does not have a main landmark
 **Recommendation:** Wrap the primary content in a single \<main\> element.
+**Docs:** [a11y/landmark-one-main](https://dequeuniversity.com/rules/axe/4.14/landmark-one-main)
 
 ---
 
@@ -128,7 +140,9 @@ Ensure that the page, or at least one of its frames contains a level-one heading
 
 **Page:** https://example.com/
 **Selector:** `html`
+**Detail:** Fix all of the following: Page must have a level-one heading
 **Recommendation:** Add one h1 that names the page's main content.
+**Docs:** [a11y/page-has-heading-one](https://dequeuniversity.com/rules/axe/4.14/page-has-heading-one)
 
 ---
 
@@ -138,8 +152,10 @@ Content exists outside of landmark regions.
 
 **Page:** https://example.com/
 **Selector:** `p[lang="en"]`
+**Detail:** Fix any of the following: Some page content is not contained by landmarks
 **WCAG:** 1.3.6
 **Recommendation:** Wrap all content in landmark elements such as \<main\>, \<nav\>, \<header\>, or \<footer\>.
+**Docs:** [a11y/region](https://dequeuniversity.com/rules/axe/4.14/region)
 
 ---
 
@@ -149,8 +165,10 @@ Content exists outside of landmark regions.
 
 **Page:** https://example.com/
 **Selector:** `p[lang="ar"]`
+**Detail:** Fix any of the following: Some page content is not contained by landmarks
 **WCAG:** 1.3.6
 **Recommendation:** Wrap all content in landmark elements such as \<main\>, \<nav\>, \<header\>, or \<footer\>.
+**Docs:** [a11y/region](https://dequeuniversity.com/rules/axe/4.14/region)
 
 ---
 
@@ -160,8 +178,10 @@ Content exists outside of landmark regions.
 
 **Page:** https://example.com/
 **Selector:** `p[lang="zh"]`
+**Detail:** Fix any of the following: Some page content is not contained by landmarks
 **WCAG:** 1.3.6
 **Recommendation:** Wrap all content in landmark elements such as \<main\>, \<nav\>, \<header\>, or \<footer\>.
+**Docs:** [a11y/region](https://dequeuniversity.com/rules/axe/4.14/region)
 
 ---
 
@@ -171,8 +191,10 @@ Content exists outside of landmark regions.
 
 **Page:** https://example.com/
 **Selector:** `p[lang="fr"]`
+**Detail:** Fix any of the following: Some page content is not contained by landmarks
 **WCAG:** 1.3.6
 **Recommendation:** Wrap all content in landmark elements such as \<main\>, \<nav\>, \<header\>, or \<footer\>.
+**Docs:** [a11y/region](https://dequeuniversity.com/rules/axe/4.14/region)
 
 ---
 
@@ -182,8 +204,10 @@ Content exists outside of landmark regions.
 
 **Page:** https://example.com/
 **Selector:** `p[lang="ru"]`
+**Detail:** Fix any of the following: Some page content is not contained by landmarks
 **WCAG:** 1.3.6
 **Recommendation:** Wrap all content in landmark elements such as \<main\>, \<nav\>, \<header\>, or \<footer\>.
+**Docs:** [a11y/region](https://dequeuniversity.com/rules/axe/4.14/region)
 
 ---
 
@@ -193,8 +217,10 @@ Content exists outside of landmark regions.
 
 **Page:** https://example.com/
 **Selector:** `p[lang="es"]`
+**Detail:** Fix any of the following: Some page content is not contained by landmarks
 **WCAG:** 1.3.6
 **Recommendation:** Wrap all content in landmark elements such as \<main\>, \<nav\>, \<header\>, or \<footer\>.
+**Docs:** [a11y/region](https://dequeuniversity.com/rules/axe/4.14/region)
 
 ---
 
@@ -204,8 +230,10 @@ Content exists outside of landmark regions.
 
 **Page:** https://example.com/
 **Selector:** `a`
+**Detail:** Fix any of the following: Some page content is not contained by landmarks
 **WCAG:** 1.3.6
 **Recommendation:** Wrap all content in landmark elements such as \<main\>, \<nav\>, \<header\>, or \<footer\>.
+**Docs:** [a11y/region](https://dequeuniversity.com/rules/axe/4.14/region)
 
 ---
 
@@ -217,6 +245,7 @@ Long chains of dependent requests delay page rendering because each link must re
 
 **Page:** https://example.com/
 **Recommendation:** Preload critical resources with \<link rel=preload\>, flatten dependency chains where possible, and inline the smallest critical resources to eliminate a network round-trip.
+**Docs:** [perf/network-dependency-tree-insight](https://developer.chrome.com/docs/performance/insights/network-dependency-tree)
 
 ---
 
@@ -226,6 +255,7 @@ Static resources are served without long-lived cache headers.
 
 **Page:** https://example.com/
 **Recommendation:** Set Cache-Control: max-age=31536000, immutable on versioned static assets and use content-hashed filenames so caches can be invalidated by deploying new URLs.
+**Docs:** [perf/cache-insight](https://developer.chrome.com/docs/performance/insights/cache)
 
 ---
 
@@ -244,12 +274,12 @@ Page has no h1 element
 
 | Metric            | Value  |
 | ----------------- | ------ |
-| LCP               | 91ms   |
+| LCP               | 101ms  |
 | Max Potential FID | 16ms   |
-| FCP               | 68ms   |
+| FCP               | 79ms   |
 | TBT               | 0ms    |
 | CLS               | 0      |
-| TTFB              | 13ms   |
+| TTFB              | 14ms   |
 | Performance score | 100    |
 | Bundle size       | 1.9 KB |
 
@@ -262,4 +292,4 @@ Page has no h1 element
 | Platform        | darwin-arm64                 |
 | Input mode      | url                          |
 | Checks run      | perf, a11y, semantic, bundle |
-| Duration        | 9,446ms                      |
+| Duration        | 9,448ms                      |

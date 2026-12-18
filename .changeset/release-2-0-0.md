@@ -23,3 +23,7 @@ Added:
 - `--sitemap` and `--max-urls`.
 - MCP audits refuse private and link-local addresses, and loopback ports other than the audited origins, unless the config sets `allow_private_network`.
 - Fixes now carry a recommendation, and the catalog covers every axe-core rule enabled by default.
+- Findings link their rule's docs, and axe findings carry the engine's per-element failure summary as `detail`.
+- On a `--build` run or a local dev server, axe and semantic findings point at their source line, with a snippet, read from Svelte 5, React 18 and Vue 3 dev builds.
+- A large JavaScript chunk's finding lists its five biggest original modules from its same-origin source map.
+- `--source-maps auto|on|off` and the `source_maps` config field.
