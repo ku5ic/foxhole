@@ -69,13 +69,13 @@ In `src/cli/commands/run.ts`, in the `handleRun` function:
 4. After the audit completes (success or failure), call `close()` to shut down the server.
 5. Use a try/finally block to guarantee `close()` is called even if the audit throws.
 
-Validate input mode mutual exclusion per docs/spec/v1.md section 5.2: `--url`, `--urls` (without `--build`), and `--build` are pairwise exclusive; `--build --urls` is the SPA build mode and both are required together. On violation, print an error and exit with code 2.
+Validate input mode mutual exclusion per docs/spec/product.md section 5.2: `--url`, `--urls` (without `--build`), and `--build` are pairwise exclusive; `--build --urls` is the SPA build mode and both are required together. On violation, print an error and exit with code 2.
 
 ### Step 5: Add known limitations to README
 
-Add a "Known limitations" section to `README.md` after the requirements section. Document only constraints that are genuinely v1 limitations per the v1 spec:
+Add a "Known limitations" section to `README.md` after the requirements section. Document only constraints that are genuinely v1 limitations per the product spec:
 
-- Cross-origin source maps are not fetched (per v1 spec 10.3).
+- Cross-origin source maps are not fetched (per product spec 10.3).
 - `--build` mode does not run a server-side renderer or proxy API requests.
 - Lighthouse performance scores have inherent variance; use `--perf-runs` to take a median.
 

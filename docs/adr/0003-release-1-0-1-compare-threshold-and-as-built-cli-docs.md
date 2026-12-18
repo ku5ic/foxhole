@@ -10,14 +10,14 @@ Accepted
 
 This record replaces ADR-012 of the former `docs/decisions/`, and its sources are that record's.
 
-A doc-drift audit of the whole project found four places where `docs/spec/v1.md` described a CLI surface the code did not implement:
+A doc-drift audit of the whole project found four places where `docs/spec/product.md` described a CLI surface the code did not implement:
 
 1. `foxhole compare`: the spec documented `--output`, `--out`, and `--threshold`. The command registered no options and always wrote JSON to stdout.
 2. `foxhole report`: the spec documented an `--out` flag. The command implemented `--output <format>` (json or markdown) and wrote only to stdout.
 3. `foxhole init`: the spec documented `--force` to overwrite an existing config without prompting. The command always prompted with a y/N question.
 4. The spec's `foxhole.config.json` example included a `quiet` field. The config Zod schema has no `quiet` field and uses `.strict()`, so a config containing `quiet` throws a `ConfigError`.
 
-Section 18 of `docs/spec/v1.md` requires an ADR for changes to section 5 (CLI surface).
+Section 18 of `docs/spec/product.md` requires an ADR for changes to section 5 (CLI surface).
 
 ## Decision
 
@@ -47,5 +47,5 @@ It follows the `run.ts` exit-code pattern: `handleCompare` returns a `Promise<nu
 ## Consequences
 
 - `src/cli/commands/compare.ts` gains `--threshold`, a `handleCompare` export, and an explicit `process.exit(code)` in the action.
-- `docs/spec/v1.md` sections 5.3, 5.4, 5.5, and 6.1 match the implementation.
+- `docs/spec/product.md` sections 5.3, 5.4, 5.5, and 6.1 match the implementation.
 - `docs/spec/schemas.md` section 1.8 documents the four optional `RunMeta` fields (`run_id`, `project_id`, `commit_sha`, `branch`) that existed in the Zod schema but not in the spec.

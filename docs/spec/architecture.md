@@ -4,7 +4,7 @@ Version: 1.0.0
 Status: Draft, pending review
 Owner: Sinisa
 Last updated: 2026-04-30
-Depends on: docs/spec/v1.md
+Depends on: docs/spec/product.md
 
 This document is the engineering design for Foxhole v1. It defines module boundaries, interfaces, the execution model, and the rules that govern how components fit together. The product spec describes what Foxhole does. This document describes how it is built.
 
@@ -12,7 +12,7 @@ Implementation details (specific function signatures, library version pins, exac
 
 ## 1. Module boundaries
 
-The folder structure from the v1 spec is the architecture. Each top-level module under `src/` owns one concern and is forbidden from leaking that concern across boundaries. Cross-module communication goes through typed interfaces defined in `src/types/`.
+The folder structure from the product spec is the architecture. Each top-level module under `src/` owns one concern and is forbidden from leaking that concern across boundaries. Cross-module communication goes through typed interfaces defined in `src/types/`.
 
 ### 1.1 `src/cli/`
 
@@ -283,7 +283,7 @@ If the vendor rule id is not in the findings catalog, the runner still emits a `
 
 A runner crashing must not crash the audit. The user gets a report showing what ran successfully and what did not. The architecture prioritizes "the audit ran, here is partial data" over "the audit failed, here is nothing".
 
-This is the partial-failure semantics decision from the v1 spec discussion. It ripples through several places.
+This is the partial-failure semantics decision from the product spec discussion. It ripples through several places.
 
 ### 6.2 Status field on category summary
 
@@ -304,7 +304,7 @@ export interface CategorySummary {
 
 `skipped` means the check was not requested, or, with a reason in `error`, could not run on this page (perf after config actions). `errored` means the runner crashed. `ok` means the runner completed.
 
-This is a schema change relative to the v1 spec's current types section. It is added to the schemas spec and the v1 spec is updated to reference the new shape.
+This is a schema change relative to the product spec's current types section. It is added to the schemas spec and the product spec is updated to reference the new shape.
 
 ### 6.3 Behavior
 
@@ -382,13 +382,13 @@ The cache is dropped at the end of the run. No persistent caching in v1; the spe
 
 ### 7.4 Failure modes
 
-Documented in section 10 of the v1 spec. The implementation guarantees:
+Documented in section 10 of the product spec. The implementation guarantees:
 
 - A failed resolution sets `source: null` and the finding ships
 - A resolved path that does not exist on disk (in `--build` mode) is discarded
 - `--source-maps off` skips the entire pipeline
 - `--source-maps on` logs a warning per failed resolution; `auto` logs at debug level only
-- Cross-origin source-map URLs are not fetched in v1, per v1 spec 10.3
+- Cross-origin source-map URLs are not fetched in v1, per product spec 10.3
 
 ## 8. Internal static server
 
@@ -513,9 +513,9 @@ axe rule outputs are not tested. We assume axe works; we test our normalization.
 
 Browser launch is not tested in unit tests; it is an integration test concern.
 
-## 13. Resolutions to open questions from the v1 spec
+## 13. Resolutions to open questions from the product spec
 
-The six open questions from section 17 of the v1 spec, resolved:
+The six open questions from section 17 of the product spec, resolved:
 
 1. **MCP server invocation: subcommand or separate binary?** Subcommand. `foxhole mcp` launches the server. Single entry point, single distribution.
 

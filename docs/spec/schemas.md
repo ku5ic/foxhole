@@ -4,7 +4,7 @@ Version: 2.0.0
 Status: Accepted
 Owner: Sinisa
 Last updated: 2026-12-17
-Depends on: docs/spec/v1.md, docs/spec/architecture.md
+Depends on: docs/spec/product.md, docs/spec/architecture.md
 
 This document is the canonical data contract for Foxhole v1. Every TypeScript interface, every JSON shape, every wire format used between modules is defined here. The product spec describes what Foxhole does. The architecture spec describes how it is built. This document describes the data that flows between the modules.
 
@@ -30,7 +30,7 @@ Effort has three levels matching severity. `low` is "minutes", `medium` is "an a
 
 ### 1.2 SourceLocation
 
-Added by the v1 product spec discussion, for the result of source map resolution. Source maps are not resolved yet (`docs/spec/v1.md` section 10), so no finding carries one: `Finding.source` is always `null`.
+Added by the product spec discussion, for the result of source map resolution. Source maps are not resolved yet (`docs/spec/product.md` section 10), so no finding carries one: `Finding.source` is always `null`.
 
 ```typescript
 export interface SourceLocation {
@@ -67,7 +67,7 @@ export interface Finding {
 }
 ```
 
-Five additions over the v1 spec's draft schema:
+Five additions over the product spec's draft schema:
 
 1. `rule_id` is now explicit. The architecture spec requires it for catalog lookup; making it part of the schema makes it queryable from consumers.
 2. `source` is the new field for source map resolution.
@@ -92,7 +92,7 @@ export interface Fix {
 }
 ```
 
-Three changes from the v1 spec draft:
+Three changes from the product spec draft:
 
 1. `rule_id` is added for the same reason as on `Finding`.
 2. `pages_affected` is the denormalized view promised by the architecture spec. It is the union of `url` values from all `finding_ids`. Required for the top-fixes table in the markdown report.
@@ -117,7 +117,7 @@ export interface CategorySummary {
 }
 ```
 
-Two changes from the v1 spec draft:
+Two changes from the product spec draft:
 
 1. `status` and `error` are added per the architecture spec. This is the partial-failure semantics surfacing in the schema.
 2. `error` is `null`, not `undefined`, when status is `ok`, or `skipped` for a check that was not requested. JSON does not represent `undefined`; using explicit `null` makes the wire format consistent. A requested check skipped on one page (2.0: `perf` on a page with config actions) has status `skipped` and the reason in `error.message`.
@@ -163,7 +163,7 @@ export interface PageResult {
 }
 ```
 
-Three changes from the v1 spec draft:
+Three changes from the product spec draft:
 
 1. `status` and `error` at the page level, mirroring CategorySummary. Required when navigation itself fails.
 2. `duration_ms` is added. Useful for performance budget verification and for users debugging slow audits. Cheap to capture.
@@ -200,7 +200,7 @@ export interface RunMeta {
 }
 ```
 
-Two changes from the v1 spec draft:
+Two changes from the product spec draft:
 
 1. `crawl_depth` removed. Crawling is deferred to v2; the field has no meaning in v1.
 2. `concurrency`, `perf_runs`, `perf_profile`, `source_maps`, and `dependencies` added. The architecture spec's accuracy concerns require capturing the run configuration in the report so two reports can be meaningfully compared. A perf score from a `none` profile is not comparable to one from a `mobile` profile, and the report must show that. `perf_profile` carries the Lighthouse throttling preset used for the run: `desktop` (simulated dense-4G, desktop form factor), `mobile` (simulated slow-4G, 4x CPU, mobile form factor), or `none` (observed conditions, no simulation).
@@ -222,7 +222,7 @@ export interface AuditReport {
 }
 ```
 
-Unchanged from the v1 spec draft. The top-level shape is intentionally minimal: a version, a summary, a score, the pages, the fixes, the metadata.
+Unchanged from the product spec draft. The top-level shape is intentionally minimal: a version, a summary, a score, the pages, the fixes, the metadata.
 
 The `score` field is the headline number: the mean of the ok pages' scores, weighted equally (0 when every page errored). Future versions may introduce category weighting; v1 keeps it simple.
 
@@ -244,7 +244,7 @@ export interface RunDiff {
 }
 ```
 
-Four changes from the v1 spec draft:
+Four changes from the product spec draft:
 
 1. `before_meta` and `after_meta` are added. The diff needs to surface what configurations were compared.
 2. `comparable` and `comparability_notes` are added. The diff is not comparable when the two runs differ in perf profile, checks run, framework exclusion, input mode, or the set of audited pages (compared by path and query, so `--build` runs on different ports match), or when foxhole's or an engine's major version changed. Finding IDs changed in foxhole 2.0, so a 1.x report never compares with a 2.x one. The flag lets consumers decide what to do; the notes explain why. Findings on a page or category that errored or was skipped in either run count as neither regressions nor improvements.

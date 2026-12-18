@@ -69,7 +69,7 @@ CLI flag plumbing for `--concurrency`, `--perf-runs`, `--perf-profile`, `--wait-
 - `tests/runner/browser.test.ts`: no schema change, but updated if any imports moved.
 - `CLAUDE.md`: add `src/catalog/` to the repository map. Add a one-line entry under the Skills table for the catalog area.
 - `PHASES.md`: update the Phase 1 entry to reflect the expanded scope. Include source-maps and Lighthouse unification as named, deferred items in the Relevant decisions section.
-- `README.md`: under Known limitations, add bullets for Lighthouse spawning a separate Chrome (deferred), source-map resolution not implemented in v1.0.0 (deferred), and CLI flags from v1 spec section 5.2 not yet plumbed (deferred).
+- `README.md`: under Known limitations, add bullets for Lighthouse spawning a separate Chrome (deferred), source-map resolution not implemented in v1.0.0 (deferred), and CLI flags from product spec section 5.2 not yet plumbed (deferred).
 
 ### Not touched
 
@@ -452,7 +452,7 @@ foxhole compare ./before.json ./after.json
 
 Each command must:
 
-- Complete in a reasonable time (perf budget per v1 spec section 13)
+- Complete in a reasonable time (perf budget per product spec section 13)
 - Produce output that validates against the Zod schema (pipe through `node -e "require('./dist/types/schema').auditReportSchema.parse(JSON.parse(require('fs').readFileSync('/dev/stdin','utf8')))"`)
 - Exit 0 (no threshold) or 1 (below threshold) or 2 (runtime error). Document each command's expected exit code in the spec PR description.
 
@@ -461,7 +461,7 @@ If any command crashes or produces a report that fails Zod validation, that is a
 ### Step 15: Documentation pass
 
 - Update `CLAUDE.md` repository map to list `src/catalog/`. Add a Skills table entry: `Any catalog content authoring -> finding-normalization` (the catalog and the runner share the same authorship rules).
-- Update `PHASES.md` Phase 1 entry: rewrite to reflect actual scope. Add a paragraph naming what is _not_ in scope (source maps, Lighthouse unification, CLI flag plumbing for the v1 spec section 5.2 flags) so the next phase author has explicit hand-off.
+- Update `PHASES.md` Phase 1 entry: rewrite to reflect actual scope. Add a paragraph naming what is _not_ in scope (source maps, Lighthouse unification, CLI flag plumbing for the product spec section 5.2 flags) so the next phase author has explicit hand-off.
 - Update `README.md` Known limitations to add the three deferred items.
 - Write `docs/spec/findings-catalog.md`. Short. Defines: what a catalog entry looks like, how to add one, the recommendation tone, the catalog-gap fallback. Cross-reference to schemas spec section 8 (the canonical entry shape) and ADR 2 (the fallback policy).
 
