@@ -30,18 +30,18 @@ Effort has three levels matching severity. `low` is "minutes", `medium` is "an a
 
 ### 1.2 SourceLocation
 
-Added by the product spec discussion, for the result of source map resolution. Source maps are not resolved yet (`docs/spec/product.md` section 10), so no finding carries one: `Finding.source` is always `null`.
+Added by the product spec discussion, for where a finding lives in the source (`docs/spec/product.md` section 10). Nothing sets it yet, so `Finding.source` is always `null`.
 
 ```typescript
 export interface SourceLocation {
-  file: string; // absolute path on disk, or the source URL for a remote source map
+  file: string; // absolute path of a file on disk inside the working directory
   line: number; // 1-indexed
-  column: number; // 1-indexed
+  column: number; // 1-indexed, also when the source map or framework reports 0-indexed columns
   snippet: string | null; // the offending line of source, with at most 1 line of context above and below, joined with newlines. null if the file could not be read.
 }
 ```
 
-`file` is always absolute, a path or a URL. The renderer is responsible for displaying it relative to a project root if the user wants that; the schema does not assume any working directory.
+`file` is always absolute. The renderers show it relative to the working directory; the schema does not assume one. A location is kept only when its file exists on disk inside the working directory, after symlinks resolve; anything foxhole cannot verify is `null`, never a guess.
 
 `snippet` is null when the file resolved but could not be read (permissions, deleted between build and audit, etc.). A successful resolution with no snippet is rare but valid.
 
@@ -64,16 +64,20 @@ export interface Finding {
   kind: "framework" | "application" | null; // bundle only: JS chunk origin; null for all other findings
   url: string; // canonical URL of the page on which this finding was raised
   accepted: boolean; // true when the run's --baseline report has this finding; left out of every score
+  docs_url: string | null; // the rule's documentation page, from the engine; null when it has none
+  detail: string | null; // what the engine says is wrong with this instance; null when it says nothing
 }
 ```
 
-Five additions over the product spec's draft schema:
+Seven additions over the product spec's draft schema:
 
 1. `rule_id` is now explicit. The architecture spec requires it for catalog lookup; making it part of the schema makes it queryable from consumers.
 2. `source` is the new field for source map resolution.
 3. `id` is now defined as a stable hash, specified in section 2.
 4. `kind` classifies `bundle/large-javascript-chunk` findings as `"framework"` or `"application"` based on the chunk URL. All other findings carry `null`. The total-JS finding (`bundle/total-js-size`) also carries `null` because the total spans both origins. Populated by the bundle runner; all other runners set it to `null`.
 5. `accepted` (2.0) is true when `foxhole run --baseline <report>` found the same `id` on the same page path and query in that report. An accepted finding is still reported and counted in `CategorySummary` counts, but no page, category or report score includes it, so a threshold gates only findings the baseline lacks. A report written before 2.0 has no `accepted` field; it reads as `false`.
+6. `docs_url` (2.0) links to the rule's documentation. Foxhole builds axe's link from the installed axe-core version and the rule id, and takes Lighthouse's from the audit's own description; semantic and bundle rules have none. A report written before 2.0 has none; it reads as `null`.
+7. `detail` (2.0) is what the engine reports about this one instance, such as axe's failure summary for the element. It comes from the audited page, so it is page-controlled text, and it is not part of the finding `id`. A report written before 2.0 has none; it reads as `null`.
 
 ### 1.4 Fix
 
@@ -89,14 +93,16 @@ export interface Fix {
   severity: Severity; // worst severity across member findings
   category: CheckCategory;
   pages_affected: string[]; // unique URLs from member findings
+  docs_url: string | null; // the first member finding's docs_url
 }
 ```
 
-Three changes from the product spec draft:
+Four changes from the product spec draft:
 
 1. `rule_id` is added for the same reason as on `Finding`.
 2. `pages_affected` is the denormalized view promised by the architecture spec. It is the union of `url` values from all `finding_ids`. Required for the top-fixes table in the markdown report.
 3. `recommendation` (2.0) carries the catalog's recommendation, so the fix list says what to do without a lookup per finding. A report written before 2.0 has no `recommendation` on its fixes; it reads as an empty string.
+4. `docs_url` (2.0) is the rule's documentation link, copied from the first member finding. A report written before 2.0 has none; it reads as `null`.
 
 Fixes are ranked by severity (critical first), then effort (low first, so cheap fixes surface within a severity), then the number of findings resolved, then `rule_id`.
 

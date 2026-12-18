@@ -89,6 +89,8 @@ function makeFinding(overrides: Partial<Finding> = {}): Finding {
     kind: null,
     accepted: false,
     url: "https://example.com",
+    docs_url: null,
+    detail: null,
     ...overrides,
   };
 }
@@ -144,6 +146,7 @@ function makeFix(overrides: Partial<Fix> = {}): Fix {
     severity: "critical",
     category: "a11y",
     pages_affected: ["https://example.com/"],
+    docs_url: null,
     ...overrides,
   };
 }

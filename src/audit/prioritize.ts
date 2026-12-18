@@ -41,6 +41,7 @@ function buildFix(findings: [Finding, ...Finding[]]): Fix {
     severity,
     category: first.category,
     pages_affected: [...new Set(findings.map((f) => f.url))],
+    docs_url: first.docs_url,
   };
 }
 

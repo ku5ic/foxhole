@@ -80,6 +80,17 @@ describe("boundReportForAgent page-controlled lists and fields", () => {
     expect(fix?.pages_affected).toHaveLength(50);
   });
 
+  it("truncates a finding's detail", () => {
+    const report = withFindings(1);
+    const [page] = report.pages;
+    if (!page) throw new Error("fixture has no page");
+    page.findings = page.findings.map((finding) => ({ ...finding, detail: "d".repeat(1000) }));
+
+    const [finding] = boundReportForAgent(report).pages[0]?.findings ?? [];
+
+    expect(finding?.detail?.length).toBeLessThanOrEqual(300);
+  });
+
   it("truncates a finding's impact and wcag", () => {
     const report = withFindings(1);
     const [page] = report.pages;

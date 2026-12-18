@@ -1,3 +1,6 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
+
 import { describe, it, expect } from "vitest";
 
 import {
@@ -105,6 +108,35 @@ describe("findingSchema", () => {
   it("reads a finding written before baselines existed as not accepted", () => {
     const result = findingSchema.parse(validFinding);
     expect(result.accepted).toBe(false);
+  });
+});
+
+describe("docs links and fix detail", () => {
+  it("reads a 1.x report's findings and fixes as having none", () => {
+    const raw = readFileSync(
+      path.resolve(import.meta.dirname, "../fixtures/report-1x.json"),
+      "utf8",
+    );
+    const report = auditReportSchema.parse(JSON.parse(raw));
+    const findings = report.pages.flatMap((page) => page.findings);
+
+    expect(findings.map((finding) => [finding.docs_url, finding.detail])).toEqual([
+      [null, null],
+      [null, null],
+    ]);
+    expect(report.prioritized_fixes.map((fix) => fix.docs_url)).toEqual([null, null]);
+  });
+
+  it("keeps a finding's docs link and detail", () => {
+    const result = findingSchema.parse({
+      ...validFinding,
+      docs_url: "https://dequeuniversity.com/rules/axe/4.14/label",
+      detail: "Fix any of the following: Form element does not have an implicit label",
+    });
+    expect(result.docs_url).toBe("https://dequeuniversity.com/rules/axe/4.14/label");
+    expect(result.detail).toBe(
+      "Fix any of the following: Form element does not have an implicit label",
+    );
   });
 });
 

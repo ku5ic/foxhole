@@ -9,6 +9,16 @@ describe("prioritizeFindings", () => {
     expect(prioritizeFindings([])).toHaveLength(0);
   });
 
+  it("links a fix to its first finding's docs", () => {
+    const docsUrl = "https://dequeuniversity.com/rules/axe/4.14/image-alt";
+    const findings = [
+      makeFinding({ id: "a", rule_id: "a11y/image-alt", docs_url: docsUrl }),
+      makeFinding({ id: "b", rule_id: "a11y/image-alt", docs_url: docsUrl }),
+    ];
+    const [fix] = prioritizeFindings(findings);
+    expect(fix?.docs_url).toBe(docsUrl);
+  });
+
   it("groups findings by rule_id", () => {
     const findings = [
       makeFinding({ id: "a", rule_id: "a11y/image-alt" }),

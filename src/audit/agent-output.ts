@@ -40,6 +40,7 @@ function boundFinding(finding: Finding): Finding {
           },
     impact: truncateNullable(finding.impact),
     wcag: truncateNullable(finding.wcag),
+    detail: truncateNullable(finding.detail),
   };
 }
 

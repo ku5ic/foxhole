@@ -31,6 +31,9 @@ const findingSchema = z.object({
   kind: z.enum(["framework", "application"]).nullable(),
   url: z.string(),
   accepted: z.boolean().optional().default(false),
+  // Reports written before 2.0 have neither; reading one must still work, for compare.
+  docs_url: z.string().nullable().optional().default(null),
+  detail: z.string().nullable().optional().default(null),
 });
 
 const fixSchema = z.object({
@@ -45,6 +48,7 @@ const fixSchema = z.object({
   severity: severitySchema,
   category: checkCategorySchema,
   pages_affected: z.array(z.string()),
+  docs_url: z.string().nullable().optional().default(null),
 });
 
 const categorySummarySchema = z.object({

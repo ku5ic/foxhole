@@ -16,6 +16,8 @@ interface MakeFindingArgs {
   wcag?: string | null;
   impact?: string | null;
   kind?: "framework" | "application" | null;
+  docsUrl?: string | null;
+  detail?: string | null;
 }
 
 function makeFinding(args: MakeFindingArgs): Finding {
@@ -40,6 +42,8 @@ function makeFinding(args: MakeFindingArgs): Finding {
     kind: args.kind ?? null,
     url: args.pageUrl,
     accepted: false,
+    docs_url: args.docsUrl ?? null,
+    detail: args.detail ?? null,
   };
 }
 
