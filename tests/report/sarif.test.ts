@@ -143,6 +143,26 @@ describe("renderSarifReport", () => {
     expect(run?.results.map((result) => result.ruleIndex)).toEqual([0, 0, 1]);
   });
 
+  it("points each rule's helpUri at its docs", () => {
+    const docsUrl = "https://dequeuniversity.com/rules/axe/4.14/image-alt";
+    const report = {
+      ...makeReport([
+        makePage(
+          [okCategory()],
+          [
+            makeFinding({ rule_id: "a11y/image-alt", docs_url: docsUrl }),
+            makeFinding({ rule_id: "semantic/missing-h1" }),
+          ],
+        ),
+      ]),
+      prioritized_fixes: [makeFix({ docs_url: docsUrl })],
+    };
+
+    const rules = parseSarif(renderSarifReport(report)).runs[0]?.tool.driver.rules ?? [];
+
+    expect(rules.map((rule) => rule["helpUri"])).toEqual([docsUrl, undefined]);
+  });
+
   it("marks the invocation unsuccessful and names each errored check", () => {
     const report = makeReport([makePage([erroredCategory("Lighthouse timed out")])]);
 

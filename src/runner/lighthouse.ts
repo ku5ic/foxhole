@@ -196,9 +196,13 @@ function severityFromWeight(weight: number): Severity {
 // Lighthouse descriptions end with a Markdown "Learn more" link to the audit's docs.
 const DOCS_LINK = /\]\((https:\/\/[^)\s]+)\)/;
 
+function docsLink(audit: LighthouseAudit): string | null {
+  return DOCS_LINK.exec(audit.description)?.[1] ?? null;
+}
+
 function missRecommendation(audit: LighthouseAudit): string {
-  const docsUrl = DOCS_LINK.exec(audit.description)?.[1];
-  return docsUrl === undefined
+  const docsUrl = docsLink(audit);
+  return docsUrl === null
     ? `Review this audit in the Lighthouse documentation: ${audit.id}`
     : `See the Lighthouse documentation for ${audit.id}: ${docsUrl}`;
 }
@@ -264,6 +268,7 @@ function mapLighthouseAuditToFinding(
     description,
     recommendation,
     textFingerprint,
+    docsUrl: docsLink(audit),
   });
 }
 

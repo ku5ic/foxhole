@@ -1,3 +1,4 @@
+import { linkableDocsUrl } from "./docs-url.js";
 import { erroredChecks } from "./errored-checks.js";
 import type { AuditReport, Finding, Fix, Severity } from "../types/index.js";
 
@@ -15,6 +16,7 @@ interface SarifRule {
   id: string;
   shortDescription: { text: string };
   help: { text: string };
+  helpUri?: string;
 }
 
 // A URL audit has no source file, so the page URL is the artifact location.
@@ -33,10 +35,12 @@ function collectRules(findings: Finding[], fixes: Fix[]): SarifRule[] {
     .values()
     .map((finding) => {
       const fix = fixByRule.get(finding.rule_id);
+      const helpUri = linkableDocsUrl(fix?.docs_url ?? finding.docs_url);
       return {
         id: finding.rule_id,
         shortDescription: { text: fix?.title ?? finding.title },
         help: { text: fix?.recommendation ?? finding.recommendation },
+        ...(helpUri !== null && { helpUri }),
       };
     })
     .toArray();

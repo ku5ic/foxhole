@@ -1,8 +1,10 @@
 import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { describe, it, expect } from "vitest";
+import { z } from "zod";
 
 import {
   mapAxeViolationToFindings,
@@ -32,6 +34,23 @@ function makeViolation(overrides: Partial<AxeViolation> = {}): AxeViolation {
     ...overrides,
   };
 }
+
+describe("mapAxeViolationToFindings - docs link", () => {
+  const axeVersion = z
+    .object({ version: z.string() })
+    .parse(createRequire(import.meta.url)("axe-core/package.json")).version;
+  const majorMinor = axeVersion.split(".").slice(0, 2).join(".");
+
+  it("links the rule to Deque's page for the installed axe-core version", () => {
+    const [finding] = mapAxeViolationToFindings(makeViolation({ id: "image-alt" }), PAGE_URL);
+    expect(finding?.docs_url).toBe(`https://dequeuniversity.com/rules/axe/${majorMinor}/image-alt`);
+  });
+
+  it("gives a rule with an unreadable id no link", () => {
+    const [finding] = mapAxeViolationToFindings(makeViolation({ id: "Image Alt!" }), PAGE_URL);
+    expect(finding?.docs_url).toBeNull();
+  });
+});
 
 describe("mapAxeViolationToFindings - catalog hit", () => {
   it("uses catalog severity for a catalogued rule", () => {

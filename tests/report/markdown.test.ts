@@ -583,6 +583,34 @@ describe("renderMarkdownReport inline values", () => {
   });
 });
 
+describe("renderMarkdownReport docs links", () => {
+  const docsUrl = "https://dequeuniversity.com/rules/axe/4.14/image-alt";
+
+  it("links each fix and finding to its rule's docs", () => {
+    const report = makeReport([
+      makePage([okCategory()], [makeFinding({ rule_id: "a11y/image-alt", docs_url: docsUrl })]),
+    ]);
+    report.prioritized_fixes = [makeFix({ docs_url: docsUrl })];
+
+    const output = renderMarkdownReport(report);
+
+    expect(output).toContain(`**Docs:** [a11y/image-alt](${docsUrl})`);
+    expect(output.split(`(${docsUrl})`)).toHaveLength(3);
+  });
+
+  it("does not link a docs_url from a report file that is not a plain https URL", () => {
+    const report = makeReport([makePage([okCategory()])]);
+    report.prioritized_fixes = [
+      makeFix({ docs_url: "javascript:alert(1)" }),
+      makeFix({ rank: 2, docs_url: "https://example.com/a) [x](https://evil.example" }),
+    ];
+
+    const output = renderMarkdownReport(report);
+
+    expect(output).not.toContain("**Docs:**");
+  });
+});
+
 describe("renderMarkdownSummary", () => {
   it("keeps the score, categories and fixes and leaves out findings, metrics and run details", () => {
     const report = {

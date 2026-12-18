@@ -197,6 +197,30 @@ describe("mapLighthouseAuditToFinding - catalog miss severity and docs", () => {
   });
 });
 
+describe("mapLighthouseAuditToFinding - docs link", () => {
+  it("takes the docs link from the audit's description, catalogued or not", () => {
+    const description =
+      "Slow. [Learn more](https://developer.chrome.com/docs/lighthouse/performance/render-blocking-resources/).";
+    const catalogued = mapLighthouseAuditToFinding(makeAudit({ description }), PAGE_URL);
+    const uncatalogued = mapLighthouseAuditToFinding(
+      makeAudit({ id: "unknown-audit", description }),
+      PAGE_URL,
+    );
+    const docsUrl =
+      "https://developer.chrome.com/docs/lighthouse/performance/render-blocking-resources/";
+    expect(catalogued?.docs_url).toBe(docsUrl);
+    expect(uncatalogued?.docs_url).toBe(docsUrl);
+  });
+
+  it("gives an audit whose description has no https link none", () => {
+    const finding = mapLighthouseAuditToFinding(
+      makeAudit({ description: "Slow. [Learn more](http://example.com/docs)." }),
+      PAGE_URL,
+    );
+    expect(finding?.docs_url).toBeNull();
+  });
+});
+
 describe("mapLighthouseAuditToFinding - catalog miss fallback", () => {
   it("uses generic recommendation referencing audit id when not catalogued", () => {
     const finding = mapLighthouseAuditToFinding(

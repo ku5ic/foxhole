@@ -1,3 +1,4 @@
+import { linkableDocsUrl } from "./docs-url.js";
 import { CATEGORY_LABELS } from "./labels.js";
 import { wasRequested } from "./requested.js";
 import { severitySchema } from "../types/schema.js";
@@ -39,6 +40,11 @@ function sanitizeUnlinkedText(text: string): string {
 // A code span ends at a backtick and a block at a line break, so neither may appear inside one.
 function inlineCode(text: string): string {
   return `\`${text.replaceAll(LINE_BREAK, " ").replaceAll("`", "")}\``;
+}
+
+function docsLines(ruleId: string, docsUrl: string | null): string[] {
+  const url = linkableDocsUrl(docsUrl);
+  return url === null ? [] : [`**Docs:** [${sanitizeMarkdownText(ruleId)}](${url})`];
 }
 
 function formatMs(ms: number): string {
@@ -179,6 +185,7 @@ function renderFixes(fixes: Fix[]): string {
       ...(fix.recommendation === ""
         ? []
         : [`**Fix:** ${sanitizeMarkdownText(fix.recommendation)}`, ""]),
+      ...docsLines(fix.rule_id, fix.docs_url).flatMap((line) => [line, ""]),
       `Resolves: ${sanitizeUnlinkedText(fix.finding_ids.join(", "))}`,
       "",
       "---",
@@ -205,7 +212,13 @@ function renderFinding(finding: Finding): string[] {
     const { file, line, column } = finding.source;
     lines.push(`**Source:** ${sanitizeUnlinkedText(file)}:${String(line)}:${String(column)}`);
   }
-  lines.push(`**Recommendation:** ${sanitizeMarkdownText(finding.recommendation)}`, "", "---", "");
+  lines.push(
+    `**Recommendation:** ${sanitizeMarkdownText(finding.recommendation)}`,
+    ...docsLines(finding.rule_id, finding.docs_url),
+    "",
+    "---",
+    "",
+  );
   return lines;
 }
 

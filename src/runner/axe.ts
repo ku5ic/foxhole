@@ -115,6 +115,7 @@ function mapAxeViolationToFindings(violation: AxeViolation, pageUrl: string): Fi
     category: "a11y" as const,
     ruleId: `a11y/${id}`,
     pageUrl,
+    docsUrl: id === UNREADABLE_RULE_ID ? null : axeDocsUrl(id),
     impact: violation.impact ?? null,
   };
 
@@ -139,7 +140,7 @@ function mapAxeViolationToFindings(violation: AxeViolation, pageUrl: string): Fi
 }
 
 // Read on the first a11y check, then kept for the rest of the process.
-const axeSourceCache: { source?: string } = {};
+const axeSourceCache: { source?: string; docsBase?: string } = {};
 
 // Resolved the way Node resolves imports, so a hoisted install finds axe-core beside foxhole.
 function readAxeSource(): string {
@@ -148,6 +149,22 @@ function readAxeSource(): string {
     "utf8",
   );
   return axeSourceCache.source;
+}
+
+const axePackageSchema = z.object({ version: z.string() });
+
+// Deque's rule pages, versioned the way axe builds its own helpUrl (major.minor). axe's helpUrl
+// itself comes back from the audited page, so foxhole builds the link from the installed version.
+function readAxeDocsBase(): string {
+  const { version } = axePackageSchema.parse(
+    createRequire(import.meta.url)("axe-core/package.json"),
+  );
+  return `https://dequeuniversity.com/rules/axe/${version.split(".").slice(0, 2).join(".")}/`;
+}
+
+function axeDocsUrl(ruleId: string): string {
+  axeSourceCache.docsBase ??= readAxeDocsBase();
+  return `${axeSourceCache.docsBase}${ruleId}`;
 }
 
 async function runAxe(page: Page, pageUrl: string): Promise<AxeRunnerResult> {
