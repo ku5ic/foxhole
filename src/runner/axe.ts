@@ -6,21 +6,24 @@ import { z } from "zod";
 
 import { RunnerError } from "../errors.js";
 import { catalog, catalogText } from "../catalog/index.js";
+import { domSourceReader, parseSourceCandidate } from "./dom-source.js";
 import { buildSemanticPath, buildTextFingerprint } from "./finding-id.js";
 import { makeFinding } from "./make-finding.js";
 import { parseEngineOutput } from "./parse-output.js";
 import type { MakeFindingArgs } from "./make-finding.js";
 import { plainRuleId, sanitizeSelector } from "./sanitize.js";
-import type { Finding, Severity } from "../types/index.js";
+import type { RunnerFinding, Severity, SourceMapsMode } from "../types/index.js";
 
 interface AxeRunnerResult {
-  findings: Finding[];
+  findings: RunnerFinding[];
 }
 
 const axeNodeSchema = z.object({
   target: z.array(z.string()),
   html: z.string(),
   failureSummary: z.string().optional(),
+  // The page script's read of the element's source, checked on its own by parseSourceCandidate.
+  source: z.unknown().optional(),
 });
 
 // axe's failure summary comes back from the audited page, so a page could pad it to megabytes.
@@ -112,7 +115,7 @@ function describeAxeRule(id: string, violation: AxeViolation): AxeRuleText {
   };
 }
 
-function mapAxeViolationToFindings(violation: AxeViolation, pageUrl: string): Finding[] {
+function mapAxeViolationToFindings(violation: AxeViolation, pageUrl: string): RunnerFinding[] {
   const id = plainRuleId(violation.id, UNREADABLE_RULE_ID);
   const shared = {
     ...describeAxeRule(id, violation),
@@ -140,6 +143,7 @@ function mapAxeViolationToFindings(violation: AxeViolation, pageUrl: string): Fi
       semanticPath: buildSemanticPath(node.html),
       selector: selectorRaw === undefined ? null : sanitizeSelector(selectorRaw),
       detail: node.failureSummary?.slice(0, MAX_DETAIL_LENGTH) ?? null,
+      sourceCandidate: parseSourceCandidate(node.source),
     });
   });
 }
@@ -172,18 +176,41 @@ function axeDocsUrl(ruleId: string): string {
   return `${axeSourceCache.docsBase}${ruleId}`;
 }
 
-async function runAxe(page: Page, pageUrl: string): Promise<AxeRunnerResult> {
+// Each node's element is found by its raw target while the page still holds it: the sanitized
+// selector a finding keeps has lost its combinators. A target of more than one selector reaches
+// into a frame or shadow root, and is not looked up.
+function axeScript(sourceMaps: SourceMapsMode): string {
+  return `
+    (async () => {
+      const readSource = ${domSourceReader(sourceMaps)};
+      const sourceOf = (target) => {
+        try {
+          const element = target.length === 1 ? document.querySelector(target[0]) : null;
+          return element ? readSource(element) : null;
+        } catch {
+          return null;
+        }
+      };
+      const result = await window.axe.run();
+      for (const violation of result.violations) {
+        for (const node of violation.nodes) node.source = sourceOf(node.target);
+      }
+      return result.violations;
+    })()
+  `;
+}
+
+async function runAxe(
+  page: Page,
+  pageUrl: string,
+  sourceMaps: SourceMapsMode,
+): Promise<AxeRunnerResult> {
   const axeSource = readAxeSource();
 
   try {
     await page.addScriptTag({ content: axeSource });
 
-    const rawViolations: unknown = await page.evaluate(`
-      (async () => {
-        const result = await window.axe.run();
-        return result.violations;
-      })()
-    `);
+    const rawViolations: unknown = await page.evaluate(axeScript(sourceMaps));
 
     const violations = parseAxeViolations(rawViolations);
     const findings = violations.flatMap((violation) =>

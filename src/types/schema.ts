@@ -16,6 +16,16 @@ const sourceLocationSchema = z.object({
   snippet: z.string().nullable(),
 });
 
+// Where a runner read an element's source from a framework's dev metadata, before src/audit/
+// verifies it. It comes from the audited page, so every field is bounded. A Vue candidate has no
+// line; its element id stands in for one. Never part of a report.
+const sourceCandidateSchema = z.object({
+  file: z.string().min(1).max(1024),
+  line: z.number().int().positive().nullable(),
+  column: z.number().int().positive().nullable(),
+  element_id: z.string().max(256).nullable(),
+});
+
 const findingSchema = z.object({
   id: z.string(),
   category: checkCategorySchema,
@@ -197,6 +207,7 @@ export {
   outputFormatSchema,
   sourceMapsModeSchema,
   sourceLocationSchema,
+  sourceCandidateSchema,
   findingSchema,
   fixSchema,
   categorySummarySchema,

@@ -5,25 +5,23 @@ import { z } from "zod";
 import { RunnerError } from "../errors.js";
 import { catalog, catalogText } from "../catalog/index.js";
 import type { CatalogText } from "../catalog/index.js";
+import { domSourceReader, parseSourceCandidate } from "./dom-source.js";
 import { buildSemanticPath, buildTextFingerprint } from "./finding-id.js";
 import { makeFinding } from "./make-finding.js";
 import { parseEngineOutput } from "./parse-output.js";
 import { plainRuleId, sanitizeSelector } from "./sanitize.js";
-import type { Finding } from "../types/index.js";
+import type { RunnerFinding, SourceMapsMode } from "../types/index.js";
 
 interface SemanticRunnerResult {
-  findings: Finding[];
-}
-
-interface SemanticCheckResult {
-  check: string;
-  issues: { selector: string | null; detail: string; outerHTML: string | null }[];
+  findings: RunnerFinding[];
 }
 
 const semanticIssueSchema = z.object({
   selector: z.string().nullable(),
   detail: z.string(),
   outerHTML: z.string().nullable(),
+  // The page script's read of the element's source, checked on its own by parseSourceCandidate.
+  source: z.unknown().optional(),
 });
 
 const semanticCheckResultSchema = z.object({
@@ -33,11 +31,21 @@ const semanticCheckResultSchema = z.object({
 
 const semanticResultsSchema = z.array(semanticCheckResultSchema);
 
+type SemanticCheckResult = z.infer<typeof semanticCheckResultSchema>;
+
 function parseSemanticResults(raw: unknown): SemanticCheckResult[] {
   return parseEngineOutput(semanticResultsSchema, raw, "semantic check output");
 }
 
-const SEMANTIC_CHECKS_SCRIPT = `(() => {
+// Called with the source reader. Every issue reads its element's source while the script still
+// holds the element, since the tag-name selector an issue keeps can't find it again.
+const SEMANTIC_CHECKS_SCRIPT = `(readSource) => {
+  const issue = (element, selector, detail) => ({
+    selector,
+    detail,
+    outerHTML: element.outerHTML.slice(0, 500),
+    source: readSource(element),
+  });
   const checks = [];
 
   const h1s = document.querySelectorAll("h1");
@@ -46,11 +54,7 @@ const SEMANTIC_CHECKS_SCRIPT = `(() => {
   } else if (h1s.length > 1) {
     checks.push({
       check: "multiple-h1",
-      issues: Array.from(h1s).slice(1).map(el => ({
-        selector: el.tagName.toLowerCase(),
-        detail: "Page has more than one h1 element",
-        outerHTML: el.outerHTML.slice(0, 500)
-      }))
+      issues: Array.from(h1s).slice(1).map(el => issue(el, el.tagName.toLowerCase(), "Page has more than one h1 element"))
     });
   }
 
@@ -61,7 +65,7 @@ const SEMANTIC_CHECKS_SCRIPT = `(() => {
     if (prevLevel > 0 && level > prevLevel + 1) {
       checks.push({
         check: "skipped-heading-level",
-        issues: [{ selector: heading.tagName.toLowerCase(), detail: "Heading level skipped from h" + prevLevel + " to h" + level, outerHTML: heading.outerHTML.slice(0, 500) }]
+        issues: [issue(heading, heading.tagName.toLowerCase(), "Heading level skipped from h" + prevLevel + " to h" + level)]
       });
     }
     prevLevel = level;
@@ -72,7 +76,7 @@ const SEMANTIC_CHECKS_SCRIPT = `(() => {
   for (const el of interactives) {
     const text = (el.textContent || "").trim() || el.getAttribute("aria-label") || el.getAttribute("title") || "";
     if (text === "") {
-      noText.push({ selector: el.tagName.toLowerCase(), detail: el.tagName.toLowerCase() + " has no accessible text", outerHTML: el.outerHTML.slice(0, 500) });
+      noText.push(issue(el, el.tagName.toLowerCase(), el.tagName.toLowerCase() + " has no accessible text"));
     }
   }
   if (noText.length > 0) checks.push({ check: "interactive-no-text", issues: noText });
@@ -87,7 +91,7 @@ const SEMANTIC_CHECKS_SCRIPT = `(() => {
     const hasAriaLabelledBy = input.getAttribute("aria-labelledby") !== null;
     const wrappedInLabel = input.closest("label") !== null;
     if (!hasLabel && !hasAriaLabel && !hasAriaLabelledBy && !wrappedInLabel) {
-      unlabeled.push({ selector: input.tagName.toLowerCase(), detail: "Form input has no associated label", outerHTML: input.outerHTML.slice(0, 500) });
+      unlabeled.push(issue(input, input.tagName.toLowerCase(), "Form input has no associated label"));
     }
   }
   if (unlabeled.length > 0) checks.push({ check: "input-no-label", issues: unlabeled });
@@ -96,7 +100,7 @@ const SEMANTIC_CHECKS_SCRIPT = `(() => {
   const noAlt = [];
   for (const img of images) {
     if (!img.hasAttribute("alt")) {
-      noAlt.push({ selector: "img", detail: "Image has no alt attribute", outerHTML: img.outerHTML.slice(0, 500) });
+      noAlt.push(issue(img, "img", "Image has no alt attribute"));
     }
   }
   if (noAlt.length > 0) checks.push({ check: "img-no-alt", issues: noAlt });
@@ -105,13 +109,13 @@ const SEMANTIC_CHECKS_SCRIPT = `(() => {
   const noKeyboard = [];
   for (const el of fakeButtons) {
     if (!el.hasAttribute("tabindex")) {
-      noKeyboard.push({ selector: el.tagName.toLowerCase() + '[role="button"]', detail: "Element with role=button has no tabindex for keyboard access", outerHTML: el.outerHTML.slice(0, 500) });
+      noKeyboard.push(issue(el, el.tagName.toLowerCase() + '[role="button"]', "Element with role=button has no tabindex for keyboard access"));
     }
   }
   if (noKeyboard.length > 0) checks.push({ check: "fake-button-no-keyboard", issues: noKeyboard });
 
   return checks;
-})()`;
+}`;
 
 // What a check name becomes when the audited page rewrote it into something other than a plain id.
 const UNREADABLE_CHECK = "unknown-check";
@@ -122,7 +126,10 @@ function uncatalogedCheckTitle(check: string): string {
     : `Semantic check ${check} failed`;
 }
 
-function mapSemanticResultToFindings(result: SemanticCheckResult, pageUrl: string): Finding[] {
+function mapSemanticResultToFindings(
+  result: SemanticCheckResult,
+  pageUrl: string,
+): RunnerFinding[] {
   const check = plainRuleId(result.check, UNREADABLE_CHECK);
   const ruleId = `semantic/${check}`;
   const entry = catalog[ruleId];
@@ -147,13 +154,20 @@ function mapSemanticResultToFindings(result: SemanticCheckResult, pageUrl: strin
       textFingerprint,
       semanticPath,
       selector: issue.selector === null ? null : sanitizeSelector(issue.selector),
+      sourceCandidate: parseSourceCandidate(issue.source),
     });
   });
 }
 
-async function runSemanticChecks(page: Page, pageUrl: string): Promise<SemanticRunnerResult> {
+async function runSemanticChecks(
+  page: Page,
+  pageUrl: string,
+  sourceMaps: SourceMapsMode,
+): Promise<SemanticRunnerResult> {
   try {
-    const rawResults: unknown = await page.evaluate(SEMANTIC_CHECKS_SCRIPT);
+    const rawResults: unknown = await page.evaluate(
+      `(${SEMANTIC_CHECKS_SCRIPT})(${domSourceReader(sourceMaps)})`,
+    );
     const results = parseSemanticResults(rawResults);
 
     const findings = results.flatMap((result) => mapSemanticResultToFindings(result, pageUrl));

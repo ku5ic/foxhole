@@ -3,6 +3,7 @@ import type { RunnerLog } from "../runner/log.js";
 import { pageKey } from "../runner/finding-id.js";
 import { readAuditReport } from "./read-report.js";
 import { scorePage, scoreReport } from "./score.js";
+import { withoutSourceCandidates } from "./source-location.js";
 import type { ScorePageOptions } from "./score.js";
 import { prioritizeFindings } from "./prioritize.js";
 import { summarizeReport } from "./summarize.js";
@@ -130,7 +131,8 @@ async function auditUrls(
   );
   const startTime = Date.now();
 
-  const rawPages = await runAudit({ ...options, urls: normalizedUrls, actions });
+  const runnerPages = await runAudit({ ...options, urls: normalizedUrls, actions });
+  const rawPages = runnerPages.map((page) => withoutSourceCandidates(page));
 
   const scoreOptions: ScorePageOptions = {
     requestedChecks: options.checks,

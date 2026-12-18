@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 
-import type { PageResult } from "../types/index.js";
+import type { RunnerPageResult } from "../types/index.js";
 
 interface FindingIdInput {
   pageUrl: string;
@@ -32,7 +32,7 @@ function computeFindingId(input: FindingIdInput): string {
 
 // Identical findings, on one page or on the same path of two origins, share an ID. Each repeat
 // in report order gets that ID hashed with its occurrence index, so the first keeps its ID.
-function disambiguateFindingIds(pages: PageResult[]): PageResult[] {
+function disambiguateFindingIds(pages: RunnerPageResult[]): RunnerPageResult[] {
   const seen = new Map<string, number>();
   return pages.map((page) => ({
     ...page,

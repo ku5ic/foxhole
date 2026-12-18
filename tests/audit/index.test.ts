@@ -4,6 +4,7 @@ import { buildAuditReport } from "../../src/audit/index.js";
 import { readAuditReport } from "../../src/audit/read-report.js";
 import { runAudit } from "../../src/runner/index.js";
 import { serveStaticBuild } from "../../src/server/static.js";
+import type { RunnerPageResult } from "../../src/types/index.js";
 import {
   AUDIT_DEFAULTS,
   erroredCategory,
@@ -94,6 +95,25 @@ describe("buildAuditReport passed", () => {
     });
 
     expect(report.meta.passed).toBe(false);
+  });
+});
+
+describe("buildAuditReport source candidates", () => {
+  it("keeps the runner's source candidate out of the report", async () => {
+    const candidate = { file: "src/App.svelte", line: 3, column: 5, element_id: null };
+    const page: RunnerPageResult = {
+      ...makePageResult({ url: "https://example.com/" }),
+      findings: [{ ...makeFinding(), source_candidate: candidate }],
+    };
+    vi.mocked(runAudit).mockResolvedValue([page]);
+
+    const report = await buildAuditReport({
+      ...BASE_OPTIONS,
+      inputMode: "url",
+      urls: ["https://example.com"],
+    });
+
+    expect(report.pages[0]?.findings[0]).not.toHaveProperty("source_candidate");
   });
 });
 

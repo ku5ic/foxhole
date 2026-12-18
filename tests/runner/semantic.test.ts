@@ -250,3 +250,29 @@ describe("uncatalogued check", () => {
     expect(finding?.rule_id).toBe("semantic/unknown-check");
   });
 });
+
+function issueWithSource(source: unknown): SemanticCheckResult["issues"] {
+  return [{ selector: "img", detail: "Image has no alt attribute", outerHTML: "<img>", source }];
+}
+
+describe("source candidate", () => {
+  const candidate = { file: "src/App.svelte", line: 3, column: 5, element_id: null };
+
+  it("keeps the candidate the page read from the issue's element", () => {
+    const [finding] = mapSemanticResultToFindings(
+      makeResult("img-no-alt", issueWithSource(candidate)),
+      PAGE_URL,
+    );
+
+    expect(finding?.source_candidate).toEqual(candidate);
+  });
+
+  it("keeps none for a malformed candidate", () => {
+    const [finding] = mapSemanticResultToFindings(
+      makeResult("img-no-alt", issueWithSource({ file: "src/App.svelte", line: -1 })),
+      PAGE_URL,
+    );
+
+    expect(finding?.source_candidate).toBeUndefined();
+  });
+});

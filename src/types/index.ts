@@ -15,6 +15,7 @@ import type {
   runDiffSchema,
   runMetaSchema,
   severitySchema,
+  sourceCandidateSchema,
   sourceLocationSchema,
   sourceMapsModeSchema,
   storageStateSchema,
@@ -29,6 +30,9 @@ export type CategoryStatus = z.infer<typeof categoryStatusSchema>;
 export type InputMode = z.infer<typeof inputModeSchema>;
 export type SourceLocation = z.infer<typeof sourceLocationSchema>;
 export type Finding = z.infer<typeof findingSchema>;
+export type SourceCandidate = z.infer<typeof sourceCandidateSchema>;
+// A finding as a runner returns it: src/audit/ turns the candidate into `source` and removes it.
+export type RunnerFinding = Finding & { source_candidate?: SourceCandidate };
 export type Fix = z.infer<typeof fixSchema>;
 export type CategorySummary = z.infer<typeof categorySummarySchema>;
 export type PerformanceMetrics = z.infer<typeof performanceMetricsSchema>;
@@ -43,3 +47,4 @@ export type StorageState = z.infer<typeof storageStateSchema>;
 export type PageAction = z.infer<typeof pageActionSchema>;
 
 export type PageStatus = PageResult["status"];
+export type RunnerPageResult = Omit<PageResult, "findings"> & { findings: RunnerFinding[] };

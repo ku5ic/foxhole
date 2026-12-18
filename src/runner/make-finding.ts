@@ -1,5 +1,11 @@
 import { computeFindingId } from "./finding-id.js";
-import type { CheckCategory, Effort, Finding, Severity } from "../types/index.js";
+import type {
+  CheckCategory,
+  Effort,
+  RunnerFinding,
+  Severity,
+  SourceCandidate,
+} from "../types/index.js";
 
 interface MakeFindingArgs {
   category: CheckCategory;
@@ -18,9 +24,10 @@ interface MakeFindingArgs {
   kind?: "framework" | "application" | null;
   docsUrl?: string | null;
   detail?: string | null;
+  sourceCandidate?: SourceCandidate | null;
 }
 
-function makeFinding(args: MakeFindingArgs): Finding {
+function makeFinding(args: MakeFindingArgs): RunnerFinding {
   return {
     id: computeFindingId({
       pageUrl: args.pageUrl,
@@ -44,6 +51,7 @@ function makeFinding(args: MakeFindingArgs): Finding {
     accepted: false,
     docs_url: args.docsUrl ?? null,
     detail: args.detail ?? null,
+    ...(args.sourceCandidate && { source_candidate: args.sourceCandidate }),
   };
 }
 

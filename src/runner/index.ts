@@ -21,14 +21,15 @@ import { withTimeout } from "./timeout.js";
 import type {
   CategorySummary,
   CheckCategory,
-  Finding,
   PageAction,
   PageResult,
   PerformanceMetrics,
+  RunnerFinding,
+  RunnerPageResult,
 } from "../types/index.js";
 
 interface CheckOutcome {
-  findings: Finding[];
+  findings: RunnerFinding[];
   metricsPatch?: Partial<PerformanceMetrics>;
 }
 
@@ -70,8 +71,12 @@ const PERF_AFTER_ACTIONS =
 
 const CHECK_RUNNERS: Record<CheckCategory, CheckRunner> = {
   a11y: {
-    run: async ({ page, url }) => {
-      const { findings } = await withTimeout(runAxe(page, url), AXE_TIMEOUT_MS, "axe-core");
+    run: async ({ page, url, options }) => {
+      const { findings } = await withTimeout(
+        runAxe(page, url, options.sourceMaps),
+        AXE_TIMEOUT_MS,
+        "axe-core",
+      );
       return { findings };
     },
   },
@@ -87,9 +92,9 @@ const CHECK_RUNNERS: Record<CheckCategory, CheckRunner> = {
     reloadsPage: PERF_AFTER_ACTIONS,
   },
   semantic: {
-    run: async ({ page, url }) => {
+    run: async ({ page, url, options }) => {
       const { findings } = await withTimeout(
-        runSemanticChecks(page, url),
+        runSemanticChecks(page, url, options.sourceMaps),
         SEMANTIC_TIMEOUT_MS,
         "Semantic checks",
       );
@@ -139,18 +144,20 @@ async function navigate(page: Page, url: string, log: RunnerLog): Promise<void> 
 }
 
 // A finding's rule_id is its catalog key, so a rule the catalog lacks shows here once per check.
-function logCatalogGaps(findings: Finding[], log: RunnerLog): void {
+function logCatalogGaps(findings: RunnerFinding[], log: RunnerLog): void {
   const missing = new Set(
     findings.map((finding) => finding.rule_id).filter((id) => catalog[id] === undefined),
   );
   for (const ruleId of missing) log.debug(`catalog gap: ruleId=${ruleId}`);
 }
 
-async function runChecks(
-  context: PageContext,
-): Promise<{ findings: Finding[]; metrics: PerformanceMetrics; unscored: CategorySummary[] }> {
+async function runChecks(context: PageContext): Promise<{
+  findings: RunnerFinding[];
+  metrics: PerformanceMetrics;
+  unscored: CategorySummary[];
+}> {
   const { options } = context;
-  const findings: Finding[] = [];
+  const findings: RunnerFinding[] = [];
   const unscored: CategorySummary[] = [];
   let metrics = emptyMetrics();
 
@@ -201,7 +208,7 @@ async function auditPage(
   session: BrowserSession,
   options: RunnerOptions,
   mapCache: SourceMapCache,
-): Promise<PageResult> {
+): Promise<RunnerPageResult> {
   const setup = {
     origin: new URL(url).origin,
     headers: options.headers,
@@ -252,7 +259,7 @@ async function auditSinglePage(
   options: RunnerOptions,
   acquireSession: () => Promise<BrowserSession>,
   mapCache: SourceMapCache,
-): Promise<PageResult> {
+): Promise<RunnerPageResult> {
   const startTime = Date.now();
   options.log.progress(`Auditing ${url}`);
   try {
@@ -290,7 +297,7 @@ async function runWithConcurrency<T>(
   return results;
 }
 
-async function runAudit(options: RunnerOptions): Promise<PageResult[]> {
+async function runAudit(options: RunnerOptions): Promise<RunnerPageResult[]> {
   if (options.concurrency > 1 && options.checks.includes("perf")) {
     options.log.warn(
       "warning: --concurrency > 1 with perf checks produces noisier Lighthouse scores",

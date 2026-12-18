@@ -344,3 +344,30 @@ describe("parseAxeViolations", () => {
     expect(() => parseAxeViolations([bad])).toThrow(RunnerError);
   });
 });
+
+function withSource(source: unknown): AxeViolation {
+  return makeViolation({ nodes: [{ target: ["img.hero"], html: "<img>", source }] });
+}
+
+describe("mapAxeViolationToFindings - source candidate", () => {
+  const candidate = { file: "src/App.svelte", line: 3, column: 5, element_id: null };
+
+  it("keeps the candidate the page read from the node's element", () => {
+    const [finding] = mapAxeViolationToFindings(withSource(candidate), PAGE_URL);
+
+    expect(finding?.source_candidate).toEqual(candidate);
+  });
+
+  it("keeps none for a malformed candidate", () => {
+    const [finding] = mapAxeViolationToFindings(withSource({ file: 7 }), PAGE_URL);
+
+    expect(finding?.source_candidate).toBeUndefined();
+  });
+
+  it("gives a finding the same ID with or without a candidate", () => {
+    const [located] = mapAxeViolationToFindings(withSource(candidate), PAGE_URL);
+    const [bare] = mapAxeViolationToFindings(withSource(undefined), PAGE_URL);
+
+    expect(located?.id).toBe(bare?.id);
+  });
+});
