@@ -72,6 +72,25 @@ describe("findSourceMapUrl", () => {
     expect(findSourceMapUrl(SCRIPT, {}, "x()\n//# sourceMappingURL=app.js.map\n")).toBe(MAP_URL);
   });
 
+  it("reads a comment that follows code on the same line", () => {
+    expect(findSourceMapUrl(SCRIPT, {}, "run();//# sourceMappingURL=app.js.map")).toBe(MAP_URL);
+  });
+
+  it("finds none when the comment's URL is followed by more text", () => {
+    expect(findSourceMapUrl(SCRIPT, {}, "//# sourceMappingURL=app.js.map trailing")).toBeNull();
+  });
+
+  // A page controls the line, and an inline map can make it megabytes long, so the scan must
+  // stay linear. A backtracking regex took over a second on this 78 KB line.
+  it("scans a hostile last line in linear time", () => {
+    const line = `${"//#sourceMappingURL=".repeat(4000)}\rx`;
+
+    const start = performance.now();
+    findSourceMapUrl(SCRIPT, {}, line);
+
+    expect(performance.now() - start).toBeLessThan(100);
+  });
+
   it("finds none when neither names a map", () => {
     expect(findSourceMapUrl(SCRIPT, {}, "x()")).toBeNull();
     expect(findSourceMapUrl(SCRIPT, {}, null)).toBeNull();

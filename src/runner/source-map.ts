@@ -13,7 +13,21 @@ const UNCOMPRESSED = new Set(["", "identity"]);
 
 // ECMA-426: the sourcemap header wins over the comment; x-sourcemap is its deprecated spelling.
 const MAP_HEADERS = ["sourcemap", "x-sourcemap"] as const;
-const MAP_COMMENT = /\/\/[#@][ \t]*sourceMappingURL=(\S+)[ \t]*$/;
+const MAP_COMMENT_MARKER = "sourceMappingURL=";
+const MAP_COMMENT_OPENERS = ["//#", "//@"] as const;
+
+// The URL a closing `//# sourceMappingURL=<url>` comment names, or null. The page controls this
+// line and an inline map makes it megabytes long, so it is scanned with lastIndexOf. A regex
+// over it backtracks quadratically.
+function mapCommentUrl(line: string): string | null {
+  const trimmed = line.trimEnd();
+  const markerAt = trimmed.lastIndexOf(MAP_COMMENT_MARKER);
+  if (markerAt === -1) return null;
+  const opener = trimmed.slice(0, markerAt).trimEnd();
+  const url = trimmed.slice(markerAt + MAP_COMMENT_MARKER.length);
+  const opened = MAP_COMMENT_OPENERS.some((prefix) => opener.endsWith(prefix));
+  return opened && url !== "" && !/\s/.test(url) ? url : null;
+}
 
 // The map a script names, resolved against the script's URL, or null when it names none.
 function findSourceMapUrl(
@@ -23,7 +37,7 @@ function findSourceMapUrl(
 ): string | null {
   const fromHeader = MAP_HEADERS.map((name) => headers[name]).find((value) => value !== undefined);
   const lastLine = codeTail?.trimEnd().split("\n").at(-1) ?? "";
-  const named = fromHeader ?? MAP_COMMENT.exec(lastLine)?.[1] ?? "";
+  const named = fromHeader ?? mapCommentUrl(lastLine) ?? "";
   return named !== "" && URL.canParse(named, resourceUrl) ? new URL(named, resourceUrl).href : null;
 }
 
