@@ -15,6 +15,21 @@ import {
   skippedCategory,
 } from "../helpers/reports.js";
 
+describe("renderMarkdownReport accepted findings", () => {
+  it("tags only the findings the baseline accepted", () => {
+    const findings = [
+      makeFinding({ title: "Known problem", accepted: true }),
+      makeFinding({ title: "New problem" }),
+    ];
+
+    const report = makeReport([makePage([okCategory()], findings)]);
+    const output = renderMarkdownReport(report);
+
+    expect(output).toContain("#### [Minor] Known problem (accepted)\n");
+    expect(output).toContain("#### [Minor] New problem\n");
+  });
+});
+
 describe("renderMarkdownReport categories table", () => {
   it("renders ok categories with their numeric score and counts", () => {
     const report = makeReport([makePage([okCategory()])]);

@@ -92,6 +92,8 @@ function refusalFor(response: Response, origin: string): string | null {
 async function fetchMapText(mapUrl: string, context: MapFetchContext): Promise<string> {
   const page = await context.openPage();
   try {
+    // Chromium asks for gzip by default, and a compressed map's size is unknown until it is read.
+    await page.setExtraHTTPHeaders({ "accept-encoding": "identity" });
     const response = await page.goto(mapUrl);
     if (response === null) throw new SourceMapRefused("no response");
     const refusal = refusalFor(response, new URL(context.pageUrl).origin);

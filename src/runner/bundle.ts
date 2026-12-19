@@ -7,6 +7,7 @@ import { largestContributors } from "./chunk-contributors.js";
 import { buildTextFingerprint } from "./finding-id.js";
 import type { RunnerLog } from "./log.js";
 import { makeFinding } from "./make-finding.js";
+import { formatKb, sanitizeResourceUrl } from "./resource-label.js";
 import { findSourceMapUrl, loadSourceMap } from "./source-map.js";
 import type { MapFetchContext } from "./source-map.js";
 import { isLoopbackHostname } from "./network-guard.js";
@@ -98,22 +99,6 @@ function lastLine(body: Buffer): string {
   let end = body.length;
   while (end > 0 && TRAILING_WHITESPACE.has(body[end - 1] ?? NEWLINE)) end -= 1;
   return body.subarray(body.lastIndexOf(NEWLINE, end - 1) + 1, end).toString("utf8");
-}
-
-function formatKb(bytes: number): string {
-  return `${(bytes / 1024).toFixed(1)} KB`;
-}
-
-function sanitizeResourceUrl(rawUrl: string): string {
-  try {
-    const parsed = new URL(rawUrl);
-    const p = parsed.pathname;
-    return p.length > 200 ? p.slice(0, 200) : p;
-  } catch {
-    const qi = rawUrl.indexOf("?");
-    const path = qi === -1 ? rawUrl : rawUrl.slice(0, qi);
-    return path.length > 200 ? path.slice(0, 200) : path;
-  }
 }
 
 // Substrings matched against the URL path to identify framework-generated chunks.
@@ -263,11 +248,11 @@ function describeTotalJs(jsResources: ResourceInfo[], totalJs: number): string {
   if (frameworkBytes > 0) {
     const frameworkLabel =
       detectedFramework === null ? "framework" : `${detectedFramework} framework`;
-    return `Total JavaScript transferred is ${detail} (${formatKb(frameworkBytes)} ${frameworkLabel}, ${formatKb(totalJs - frameworkBytes)} application), which exceeds the 500 KB threshold.`;
+    return `Total uncompressed JavaScript is ${detail} (${formatKb(frameworkBytes)} ${frameworkLabel}, ${formatKb(totalJs - frameworkBytes)} application), which exceeds the 500 KB threshold.`;
   }
   return detectedFramework === null
-    ? `Total JavaScript transferred is ${detail}, which exceeds the 500 KB threshold.`
-    : `Total JavaScript transferred is ${detail}, which exceeds the 500 KB threshold. Detected a ${detectedFramework} app; a framework and application breakdown is not available for this build's chunk naming.`;
+    ? `Total uncompressed JavaScript is ${detail}, which exceeds the 500 KB threshold.`
+    : `Total uncompressed JavaScript is ${detail}, which exceeds the 500 KB threshold. Detected a ${detectedFramework} app; a framework and application breakdown is not available for this build's chunk naming.`;
 }
 
 function totalJsFindings(jsResources: ResourceInfo[], pageUrl: string): Finding[] {
@@ -312,7 +297,7 @@ function totalCssFindings(cssResources: ResourceInfo[], pageUrl: string): Findin
   return [
     makeBundleFinding(ruleId, {
       pageUrl,
-      description: `Total CSS transferred is ${formatKb(totalCss)}, which exceeds the 100 KB threshold.`,
+      description: `Total uncompressed CSS is ${formatKb(totalCss)}, which exceeds the 100 KB threshold.`,
       // Empty detail: ruleId + pageUrl already uniquely identify this single-instance finding.
       textFingerprint: buildTextFingerprint({ ruleId, detail: "" }),
     }),
@@ -517,7 +502,6 @@ export {
   classifyByContent,
   detectFramework,
   filterNomoduleResources,
-  sanitizeResourceUrl,
   hasPathExtension,
   measureResourceSize,
   measureJsWithClassification,

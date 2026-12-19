@@ -7,6 +7,13 @@ function countSentence(findings: Finding[], criticalCount: number): string {
   return `Found ${String(findings.length)} ${findings.length === 1 ? "issue" : "issues"}: ${String(criticalCount)} critical, ${String(majorCount)} major, ${String(minorCount)} minor.`;
 }
 
+function acceptedSentence(findings: Finding[]): string | null {
+  const accepted = findings.filter((finding) => finding.accepted).length;
+  return accepted === 0
+    ? null
+    : `The baseline accepted ${String(accepted)} of them, which the score leaves out.`;
+}
+
 function verdictSentence(criticalCount: number, passed: boolean): string | null {
   if (criticalCount > 0) {
     return `This build has ${String(criticalCount)} critical ${criticalCount === 1 ? "issue" : "issues"} that ${criticalCount === 1 ? "requires" : "require"} immediate attention.`;
@@ -31,10 +38,14 @@ function summarizeReport(
 ): string {
   const allFindings = pages.flatMap((p) => p.findings);
   const criticalCount = allFindings.filter((f) => f.severity === "critical").length;
+  const newCriticalCount = allFindings.filter(
+    (f) => f.severity === "critical" && !f.accepted,
+  ).length;
   const sentences = [
     `Audited ${String(pages.length)} ${pages.length === 1 ? "page" : "pages"} with an overall score of ${String(score)} out of 100.`,
     countSentence(allFindings, criticalCount),
-    verdictSentence(criticalCount, passed),
+    acceptedSentence(allFindings),
+    verdictSentence(newCriticalCount, passed),
     runnerErrorSentence(pages),
     excludeFramework
       ? "Framework findings were excluded from scoring (--exclude-framework)."

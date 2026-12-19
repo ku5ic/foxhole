@@ -2,6 +2,7 @@ import path from "node:path";
 
 import { linkableDocsUrl } from "./docs-url.js";
 import { erroredChecks } from "./errored-checks.js";
+import { findingLine } from "./labels.js";
 import { relativeSourcePath } from "./source-path.js";
 import type { AuditReport, Finding, Fix, Severity } from "../types/index.js";
 
@@ -74,7 +75,7 @@ function toResult(finding: Finding, ruleIndex: number): object {
     ruleId: finding.rule_id,
     ruleIndex,
     level: SARIF_LEVELS[finding.severity],
-    message: { text: finding.title },
+    message: { text: findingLine(finding) },
     locations: [findingLocation(finding)],
     partialFingerprints: { "foxholeFindingId/v1": finding.id },
     properties: {

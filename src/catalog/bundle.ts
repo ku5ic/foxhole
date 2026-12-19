@@ -10,8 +10,8 @@ const bundleCatalog = {
     default_severity: "major",
     default_effort: "high",
     wcag: null,
-    title_template: "Total JavaScript transfer size exceeds 500 KB",
-    description_template: "Total JavaScript transferred exceeds the 500 KB threshold.",
+    title_template: "Total JavaScript size exceeds 500 KB",
+    description_template: "Total uncompressed JavaScript exceeds the 500 KB threshold.",
     recommendation: "Split bundles, remove unused code, and lazy-load non-critical JavaScript.",
   },
   "bundle/large-javascript-chunk": {
@@ -34,8 +34,8 @@ const bundleCatalog = {
     default_severity: "minor",
     default_effort: "medium",
     wcag: null,
-    title_template: "Total CSS transfer size exceeds 100 KB",
-    description_template: "Total CSS transferred exceeds the 100 KB threshold.",
+    title_template: "Total CSS size exceeds 100 KB",
+    description_template: "Total uncompressed CSS exceeds the 100 KB threshold.",
     recommendation:
       "Remove unused CSS, split critical from non-critical styles, and load non-critical CSS asynchronously.",
   },

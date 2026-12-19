@@ -105,6 +105,8 @@ Lighthouse audits, for `binary`, `numeric` and `metricSavings` audits only (`src
 | above 0 (FCP, Speed Index)                  | `major`          |
 | 0 (insights, diagnostics, hidden audits)    | `minor`          |
 
+A catalogued audit drops to `minor` when Lighthouse estimates 0 savings for every metric it names and each of those metrics scores 0.9 or more. The metric check is there because Lighthouse, without simulated throttling, estimates 0 even for megabytes of unused JavaScript. TBT stands in for INP, which a lab run does not measure.
+
 **`default_effort`**
 
 One of: `"low"`, `"medium"`, `"high"`.

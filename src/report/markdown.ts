@@ -230,12 +230,14 @@ function renderFixes(fixes: Fix[]): string {
   return lines.join("\n");
 }
 
-function renderFinding(finding: Finding): string[] {
+function findingHeading(finding: Finding): string {
   const kindTag = finding.kind === "framework" ? " (framework)" : "";
-  const lines = [
-    `#### [${capitalize(finding.severity)}] ${sanitizeMarkdownText(finding.title)}${kindTag}`,
-    "",
-  ];
+  const acceptedTag = finding.accepted ? " (accepted)" : "";
+  return `#### [${capitalize(finding.severity)}] ${sanitizeMarkdownText(finding.title)}${kindTag}${acceptedTag}`;
+}
+
+function renderFinding(finding: Finding): string[] {
+  const lines = [findingHeading(finding), ""];
   if (finding.description) lines.push(sanitizeMarkdownText(finding.description), "");
   lines.push(`**Page:** ${sanitizeMarkdownText(finding.url)}`);
   if (finding.selector !== null && finding.selector !== "")

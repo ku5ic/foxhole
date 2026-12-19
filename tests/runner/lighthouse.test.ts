@@ -8,6 +8,7 @@ import lighthouse from "lighthouse";
 
 import {
   runLighthouse,
+  failingMetrics,
   mapLighthouseAuditToFinding,
   parseLighthouseResults,
   extractMetrics,
@@ -194,6 +195,59 @@ describe("mapLighthouseAuditToFinding - catalog miss severity and docs", () => {
     expect(finding?.recommendation).toContain(
       "https://developer.chrome.com/docs/lighthouse/performance/unknown-audit/",
     );
+  });
+});
+
+function savingsAudit(metricSavings: Record<string, number>): LighthouseAudit {
+  return makeAudit({ score: 0.5, scoreDisplayMode: "metricSavings", metricSavings });
+}
+
+function metric(id: string, score: number | null): LighthouseAudit {
+  return makeAudit({ id, score });
+}
+
+describe("mapLighthouseAuditToFinding - severity from savings", () => {
+  it("is minor when it saves nothing and every metric it affects passes", () => {
+    const finding = mapLighthouseAuditToFinding(savingsAudit({ FCP: 0, LCP: 0 }), PAGE_URL, 0, [
+      "CLS",
+    ]);
+    expect(finding?.severity).toBe("minor");
+  });
+
+  it.each([
+    ["it saves time on one metric", { FCP: 150, LCP: 0 }, []],
+    ["a metric it affects fails", { FCP: 0, LCP: 0 }, ["LCP"]],
+    ["Lighthouse estimates no savings for it", {}, []],
+  ])("keeps the catalog severity when %s", (_case, metricSavings, failingMetrics) => {
+    const finding = mapLighthouseAuditToFinding(
+      savingsAudit(metricSavings),
+      PAGE_URL,
+      0,
+      failingMetrics,
+    );
+    expect(finding?.severity).toBe("major");
+  });
+
+  it("reads a metric as failing below 0.9 or when it has no score", () => {
+    const audits = {
+      "first-contentful-paint": metric("first-contentful-paint", 0.9),
+      "largest-contentful-paint": metric("largest-contentful-paint", 0.89),
+      "cumulative-layout-shift": metric("cumulative-layout-shift", null),
+      "total-blocking-time": metric("total-blocking-time", 1),
+    };
+    expect(failingMetrics(audits)).toEqual(["LCP", "CLS"]);
+  });
+});
+
+describe("mapLighthouseAuditToFinding - detail", () => {
+  it("says which resource the audit means without changing the ID", () => {
+    const audit = makeAudit();
+    const details = { type: "table", items: [{ url: "https://example.com/app.css" }] };
+
+    const withDetails = mapLighthouseAuditToFinding({ ...audit, details }, PAGE_URL);
+
+    expect(withDetails?.detail).toBe("/app.css");
+    expect(withDetails?.id).toBe(mapLighthouseAuditToFinding(audit, PAGE_URL)?.id);
   });
 });
 

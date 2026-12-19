@@ -11,7 +11,7 @@ Breaking:
 - Usage errors, such as an unknown flag or command or a flag missing its value, exit 2 instead of 1.
 - MCP: `urls` and `checks` are arrays, tools return structured content and `isError` on failure, and follow-up tools take a `report_id` or `report_path` instead of report JSON.
 - MCP: the `config` input may name only the `foxhole.config.json` in the server's working directory.
-- Lighthouse 13 savings audits (unused JavaScript, render-blocking resources and the like) are now findings, so performance scores can drop.
+- Lighthouse 13 savings audits (unused JavaScript, render-blocking resources and the like) are now findings, so performance scores can drop. One that would save nothing on a page whose metrics already pass is minor.
 
 Added:
 
@@ -23,7 +23,7 @@ Added:
 - `--sitemap` and `--max-urls`.
 - MCP audits refuse private and link-local addresses, and loopback ports other than the audited origins, unless the config sets `allow_private_network`.
 - Fixes now carry a recommendation, and the catalog covers every axe-core rule enabled by default.
-- Findings link their rule's docs, and axe findings carry the engine's per-element failure summary as `detail`.
+- Findings link their rule's docs, axe findings carry the engine's per-element failure summary as `detail`, and Lighthouse findings name the files, elements or checks that failed.
 - On a `--build` run or a local dev server, axe and semantic findings point at their source line, with a snippet, read from Svelte 5, React 18 and Vue 3 dev builds.
 - A large JavaScript chunk's finding lists its five biggest original modules from its same-origin source map.
 - `--source-maps auto|on|off` and the `source_maps` config field.

@@ -1,3 +1,6 @@
+import type { LookupAddress } from "node:dns";
+import dns from "node:dns/promises";
+import { once } from "node:events";
 import http from "node:http";
 import net from "node:net";
 
@@ -210,6 +213,98 @@ describe("startNetworkGuard", () => {
     const afterwards = await getThroughProxy(guard.url, originUrl);
 
     expect(afterwards.status).toBe(200);
+  });
+});
+
+// A raw origin, for answers http.createServer refuses to send. Resolves with its first connection.
+async function startRawOrigin(
+  onRequest: (socket: net.Socket) => void,
+): Promise<{ url: string; connection: Promise<net.Socket>; close: () => void }> {
+  const server = net.createServer((socket) => {
+    socket.on("error", () => undefined);
+    socket.once("data", () => {
+      onRequest(socket);
+    });
+  });
+  const connection = new Promise<net.Socket>((resolve) => {
+    server.once("connection", resolve);
+  });
+  await new Promise<void>((resolve) => {
+    server.listen(0, "127.0.0.1", resolve);
+  });
+  const address = server.address();
+  if (address === null || typeof address === "string") throw new Error("raw origin has no port");
+  return {
+    url: `http://127.0.0.1:${String(address.port)}/`,
+    connection,
+    close: (): void => {
+      server.close();
+    },
+  };
+}
+
+// Each of these once threw outside any handler, which ended the whole MCP server.
+describe("startNetworkGuard when a side misbehaves", () => {
+  it("drops the upstream answer when the client has already gone", async () => {
+    const origin = await startRawOrigin((socket) => {
+      setTimeout(() => socket.write("HTTP/1.1 200 OK\r\ncontent-length: 100\r\n\r\npart"), 100);
+    });
+    const guard = await startNetworkGuard([origin.url]);
+    const client = http.get({
+      host: "127.0.0.1",
+      port: new URL(guard.url).port,
+      path: origin.url,
+    });
+    client.on("error", () => undefined);
+
+    const upstream = await origin.connection;
+    client.destroy();
+
+    await once(upstream, "close");
+    expect(upstream.destroyed).toBe(true);
+    await guard.close();
+    origin.close();
+  });
+
+  it("answers 502 to an upstream status HTTP does not allow", async () => {
+    const origin = await startRawOrigin((socket) => {
+      socket.write("HTTP/1.1 099 Odd\r\ncontent-length: 2\r\n\r\nok");
+    });
+    const guard = await startNetworkGuard([origin.url]);
+
+    const response = await getThroughProxy(guard.url, origin.url);
+
+    expect(response.status).toBe(502);
+    await guard.close();
+    origin.close();
+  });
+
+  it("closes the tunnel's upstream when the client reset it during the lookup", async () => {
+    const origin = await startRawOrigin(() => undefined);
+    const guard = await startNetworkGuard([origin.url]);
+    const answer = Promise.withResolvers<LookupAddress>();
+    const lookup = vi.spyOn(dns, "lookup").mockReturnValue(answer.promise);
+    const client = net.connect(Number(new URL(guard.url).port), "127.0.0.1", () => {
+      client.write(`CONNECT ${new URL(origin.url).host} HTTP/1.1\r\n\r\n`);
+    });
+
+    try {
+      await vi.waitFor(() => {
+        expect(lookup).toHaveBeenCalled();
+      });
+      client.resetAndDestroy();
+      await once(client, "close");
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      answer.resolve({ address: "127.0.0.1", family: 4 });
+
+      const upstream = await origin.connection;
+      await once(upstream, "close");
+      expect(upstream.destroyed).toBe(true);
+    } finally {
+      lookup.mockRestore();
+      await guard.close();
+      origin.close();
+    }
   });
 });
 

@@ -71,6 +71,20 @@ describe("renderJunitReport", () => {
     );
   });
 
+  it("says which resource a bundle finding means", () => {
+    const finding = makeFinding({
+      category: "bundle",
+      rule_id: "bundle/large-javascript-chunk",
+      title: "Single JavaScript resource exceeds 200 KB",
+      description: "/assets/app.js is 348.5 KB.",
+    });
+    const report = makeReport([makePage([okCategory({ category: "bundle" })], [finding])]);
+
+    expect(renderJunitReport(report)).toContain(
+      "Single JavaScript resource exceeds 200 KB: /assets/app.js is 348.5 KB.",
+    );
+  });
+
   it("passes a category with no findings", () => {
     const report = makeReport([makePage([okCategory({ findings_count: 0, major_count: 0 })])]);
 

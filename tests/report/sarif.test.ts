@@ -99,6 +99,25 @@ describe("renderSarifReport", () => {
     });
   });
 
+  it("says which resource a bundle finding means, and keeps the rule's text general", () => {
+    const finding = makeFinding({
+      category: "bundle",
+      rule_id: "bundle/large-javascript-chunk",
+      title: "Single JavaScript resource exceeds 200 KB",
+      description: "/assets/app.js is 348.5 KB.",
+    });
+    const report = makeReport([makePage([okCategory({ category: "bundle" })], [finding])]);
+
+    const run = parseSarif(renderSarifReport(report)).runs[0];
+
+    expect(run?.results[0]?.message.text).toBe(
+      "Single JavaScript resource exceeds 200 KB: /assets/app.js is 348.5 KB.",
+    );
+    expect(run?.tool.driver.rules[0]?.shortDescription.text).toBe(
+      "Single JavaScript resource exceeds 200 KB",
+    );
+  });
+
   it("reports a finding with a source at its file and line, relative to the source root", () => {
     const source = {
       file: path.join(process.cwd(), "src", "my app", "[id].svelte"),

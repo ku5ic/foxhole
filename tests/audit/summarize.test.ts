@@ -29,6 +29,24 @@ describe("summarizeReport", () => {
     expect(summary).toContain("1 minor");
   });
 
+  it("counts the findings a baseline accepted", () => {
+    const findings = [
+      makeFinding({ id: "f1", accepted: true }),
+      makeFinding({ id: "f2", accepted: true }),
+      makeFinding({ id: "f3" }),
+    ];
+    const summary = summarizeReport([makePageResult({ findings })], 98, true);
+    expect(summary).toContain("Found 3 issues");
+    expect(summary).toContain("The baseline accepted 2 of them, which the score leaves out.");
+  });
+
+  it("asks for no immediate attention to a critical finding the baseline accepted", () => {
+    const findings = [makeFinding({ severity: "critical", accepted: true })];
+    const summary = summarizeReport([makePageResult({ findings })], 100, true);
+    expect(summary).not.toContain("immediate attention");
+    expect(summary).toContain("passes the configured threshold");
+  });
+
   it("includes critical-issue sentence when criticals exist", () => {
     const findings = [makeFinding({ id: "f1", severity: "critical" })];
     const summary = summarizeReport([makePageResult({ findings })], 78, false);

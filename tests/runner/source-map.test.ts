@@ -44,7 +44,13 @@ function contextFor(goto: () => Promise<Response | null>): MapFetchContext & {
     pageUrl: PAGE_URL,
     openPage: (): Promise<Page> => {
       opened += 1;
-      return Promise.resolve(fake<Page>({ goto, close: () => Promise.resolve() }));
+      return Promise.resolve(
+        fake<Page>({
+          goto,
+          setExtraHTTPHeaders: () => Promise.resolve(),
+          close: () => Promise.resolve(),
+        }),
+      );
     },
     report: (message): void => {
       reports.push(message);

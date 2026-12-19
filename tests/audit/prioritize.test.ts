@@ -19,6 +19,20 @@ describe("prioritizeFindings", () => {
     expect(fix?.docs_url).toBe(docsUrl);
   });
 
+  it.each([
+    [[true, true], "2 minor accessibility findings, all accepted by the baseline."],
+    [
+      [true, false],
+      "2 minor accessibility findings that should be addressed, 1 accepted by the baseline.",
+    ],
+    [[false, false], "2 minor accessibility findings that should be addressed."],
+  ])("says how many of a fix's findings the baseline accepted (%j)", (accepted, description) => {
+    const findings = accepted.map((flag, index) =>
+      makeFinding({ id: String(index), accepted: flag }),
+    );
+    expect(prioritizeFindings(findings)[0]?.description).toBe(description);
+  });
+
   it("groups findings by rule_id", () => {
     const findings = [
       makeFinding({ id: "a", rule_id: "a11y/image-alt" }),

@@ -142,10 +142,17 @@ async function forwardRequest(
       headers: request.headers,
     },
     (upstreamResponse) => {
-      response.writeHead(upstreamResponse.statusCode ?? 502, upstreamResponse.headers);
-      pipeline(upstreamResponse, response, () => {
-        response.destroy();
-      });
+      // writeHead throws on a status outside 100 to 999, and pipeline when the client has already
+      // gone. No caller is left to catch either, and an uncaught throw ends the MCP server.
+      try {
+        response.writeHead(upstreamResponse.statusCode ?? 502, upstreamResponse.headers);
+        pipeline(upstreamResponse, response, () => {
+          response.destroy();
+        });
+      } catch {
+        upstreamResponse.destroy();
+        fail();
+      }
     },
   );
   const fail = (): void => {
@@ -179,6 +186,11 @@ async function openTunnel(
   const { target, address } = resolved;
   // Parsed as an http: URL, a CONNECT authority ending in :80 loses its port as the default.
   const upstream = net.connect(Number(target.port || 80), address, () => {
+    // A client that went during the lookup closed before the listener below was added.
+    if (client.destroyed) {
+      upstream.destroy();
+      return;
+    }
     client.write("HTTP/1.1 200 Connection Established\r\n\r\n");
     upstream.write(head);
     pipeline(upstream, client, () => upstream.destroy());

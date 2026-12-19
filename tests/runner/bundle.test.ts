@@ -12,7 +12,6 @@ import {
   hasPathExtension,
   measureResourceSize,
   measureJsWithClassification,
-  sanitizeResourceUrl,
   watchBundleResources,
   type ResourceInfo,
 } from "../../src/runner/bundle.js";
@@ -83,7 +82,7 @@ describe("total-js-size rule", () => {
     const match = findJsFinding("bundle/total-js-size", [
       jsResource("https://example.com/a.js", 501 * KB),
     ]);
-    expect(match?.title).toBe("Total JavaScript transfer size exceeds 500 KB");
+    expect(match?.title).toBe("Total JavaScript size exceeds 500 KB");
   });
 
   it("sums multiple JS resources for the threshold check", () => {
@@ -317,7 +316,7 @@ describe("total-css-size rule", () => {
   it("uses catalog title", () => {
     const findings = buildBundleFindings([], [cssResource(101 * KB)], [], PAGE_URL);
     const match = findings.find((f) => f.rule_id === "bundle/total-css-size");
-    expect(match?.title).toBe("Total CSS transfer size exceeds 100 KB");
+    expect(match?.title).toBe("Total CSS size exceeds 100 KB");
   });
 
   it("produces a stable ID across two calls", () => {
@@ -403,30 +402,6 @@ describe("insecure-resource rule", () => {
     expect(a?.id).toBe(b?.id);
     expect(a?.id).toHaveLength(16);
     expect(a?.id).toMatch(/^[0-9a-f]{16}$/);
-  });
-});
-
-describe("sanitizeResourceUrl", () => {
-  it("strips query string", () => {
-    expect(sanitizeResourceUrl("https://example.com/a.js?v=123")).toBe("/a.js");
-  });
-
-  it("strips fragment", () => {
-    expect(sanitizeResourceUrl("https://example.com/a.js#section")).toBe("/a.js");
-  });
-
-  it("strips origin, keeping only the path", () => {
-    expect(sanitizeResourceUrl("https://cdn.example.com/assets/main.js")).toBe("/assets/main.js");
-  });
-
-  it("truncates paths over 200 characters", () => {
-    const longPath = "/assets/" + "a".repeat(300) + ".js";
-    const result = sanitizeResourceUrl(`https://example.com${longPath}`);
-    expect(result.length).toBeLessThanOrEqual(200);
-  });
-
-  it("handles non-parseable URLs without throwing", () => {
-    expect(() => sanitizeResourceUrl("not-a-url")).not.toThrow();
   });
 });
 

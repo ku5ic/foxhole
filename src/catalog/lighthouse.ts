@@ -122,7 +122,7 @@ const lighthouseCatalog: Record<string, CatalogEntry<"lighthouse">> = {
     source: "lighthouse",
     vendor_rule_id: "interactive",
     category: "perf",
-    default_severity: "critical",
+    default_severity: "minor",
     default_effort: "high",
     wcag: null,
     title_template: "Time to Interactive is high",
@@ -180,9 +180,9 @@ const lighthouseCatalog: Record<string, CatalogEntry<"lighthouse">> = {
     default_severity: "major",
     default_effort: "low",
     wcag: null,
-    title_template: "Make the LCP resource discoverable from the HTML",
+    title_template: "Load the LCP resource earlier",
     description_template:
-      "The browser finds the Largest Contentful Paint resource late, or it is lazy-loaded.",
+      "The page does not tell the browser to load its Largest Contentful Paint resource first.",
     recommendation:
       'Reference the LCP image directly in the HTML, remove loading="lazy" from it, and add fetchpriority="high" or a preload link.',
   },

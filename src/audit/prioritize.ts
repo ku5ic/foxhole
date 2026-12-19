@@ -25,17 +25,26 @@ function worstCase(findings: [Finding, ...Finding[]]): { severity: Severity; eff
   return { severity, effort };
 }
 
+// What the fix resolves, and how much of it a --baseline report already accepted.
+function describeFix(findings: Finding[], severity: Severity, category: CheckCategory): string {
+  const count = findings.length;
+  const categoryLabel = category === "a11y" ? "accessibility" : category;
+  const subject = `${String(count)} ${severity} ${categoryLabel} ${count === 1 ? "finding" : "findings"}`;
+  const accepted = findings.filter((finding) => finding.accepted).length;
+  if (accepted === count) return `${subject}, all accepted by the baseline.`;
+  const known = accepted === 0 ? "" : `, ${String(accepted)} accepted by the baseline`;
+  return `${subject} that should be addressed${known}.`;
+}
+
 function buildFix(findings: [Finding, ...Finding[]]): Fix {
   const [first] = findings;
   const { severity, effort } = worstCase(findings);
-  const count = findings.length;
-  const categoryLabel = first.category === "a11y" ? "accessibility" : first.category;
   return {
     rank: SEVERITY_RANK[severity],
     finding_ids: findings.map((f) => f.id),
     rule_id: first.rule_id,
     title: catalog[first.rule_id]?.title_template ?? first.title,
-    description: `${String(count)} ${severity} ${categoryLabel} ${count === 1 ? "finding" : "findings"} that should be addressed.`,
+    description: describeFix(findings, severity, first.category),
     recommendation: catalog[first.rule_id]?.recommendation ?? first.recommendation,
     effort,
     severity,

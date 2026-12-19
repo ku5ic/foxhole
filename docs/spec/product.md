@@ -297,6 +297,7 @@ Rendered from the JSON in code (`src/report/markdown.ts`). Key properties:
 - The summary is built from page count, score, severity counts, critical issues and runner errors
 - Prioritized fixes are ranked and deduplicated across pages, each with its recommendation
 - With more than one page, a per-page category table follows; findings are grouped by category
+- Findings a `--baseline` report accepted are counted in the summary and in each fix, and tagged `(accepted)`
 - A run-details section always closes the report
 
 No prose generation, no LLM, no variability between runs on the same input.
@@ -333,7 +334,7 @@ With `--source-maps` at `auto` (the default) or `on`, foxhole adds two things to
 
   React 19 removed `_debugSource` and Angular exposes no location, so their findings keep `source: null`.
 
-- `detail` on `bundle/large-javascript-chunk`: the five original modules that produced the most bytes of the chunk, read from its source map. A segment counts up to the next segment on its line, the last one to the line's end, in UTF-8 bytes.
+- `detail` on `bundle/large-javascript-chunk`: the five original modules that produced the most bytes of the chunk, read from its source map. A segment counts up to the next segment on its line, the last one to the line's end, in UTF-8 bytes. A module in a package is named from its `node_modules/` folder, and one with a `file:` source by its file name and two nearest folders, so no build machine path reaches the report.
 
 A location or map foxhole can't use leaves `source` null or the detail empty, and the finding still ships.
 
@@ -347,7 +348,7 @@ A location or map foxhole can't use leaves `source` null or the detail empty, an
 
 - Element locations need a dev build's metadata on the page. Production builds strip it, so a public production URL gets no `source`.
 - Only a page on loopback, a `--build` run or a local dev server, can point at files. Foxhole reads them from the working directory.
-- A map is used only when the script names it, by a `sourcemap` (or `x-sourcemap`) header or a closing `sourceMappingURL` comment, or inline as a `data:` URL. It is fetched through the browser, with the page's headers and the MCP network guard, only from the audited origin, before and after redirects. It needs a `Content-Length` of at most 5 MB and no compression, and each fetch has 15 seconds.
+- A map is used only when the script names it, by a `sourcemap` (or `x-sourcemap`) header or a closing `sourceMappingURL` comment, or inline as a `data:` URL. It is fetched through the browser, with the page's headers and the MCP network guard, only from the audited origin, before and after redirects. Foxhole asks for it uncompressed. It needs a `Content-Length` of at most 5 MB, a server that compresses it anyway gets it skipped, and each fetch has 15 seconds.
 - A location reflects the build that served the page, not the file on disk since.
 
 ### 10.4 Verification

@@ -1,4 +1,5 @@
 import http from "node:http";
+import { gzipSync } from "node:zlib";
 
 import type { Browser, BrowserServer } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -58,6 +59,13 @@ beforeAll(async () => {
       response.writeHead(302, { location: "http://169.254.169.254/latest.map" }).end();
     } else if (request.url === "/moved.map") {
       response.writeHead(302, { location: `${otherOrigin}/real.map` }).end();
+    } else if (
+      request.url === "/compressed.map" &&
+      request.headers["accept-encoding"]?.includes("gzip") === true
+    ) {
+      response
+        .writeHead(200, { "content-type": "application/json", "content-encoding": "gzip" })
+        .end(gzipSync(MAP_JSON));
     } else {
       serveMap(response);
     }
@@ -106,6 +114,17 @@ describe("loadSourceMap with a real browser", () => {
     const session = await openSession(undefined);
     try {
       const map = await loadSourceMap(`${siteOrigin}/app.js.map`, session.context);
+      expect(map?.sources).toEqual(["src/app.ts"]);
+    } finally {
+      await session.close();
+    }
+  });
+
+  it("loads a map from a server that compresses unless asked not to", async () => {
+    const session = await openSession(undefined);
+    try {
+      const map = await loadSourceMap(`${siteOrigin}/compressed.map`, session.context);
+      expect(session.reports).toEqual([]);
       expect(map?.sources).toEqual(["src/app.ts"]);
     } finally {
       await session.close();

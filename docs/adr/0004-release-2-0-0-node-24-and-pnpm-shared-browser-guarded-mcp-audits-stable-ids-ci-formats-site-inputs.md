@@ -46,7 +46,7 @@ Any errored page or errored requested check makes `passed` false and `foxhole ru
 
 ### Lighthouse 13 savings audits are findings
 
-Lighthouse 13 scores its opportunities as `metricSavings`, so performance audits in that mode with a score below 1 become findings, reversing ADR 2's (ADR-009) rule that `metricSavings` audits are never findings. A `runtimeError` lhr errors the category, and the catalog drops 13 audits Lighthouse 13 removed (8664465). An uncatalogued performance audit takes its severity from its weight in the performance score and links its docs (8b5866c).
+Lighthouse 13 scores its opportunities as `metricSavings`, so performance audits in that mode with a score below 1 become findings, reversing ADR 2's (ADR-009) rule that `metricSavings` audits are never findings. A `runtimeError` lhr errors the category, and the catalog drops 13 audits Lighthouse 13 removed (8664465). An uncatalogued performance audit takes its severity from its weight in the performance score and links its docs (8b5866c). A catalogued one is minor when Lighthouse estimates no savings and the metrics it affects already pass, so a page Lighthouse scores 100 no longer fails the threshold on these audits alone.
 
 ### Report formats beyond Markdown and JSON
 

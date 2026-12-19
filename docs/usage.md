@@ -112,7 +112,7 @@ foxhole compare ./before.json ./after.json --threshold 5
 foxhole compare ./before.json ./after.json --fail-on-new major
 ```
 
-To adopt foxhole on a site with existing issues, save one JSON report and pass it to later runs as `--baseline`. Findings already in it are marked `accepted` and left out of the score, so `--threshold` fails only on new ones.
+To adopt foxhole on a site with existing issues, save one JSON report and pass it to later runs as `--baseline`. Findings already in it are marked `accepted`, tagged in the Markdown report and left out of the score, so `--threshold` fails only on new ones.
 
 ### `foxhole report`
 
@@ -311,6 +311,6 @@ foxhole run --build ./dist --urls /login,/dashboard,/settings
 ## Known limitations
 
 - `Finding.source` needs a dev build. Foxhole reads it from the element metadata Svelte 5, React 18 and Vue 3 dev builds attach, on a page served from loopback (`--build` or a local dev server), and keeps it only for a source file inside the working directory. Production builds, React 19 and Angular give `source: null`.
-- A large chunk's module breakdown needs a source map on the audited origin, named by header, comment or `data:` URL, served with a `Content-Length` of at most 5 MB and no compression.
+- A large chunk's module breakdown needs a source map on the audited origin, named by header, comment or `data:` URL, served with a `Content-Length` of at most 5 MB. Foxhole asks for it uncompressed and skips it if the server compresses it anyway.
 - `--build` serves static files only, with no server-side rendering and no proxy for backend API requests. Audit pages that need either against a running environment.
 - Lighthouse scores vary from run to run. Use `--perf-runs` to report the median of several runs, and `foxhole compare` to follow the trend.

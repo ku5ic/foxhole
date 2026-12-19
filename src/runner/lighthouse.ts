@@ -6,6 +6,7 @@ import { RunnerError } from "../errors.js";
 import { catalog, catalogText } from "../catalog/index.js";
 import type { CatalogText } from "../catalog/index.js";
 import { buildTextFingerprint } from "./finding-id.js";
+import { describeAuditDetails } from "./lighthouse-detail.js";
 import { makeFinding } from "./make-finding.js";
 import { parseEngineOutput } from "./parse-output.js";
 import type { CatalogEntry } from "../catalog/entry.js";
@@ -69,6 +70,9 @@ const lighthouseAuditEntrySchema = z.object({
   scoreDisplayMode: z.string().optional(),
   displayValue: z.string().optional(),
   numericValue: z.number().optional(),
+  // Estimated savings by metric acronym, in ms, or CLS units for CLS.
+  metricSavings: z.record(z.string(), z.number().optional()).optional(),
+  details: z.unknown().optional(),
 });
 
 const lighthouseAuditRefSchema = z.object({ id: z.string(), weight: z.number().optional() });
@@ -232,10 +236,37 @@ const PASSING_SCORE = new Map([
   ["metricSavings", 1],
 ]);
 
+// The audits that score the metrics metricSavings names. A lab run has no INP, so TBT stands in.
+const METRIC_AUDITS = {
+  FCP: "first-contentful-paint",
+  LCP: "largest-contentful-paint",
+  CLS: "cumulative-layout-shift",
+  TBT: "total-blocking-time",
+  INP: "total-blocking-time",
+};
+const PASSING_METRIC_SCORE = 0.9;
+
+function failingMetrics(audits: Record<string, LighthouseAudit>): string[] {
+  return Object.entries(METRIC_AUDITS)
+    .filter(([, auditId]) => (audits[auditId]?.score ?? 0) < PASSING_METRIC_SCORE)
+    .map(([metric]) => metric);
+}
+
+// Without simulated throttling Lighthouse estimates 0 even for megabytes of unused code, so zero
+// savings count as harmless only while the metrics they would improve already pass.
+function savesNothing(audit: LighthouseAudit, failing: readonly string[]): boolean {
+  const savings = Object.entries(audit.metricSavings ?? {});
+  return (
+    savings.length > 0 &&
+    savings.every(([metric, saved = 0]) => saved === 0 && !failing.includes(metric))
+  );
+}
+
 function mapLighthouseAuditToFinding(
   audit: LighthouseAudit,
   pageUrl: string,
   weight = 0,
+  failing: readonly string[] = [],
 ): Finding | null {
   // notApplicable, informative, and manual audits carry no pass/fail score (ADR 2).
   const { scoreDisplayMode } = audit;
@@ -262,13 +293,14 @@ function mapLighthouseAuditToFinding(
     category: "perf",
     ruleId,
     pageUrl,
-    severity,
+    severity: savesNothing(audit, failing) ? "minor" : severity,
     effort,
     title,
     description,
     recommendation,
     textFingerprint,
     docsUrl: docsLink(audit),
+    detail: describeAuditDetails(audit.details),
   });
 }
 
@@ -350,12 +382,14 @@ async function runLighthouse(
       (categories["performance"]?.auditRefs ?? []).map((ref) => [ref.id, ref.weight ?? 0]),
     );
 
+    const failing = failingMetrics(audits);
+
     const findings: Finding[] = [];
     for (const [auditId, audit] of Object.entries(audits)) {
       // Lighthouse accessibility audits are dropped: axe-core owns a11y (ADR 2).
       // Best-practices and SEO are out of scope for v1.
       if (auditCategoryMap.get(auditId) !== "performance") continue;
-      const finding = mapLighthouseAuditToFinding(audit, pageUrl, weights.get(auditId));
+      const finding = mapLighthouseAuditToFinding(audit, pageUrl, weights.get(auditId), failing);
       if (finding !== null) findings.push(finding);
     }
 
@@ -378,6 +412,7 @@ export type { LighthouseRunnerResult };
 @internal
 */
 export {
+  failingMetrics,
   mapLighthouseAuditToFinding,
   parseLighthouseResults,
   extractMetrics,

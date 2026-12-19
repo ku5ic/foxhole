@@ -1,4 +1,4 @@
-import { CATEGORY_LABELS } from "./labels.js";
+import { CATEGORY_LABELS, findingLine } from "./labels.js";
 import { wasRequested } from "./requested.js";
 import { escapeXml } from "./xml.js";
 import { severitySchema } from "../types/schema.js";
@@ -23,7 +23,7 @@ interface Counts {
 
 function describeFinding(finding: Finding): string {
   const selector = finding.selector === null ? "" : ` (${finding.selector})`;
-  return `[${finding.severity}] ${finding.rule_id}: ${finding.title}${selector}`;
+  return `[${finding.severity}] ${finding.rule_id}: ${findingLine(finding)}${selector}`;
 }
 
 function summarizeFindings(findings: Finding[]): string {

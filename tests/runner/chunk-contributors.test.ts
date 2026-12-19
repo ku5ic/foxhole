@@ -66,6 +66,37 @@ describe("largestContributors", () => {
     ]);
   });
 
+  it("sizes modules apart when their paths share a long folder, and shows none of it", () => {
+    const store = `file:///Users/someone/Projects/${"deep/".repeat(50)}node_modules/.pnpm/next@16`;
+    const sources = [
+      `${store}/node_modules/next/dist/client/router.js`,
+      `${store}/node_modules/next/dist/client/link.js`,
+      "file:///Users/someone/Projects/app/src/components/Button/Button.tsx",
+    ];
+    const map = mapOf(sources, [
+      [
+        [0, 0, 0, 0],
+        [4, 1, 0, 0],
+        [7, 2, 0, 0],
+      ],
+    ]);
+
+    expect(largestContributors(map, "aaaabbbcc", 5)).toEqual([
+      { module: "node_modules/next/dist/client/router.js", bytes: 4 },
+      { module: "node_modules/next/dist/client/link.js", bytes: 3 },
+      { module: "components/Button/Button.tsx", bytes: 2 },
+    ]);
+  });
+
+  it("cuts a long name from the left, so the file name stays", () => {
+    const map = mapOf([`${"folder/".repeat(60)}end.ts`], [[[0, 0, 0, 0]]]);
+
+    const [contributor] = largestContributors(map, "a", 5);
+
+    expect(contributor?.module).toHaveLength(200);
+    expect(contributor?.module).toMatch(/^\.\.\..*folder\/end\.ts$/);
+  });
+
   it("merges sources that name the same module and keeps only the largest up to the limit", () => {
     const sources = ["./src/a.ts", "src/a.ts", "b.ts", "c.ts"];
     const map = mapOf(sources, [
