@@ -12,10 +12,8 @@ import {
   mapLighthouseAuditToFinding,
   parseLighthouseResults,
   extractMetrics,
-  buildAuditCategoryMap,
   buildLighthouseConfig,
   type LighthouseAudit,
-  type LighthouseCategory,
 } from "../../src/runner/lighthouse.js";
 import { RunnerError } from "../../src/errors.js";
 import { fake } from "../helpers/fake.js";
@@ -333,59 +331,6 @@ describe("mapLighthouseAuditToFinding - ID stability", () => {
   });
 });
 
-describe("buildAuditCategoryMap", () => {
-  it("maps performance audit ids to the performance category", () => {
-    const categories: Record<string, LighthouseCategory> = {
-      performance: {
-        score: 0.71,
-        auditRefs: [{ id: "render-blocking-insight" }, { id: "unused-javascript" }],
-      },
-      accessibility: {
-        score: 1,
-        auditRefs: [{ id: "aria-allowed-attr" }, { id: "frame-title" }],
-      },
-    };
-    const map = buildAuditCategoryMap(categories);
-    expect(map.get("render-blocking-insight")).toBe("performance");
-    expect(map.get("unused-javascript")).toBe("performance");
-  });
-
-  it("maps accessibility audit ids to the accessibility category", () => {
-    const categories: Record<string, LighthouseCategory> = {
-      performance: { score: 0.9, auditRefs: [{ id: "render-blocking-insight" }] },
-      accessibility: {
-        score: 0.8,
-        auditRefs: [{ id: "aria-allowed-attr" }, { id: "frame-title" }],
-      },
-    };
-    const map = buildAuditCategoryMap(categories);
-    expect(map.get("aria-allowed-attr")).toBe("accessibility");
-    expect(map.get("frame-title")).toBe("accessibility");
-  });
-
-  it("accessibility audits do not map to performance (the category runLighthouse emits findings for)", () => {
-    const categories: Record<string, LighthouseCategory> = {
-      performance: { score: 0.9, auditRefs: [{ id: "render-blocking-insight" }] },
-      accessibility: { score: 0.8, auditRefs: [{ id: "aria-allowed-attr" }] },
-    };
-    const map = buildAuditCategoryMap(categories);
-    expect(map.get("aria-allowed-attr")).not.toBe("performance");
-  });
-
-  it("returns an empty map when categories is empty", () => {
-    const map = buildAuditCategoryMap({});
-    expect(map.size).toBe(0);
-  });
-
-  it("handles categories with empty auditRefs arrays", () => {
-    const categories: Record<string, LighthouseCategory> = {
-      performance: { score: null, auditRefs: [] },
-    };
-    const map = buildAuditCategoryMap(categories);
-    expect(map.size).toBe(0);
-  });
-});
-
 describe("extractMetrics", () => {
   it("extracts all metrics from fixture audits and categories", () => {
     const { audits, categories } = loadFixture();
@@ -472,14 +417,6 @@ describe("fixture round-trip", () => {
     for (const audit of passingAudits) {
       expect(mapLighthouseAuditToFinding(audit, PAGE_URL)).toBeNull();
     }
-  });
-
-  it("accessibility audits in the fixture do not map to performance via buildAuditCategoryMap", () => {
-    const { categories } = loadFixture();
-    const map = buildAuditCategoryMap(categories);
-    expect(map.get("aria-allowed-attr")).toBe("accessibility");
-    expect(map.get("document-title")).toBe("accessibility");
-    expect(map.get("render-blocking-insight")).toBe("performance");
   });
 });
 
@@ -605,6 +542,21 @@ describe("runLighthouse", () => {
     const result = await runLighthouse(PAGE_URL, 9222, ONE_DESKTOP_RUN);
 
     expect(result.findings.length).toBeGreaterThan(0);
+  });
+
+  it("reports a performance audit that a later category lists too, and no other category's", async () => {
+    const { audits, categories } = loadFixture();
+    const agentic = { score: 0.5, auditRefs: [{ id: "cumulative-layout-shift", weight: 1 }] };
+    vi.mocked(lighthouse).mockResolvedValue(
+      lighthouseResult({ audits, categories: { ...categories, "agentic-browsing": agentic } }),
+    );
+
+    const result = await runLighthouse(PAGE_URL, 9222, ONE_DESKTOP_RUN);
+
+    const ruleIds = result.findings.map((finding) => finding.rule_id);
+    const performanceIds = categories["performance"]?.auditRefs.map((ref) => `perf/${ref.id}`);
+    expect(ruleIds).toContain("perf/cumulative-layout-shift");
+    expect(performanceIds).toEqual(expect.arrayContaining(ruleIds));
   });
 
   it("runs Lighthouse once per requested run and reports the median run", async () => {

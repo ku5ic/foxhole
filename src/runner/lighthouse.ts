@@ -145,19 +145,6 @@ function buildLighthouseConfig(preset: ThrottlingPreset): LighthousePresetSettin
   }
 }
 
-// Build a map from audit id to Lighthouse category id by walking lhr.categories[*].auditRefs.
-function buildAuditCategoryMap(
-  categories: Record<string, LighthouseCategory>,
-): Map<string, string> {
-  const map = new Map<string, string>();
-  for (const [categoryId, category] of Object.entries(categories)) {
-    for (const ref of category.auditRefs) {
-      map.set(ref.id, categoryId);
-    }
-  }
-  return map;
-}
-
 function auditValue(audits: Record<string, LighthouseAudit>, id: string): number | null {
   return audits[id]?.numericValue ?? null;
 }
@@ -377,19 +364,17 @@ async function runLighthouse(
     const { audits, categories } = medianRun(runs);
 
     const metrics = extractMetrics(audits, categories);
-    const auditCategoryMap = buildAuditCategoryMap(categories);
-    const weights = new Map(
-      (categories["performance"]?.auditRefs ?? []).map((ref) => [ref.id, ref.weight ?? 0]),
-    );
-
     const failing = failingMetrics(audits);
 
+    // Only the performance category's audits. Accessibility ones are dropped because axe-core owns
+    // a11y (ADR 2), and best-practices and SEO are out of scope for v1. A category lists its own
+    // audits, since two categories can share one, as performance and agentic-browsing share CLS.
+    const performanceRefs = categories["performance"]?.auditRefs ?? [];
     const findings: Finding[] = [];
-    for (const [auditId, audit] of Object.entries(audits)) {
-      // Lighthouse accessibility audits are dropped: axe-core owns a11y (ADR 2).
-      // Best-practices and SEO are out of scope for v1.
-      if (auditCategoryMap.get(auditId) !== "performance") continue;
-      const finding = mapLighthouseAuditToFinding(audit, pageUrl, weights.get(auditId), failing);
+    for (const { id, weight } of performanceRefs) {
+      const audit = audits[id];
+      if (audit === undefined) continue;
+      const finding = mapLighthouseAuditToFinding(audit, pageUrl, weight, failing);
       if (finding !== null) findings.push(finding);
     }
 
@@ -416,11 +401,10 @@ export {
   mapLighthouseAuditToFinding,
   parseLighthouseResults,
   extractMetrics,
-  buildAuditCategoryMap,
   buildLighthouseConfig,
   lighthousePerformanceAuditIds,
 };
 /**
 @internal
 */
-export type { LighthouseAudit, LighthouseCategory };
+export type { LighthouseAudit };
