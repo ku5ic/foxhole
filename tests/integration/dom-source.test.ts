@@ -72,6 +72,23 @@ describe("source candidates read in a real browser", () => {
     }
   });
 
+  it("reports a shadow DOM node by its path, with no other element's location", async () => {
+    const page = await pageWith(
+      `<img alt="light" src="a.png"><div id="host"></div><script>
+        document.getElementById("host").attachShadow({ mode: "open" }).innerHTML = '<img src="a.png">';
+      </script>`,
+    );
+    try {
+      const { findings } = await runAxe(page, PAGE_URL, "auto");
+      const imageAlts = findings.filter((finding) => finding.rule_id === "a11y/image-alt");
+
+      expect(imageAlts.map((finding) => finding.selector)).toEqual(["#host img"]);
+      expect(imageAlts[0]?.source_candidate).toBeUndefined();
+    } finally {
+      await page.close();
+    }
+  });
+
   it("reads no location with source maps off", async () => {
     const page = await pageWith('<img src="a.png">');
     try {

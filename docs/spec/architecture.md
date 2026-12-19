@@ -348,7 +348,7 @@ Product spec section 10 is the behavior; this section is where each part lives.
 
 ### 7.1 Element sources: runners read, the audit verifies
 
-1. The axe and semantic runners read a candidate inside their own `page.evaluate`, while the script still holds the element. A selector can't find it again afterwards: semantic selectors are bare tag names, and `sanitizeSelector` strips `>`. axe looks each node up by its raw `target`; a target of more than one selector reaches into a frame and is not looked up.
+1. The axe and semantic runners read a candidate inside their own `page.evaluate`, while the script still holds the element. A selector can't find it again afterwards: semantic selectors are bare tag names, and `sanitizeSelector` strips `>`. axe looks each node up by its raw `target`; a target inside a frame or a shadow root is not looked up, so its finding has no `source`.
 2. The in-page reader, `src/runner/dom-source.ts`, walks up to the nearest element with Svelte, React 18 or Vue dev metadata and returns file, line, column (1-based) and, for Vue, the element's id. A getter that throws gives no candidate.
 3. `parseSourceCandidate` checks the candidate against `sourceCandidateSchema` (`src/types/schema.ts`), bounded because the page sets it. A bad candidate is dropped on its own and never fails the check.
 4. `makeFinding` stores it in `source_candidate`, a field of `RunnerFinding` outside the report schema.

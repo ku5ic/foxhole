@@ -18,8 +18,13 @@ interface AxeRunnerResult {
   findings: RunnerFinding[];
 }
 
+// One entry per frame. An element in a shadow root has a list instead of a string, one selector
+// per root from the outermost host in, joined here into the path its finding shows.
+const shadowPathSchema = z.array(z.string()).transform((path) => path.join(" "));
+const axeTargetSchema = z.array(z.union([z.string(), shadowPathSchema]));
+
 const axeNodeSchema = z.object({
-  target: z.array(z.string()),
+  target: axeTargetSchema,
   html: z.string(),
   failureSummary: z.string().optional(),
   // The page script's read of the element's source, checked on its own by parseSourceCandidate.
@@ -178,14 +183,16 @@ function axeDocsUrl(ruleId: string): string {
 
 // Each node's element is found by its raw target while the page still holds it: the sanitized
 // selector a finding keeps has lost its combinators. A target of more than one selector reaches
-// into a frame, and is not looked up.
+// into a frame and a list reaches into a shadow root. Neither is looked up, since the document
+// would match a list as alternatives and find another element.
 function axeScript(sourceMaps: SourceMapsMode): string {
   return `
     (async () => {
       const readSource = ${domSourceReader(sourceMaps)};
       const sourceOf = (target) => {
         try {
-          const element = target.length === 1 ? document.querySelector(target[0]) : null;
+          const inDocument = target.length === 1 && typeof target[0] === "string";
+          const element = inDocument ? document.querySelector(target[0]) : null;
           return element ? readSource(element) : null;
         } catch {
           return null;

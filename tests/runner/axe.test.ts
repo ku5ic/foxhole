@@ -331,6 +331,14 @@ describe("parseAxeViolations", () => {
     expect(parseAxeViolations([])).toEqual([]);
   });
 
+  it("joins a shadow DOM target, one selector per root, into a single path", () => {
+    const node = { target: [["#host", "my-card", "img"]], html: "<img>" };
+
+    const [violation] = parseAxeViolations([{ ...makeViolation(), nodes: [node] }]);
+
+    expect(violation?.nodes[0]?.target).toEqual(["#host my-card img"]);
+  });
+
   it("throws RunnerError when input is not an array", () => {
     expect(() => parseAxeViolations({ violations: [] })).toThrow(RunnerError);
   });
