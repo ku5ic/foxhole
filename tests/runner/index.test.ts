@@ -6,6 +6,7 @@ import { runAudit, runWithConcurrency } from "../../src/runner/index.js";
 import { checkCategorySchema } from "../../src/types/schema.js";
 import { createBrowser, createPage } from "../../src/runner/browser.js";
 import { runAxe } from "../../src/runner/axe.js";
+import { emptyMetrics } from "../../src/runner/empty-metrics.js";
 import { runLighthouse } from "../../src/runner/lighthouse.js";
 import { runSemanticChecks } from "../../src/runner/semantic.js";
 import { analyzeBundle } from "../../src/runner/bundle.js";
@@ -28,7 +29,11 @@ vi.mock("../../src/runner/axe.js", () => ({
 
 vi.mock("../../src/runner/lighthouse.js", async () => {
   const { emptyMetrics } = await import("../../src/runner/empty-metrics.js");
-  return { runLighthouse: vi.fn().mockResolvedValue({ metrics: emptyMetrics(), findings: [] }) };
+  return {
+    runLighthouse: vi
+      .fn()
+      .mockResolvedValue({ metrics: emptyMetrics(), findings: [], agenticFindings: [] }),
+  };
 });
 
 vi.mock("../../src/runner/semantic.js", () => ({
@@ -159,6 +164,72 @@ describe("runAudit - document on loopback", () => {
     });
 
     expect(result?.document_on_loopback).toBe(onLoopback);
+  });
+});
+
+describe("runAudit - perf and agentic share Lighthouse", () => {
+  const perfFinding = makeFinding({ id: "p", category: "perf", rule_id: "perf/x" });
+  const agenticFinding = makeFinding({ id: "g", category: "agentic", rule_id: "agentic/x" });
+  const lighthouseResult = {
+    metrics: { ...emptyMetrics(), lcp: 100 },
+    findings: [perfFinding],
+    agenticFindings: [agenticFinding],
+  };
+
+  beforeEach(() => {
+    vi.mocked(createBrowser).mockResolvedValue(launched());
+  });
+
+  it("runs Lighthouse once for both and keeps every finding", async () => {
+    vi.mocked(runLighthouse).mockResolvedValueOnce(lighthouseResult);
+
+    const [page] = await runAudit({
+      urls: ["https://example.com/a"],
+      checks: ["perf", "agentic"],
+      ...RUNNER_DEFAULTS,
+      perfRuns: 3,
+    });
+
+    expect(runLighthouse).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(runLighthouse).mock.calls[0]?.[2]).toMatchObject({
+      checks: ["perf", "agentic"],
+      runCount: 3,
+    });
+    expect(page?.findings.map((finding) => finding.rule_id)).toEqual(["perf/x", "agentic/x"]);
+    expect(page?.metrics.lcp).toBe(100);
+  });
+
+  it("gives agentic alone one run and no performance metrics", async () => {
+    vi.mocked(runLighthouse).mockResolvedValueOnce(lighthouseResult);
+
+    const [page] = await runAudit({
+      urls: ["https://example.com/a"],
+      checks: ["agentic"],
+      ...RUNNER_DEFAULTS,
+      perfRuns: 3,
+    });
+
+    expect(vi.mocked(runLighthouse).mock.calls[0]?.[2]).toMatchObject({
+      checks: ["agentic"],
+      runCount: 1,
+    });
+    expect(page?.findings.map((finding) => finding.rule_id)).toEqual(["agentic/x"]);
+    expect(page?.metrics).toEqual(emptyMetrics());
+  });
+
+  it("errors both when Lighthouse fails", async () => {
+    vi.mocked(runLighthouse).mockRejectedValueOnce(new RunnerError("Lighthouse broke"));
+
+    const [page] = await runAudit({
+      urls: ["https://example.com/a"],
+      checks: ["perf", "agentic"],
+      ...RUNNER_DEFAULTS,
+    });
+
+    expect(page?.categories).toMatchObject([
+      { category: "perf", status: "errored", error: { message: "Lighthouse broke" } },
+      { category: "agentic", status: "errored", error: { message: "Lighthouse broke" } },
+    ]);
   });
 });
 
@@ -419,6 +490,7 @@ describe("runAudit - perf-noise warning", () => {
     });
 
     expect(vi.mocked(runLighthouse)).toHaveBeenCalledWith("https://example.com", 9222, {
+      checks: ["perf"],
       throttling: "desktop",
       runCount: 1,
       extraHeaders: {},

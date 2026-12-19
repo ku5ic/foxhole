@@ -33,7 +33,12 @@ function lighthouseResult(lhr: object): Awaited<ReturnType<typeof lighthouse>> {
 }
 
 const PAGE_URL = "https://example.com";
-const ONE_DESKTOP_RUN = { throttling: "desktop", runCount: 1, extraHeaders: {} } as const;
+const ONE_DESKTOP_RUN = {
+  checks: ["perf"],
+  throttling: "desktop",
+  runCount: 1,
+  extraHeaders: {},
+} as const;
 
 function makeAudit(overrides: Partial<LighthouseAudit> = {}): LighthouseAudit {
   return {
@@ -175,7 +180,7 @@ describe("mapLighthouseAuditToFinding - catalog miss severity and docs", () => {
     const finding = mapLighthouseAuditToFinding(
       makeAudit({ id: "unknown-audit", score: 0 }),
       PAGE_URL,
-      weight,
+      { weight },
     );
     expect(finding?.severity).toBe(severity);
   });
@@ -188,7 +193,6 @@ describe("mapLighthouseAuditToFinding - catalog miss severity and docs", () => {
           "Slow. [Learn how to fix it](https://developer.chrome.com/docs/lighthouse/performance/unknown-audit/).",
       }),
       PAGE_URL,
-      0,
     );
     expect(finding?.recommendation).toContain(
       "https://developer.chrome.com/docs/lighthouse/performance/unknown-audit/",
@@ -206,9 +210,9 @@ function metric(id: string, score: number | null): LighthouseAudit {
 
 describe("mapLighthouseAuditToFinding - severity from savings", () => {
   it("is minor when it saves nothing and every metric it affects passes", () => {
-    const finding = mapLighthouseAuditToFinding(savingsAudit({ FCP: 0, LCP: 0 }), PAGE_URL, 0, [
-      "CLS",
-    ]);
+    const finding = mapLighthouseAuditToFinding(savingsAudit({ FCP: 0, LCP: 0 }), PAGE_URL, {
+      failing: ["CLS"],
+    });
     expect(finding?.severity).toBe("minor");
   });
 
@@ -217,12 +221,9 @@ describe("mapLighthouseAuditToFinding - severity from savings", () => {
     ["a metric it affects fails", { FCP: 0, LCP: 0 }, ["LCP"]],
     ["Lighthouse estimates no savings for it", {}, []],
   ])("keeps the catalog severity when %s", (_case, metricSavings, failingMetrics) => {
-    const finding = mapLighthouseAuditToFinding(
-      savingsAudit(metricSavings),
-      PAGE_URL,
-      0,
-      failingMetrics,
-    );
+    const finding = mapLighthouseAuditToFinding(savingsAudit(metricSavings), PAGE_URL, {
+      failing: failingMetrics,
+    });
     expect(finding?.severity).toBe("major");
   });
 
@@ -557,6 +558,48 @@ describe("runLighthouse", () => {
     const performanceIds = categories["performance"]?.auditRefs.map((ref) => `perf/${ref.id}`);
     expect(ruleIds).toContain("perf/cumulative-layout-shift");
     expect(performanceIds).toEqual(expect.arrayContaining(ruleIds));
+  });
+
+  it("reports the agentic category's failed audits apart from perf, without layout shift", async () => {
+    const { audits, categories } = loadFixture();
+    const llmsTxt = makeAudit({ id: "llms-txt", score: 0, scoreDisplayMode: "binary" });
+    const auditRefs = [
+      { id: "llms-txt", weight: 1 },
+      { id: "cumulative-layout-shift", weight: 1 },
+    ];
+    vi.mocked(lighthouse).mockResolvedValue(
+      lighthouseResult({
+        audits: { ...audits, "llms-txt": llmsTxt },
+        categories: { ...categories, "agentic-browsing": { score: 0.5, auditRefs } },
+      }),
+    );
+
+    const result = await runLighthouse(PAGE_URL, 9222, {
+      ...ONE_DESKTOP_RUN,
+      checks: ["perf", "agentic"],
+    });
+
+    expect(result.agenticFindings).toMatchObject([
+      { rule_id: "agentic/llms-txt", category: "agentic" },
+    ]);
+    expect(result.findings.map((finding) => finding.rule_id)).not.toContain("perf/llms-txt");
+  });
+
+  it.each([
+    [["perf"], ["performance", "accessibility"]],
+    [["agentic"], ["agentic-browsing"]],
+    [
+      ["perf", "agentic"],
+      ["performance", "accessibility", "agentic-browsing"],
+    ],
+  ] as const)("asks Lighthouse only for the categories %j needs", async (checks, categoryIds) => {
+    const { audits, categories } = loadFixture();
+    vi.mocked(lighthouse).mockClear();
+    vi.mocked(lighthouse).mockResolvedValue(lighthouseResult({ audits, categories }));
+
+    await runLighthouse(PAGE_URL, 9222, { ...ONE_DESKTOP_RUN, checks });
+
+    expect(vi.mocked(lighthouse).mock.calls[0]?.[1]?.onlyCategories).toEqual(categoryIds);
   });
 
   it("runs Lighthouse once per requested run and reports the median run", async () => {

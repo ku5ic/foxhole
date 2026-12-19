@@ -97,19 +97,20 @@ describe("scoreFromFindings", () => {
 });
 
 describe("scorePage", () => {
-  it("always returns exactly 4 categories covering all check types", () => {
+  it("always returns one category per check type, requested or not", () => {
     const original = pageWithFindings([
       makeFinding({ id: "f1", category: "a11y", severity: "critical" }),
     ]);
 
     const scored = scorePage(original, { requestedChecks: ["a11y"] });
 
-    expect(scored.categories).toHaveLength(4);
-    const cats = scored.categories.map((c) => c.category);
-    expect(cats).toContain("a11y");
-    expect(cats).toContain("perf");
-    expect(cats).toContain("semantic");
-    expect(cats).toContain("bundle");
+    expect(scored.categories.map((c) => c.category)).toEqual([
+      "a11y",
+      "perf",
+      "semantic",
+      "bundle",
+      "agentic",
+    ]);
   });
 
   it("marks non-requested categories as skipped", () => {
@@ -189,7 +190,7 @@ describe("scorePage", () => {
 
     const scored = scorePage(original, { requestedChecks: ["a11y", "semantic"] });
 
-    expect(scored.categories).toHaveLength(4);
+    expect(scored.categories).toHaveLength(5);
 
     const a11yCat = scored.categories.find((c) => c.category === "a11y");
     expect(a11yCat?.status).toBe("errored");

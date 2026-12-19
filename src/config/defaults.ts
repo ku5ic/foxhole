@@ -1,7 +1,12 @@
-import { checkCategorySchema } from "../types/schema.js";
-import type { OutputFormat, SourceMapsMode, ThrottlingPreset } from "../types/index.js";
+import type {
+  CheckCategory,
+  OutputFormat,
+  SourceMapsMode,
+  ThrottlingPreset,
+} from "../types/index.js";
 
-const DEFAULT_CHECKS = checkCategorySchema.options;
+// agentic is opt-in: it requests files such as /llms.txt, and few sites target agents yet.
+const DEFAULT_CHECKS: CheckCategory[] = ["perf", "a11y", "semantic", "bundle"];
 const DEFAULT_OUTPUT: OutputFormat = "markdown";
 const DEFAULT_EXCLUDE_FRAMEWORK = false;
 const DEFAULT_THROTTLING: ThrottlingPreset = "none";

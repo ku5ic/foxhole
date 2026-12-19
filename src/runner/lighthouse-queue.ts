@@ -1,9 +1,10 @@
 import { runLighthouse } from "./lighthouse.js";
-import type { LighthouseRunnerResult } from "./lighthouse.js";
+import type { LighthouseCheck, LighthouseRunnerResult } from "./lighthouse.js";
 import { withTimeout } from "./timeout.js";
 import type { ThrottlingPreset } from "../types/index.js";
 
 interface QueuedLighthouseOptions {
+  checks: LighthouseCheck[];
   throttling: ThrottlingPreset;
   runs: number;
   headers: Record<string, string>;
@@ -56,6 +57,7 @@ async function runLighthouseQueued(
   const started = Promise.withResolvers<{ run: Promise<LighthouseRunnerResult> }>();
   void enqueueLighthouse(async () => {
     const run = runLighthouse(url, cdpPort, {
+      checks: options.checks,
       throttling: options.throttling,
       runCount: options.runs,
       extraHeaders: options.headers,

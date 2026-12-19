@@ -4,7 +4,7 @@ import { catalog } from "../../src/catalog/index.js";
 import { defaultAxeRuleIds } from "../../src/runner/axe.js";
 import { lighthousePerformanceAuditIds } from "../../src/runner/lighthouse.js";
 
-const CHECK_CATEGORIES = ["a11y", "perf", "semantic", "bundle"] as const;
+const CHECK_CATEGORIES = ["a11y", "perf", "semantic", "bundle", "agentic"] as const;
 const SEVERITIES = ["critical", "major", "minor"] as const;
 const EFFORTS = ["low", "medium", "high"] as const;
 const SOURCES = ["axe", "lighthouse", "semantic", "bundle"] as const;
@@ -72,6 +72,7 @@ describe("catalog structure", () => {
       perf: "lighthouse",
       semantic: "semantic",
       bundle: "bundle",
+      agentic: "lighthouse",
     } as const;
     for (const entry of Object.values(catalog)) {
       expect(entry.source).toBe(sourceByCategory[entry.category]);

@@ -7,6 +7,7 @@ import { disambiguateFindingIds } from "./finding-id.js";
 import { BLOCKED_HEADER, isLoopbackHostname } from "./network-guard.js";
 import { runAxe } from "./axe.js";
 import { runLighthouseQueued } from "./lighthouse-queue.js";
+import type { LighthouseRunnerResult } from "./lighthouse.js";
 import { runSemanticChecks } from "./semantic.js";
 import { analyzeBundle, watchBundleResources } from "./bundle.js";
 import type { BundleRunnerResult, CollectedResources } from "./bundle.js";
@@ -66,8 +67,8 @@ const SEMANTIC_TIMEOUT_MS = 30_000;
 const BUNDLE_TIMEOUT_MS = 60_000;
 
 // Lighthouse loads each page afresh, and its snapshot mode, which could audit the current state,
-// scores no performance metric (Lighthouse 13), so perf does not run after actions.
-const PERF_AFTER_ACTIONS =
+// scores no performance metric (Lighthouse 13), so its checks do not run after actions.
+const LIGHTHOUSE_AFTER_ACTIONS =
   "Lighthouse loads the page itself, so it cannot measure the state the config actions leave";
 
 const CHECK_RUNNERS: Record<CheckCategory, CheckRunner> = {
@@ -82,15 +83,11 @@ const CHECK_RUNNERS: Record<CheckCategory, CheckRunner> = {
     },
   },
   perf: {
-    run: async ({ url, cdpPort, options }) => {
-      const result = await runLighthouseQueued(url, cdpPort, {
-        throttling: options.throttling,
-        runs: options.perfRuns,
-        headers: options.headers,
-      });
-      return { findings: result.findings, metricsPatch: result.metrics };
+    run: async ({ lighthouse }) => {
+      const { findings, metrics } = await lighthouse();
+      return { findings, metricsPatch: metrics };
     },
-    reloadsPage: PERF_AFTER_ACTIONS,
+    reloadsPage: LIGHTHOUSE_AFTER_ACTIONS,
   },
   semantic: {
     run: async ({ page, url, options }) => {
@@ -115,6 +112,13 @@ const CHECK_RUNNERS: Record<CheckCategory, CheckRunner> = {
         },
       };
     },
+  },
+  agentic: {
+    run: async ({ lighthouse }) => {
+      const { agenticFindings } = await lighthouse();
+      return { findings: agenticFindings };
+    },
+    reloadsPage: LIGHTHOUSE_AFTER_ACTIONS,
   },
 };
 
@@ -232,6 +236,25 @@ interface PageTarget {
   startTime: number;
 }
 
+// The repeated runs steady the performance metrics, so agentic alone takes one.
+function sharedLighthouse(
+  url: string,
+  cdpPort: number,
+  options: RunnerOptions,
+): () => Promise<LighthouseRunnerResult> {
+  const checks = (["perf", "agentic"] as const).filter((check) => options.checks.includes(check));
+  let pending: Promise<LighthouseRunnerResult> | undefined;
+  return () => {
+    pending ??= runLighthouseQueued(url, cdpPort, {
+      checks,
+      throttling: options.throttling,
+      runs: checks.includes("perf") ? options.perfRuns : 1,
+      headers: options.headers,
+    });
+    return pending;
+  };
+}
+
 async function auditPage(
   { url, startTime }: PageTarget,
   session: BrowserSession,
@@ -254,7 +277,7 @@ async function auditPage(
     const { findings, metrics, unscored } = await runChecks({
       url,
       page,
-      cdpPort: session.cdpPort,
+      lighthouse: sharedLighthouse(url, session.cdpPort, options),
       options,
       bundleResources,
       changedByActions,

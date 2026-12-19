@@ -1,6 +1,7 @@
 import type { Browser, Page } from "playwright";
 
 import type { CollectedResources } from "./bundle.js";
+import type { LighthouseRunnerResult } from "./lighthouse.js";
 import type { RunnerLog } from "./log.js";
 import type { MapFetchContext } from "./source-map.js";
 import type {
@@ -47,7 +48,8 @@ interface BrowserSession {
 interface PageContext {
   url: string;
   page: Page;
-  cdpPort: number;
+  // The page's one Lighthouse run, started on the first call and shared by perf and agentic.
+  lighthouse: () => Promise<LighthouseRunnerResult>;
   options: RunnerOptions;
   // What the page loaded, recorded during its one navigation; empty unless bundle runs.
   bundleResources: Promise<CollectedResources>;

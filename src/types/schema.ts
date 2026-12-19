@@ -2,7 +2,7 @@ import { z } from "zod";
 
 const severitySchema = z.enum(["critical", "major", "minor"]);
 const effortSchema = z.enum(["low", "medium", "high"]);
-const checkCategorySchema = z.enum(["perf", "a11y", "semantic", "bundle"]);
+const checkCategorySchema = z.enum(["perf", "a11y", "semantic", "bundle", "agentic"]);
 const categoryStatusSchema = z.enum(["ok", "errored", "skipped"]);
 const inputModeSchema = z.enum(["url", "urls", "build", "sitemap"]);
 const throttlingPresetSchema = z.enum(["desktop", "mobile", "none"]);

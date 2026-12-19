@@ -5,6 +5,7 @@ const CATEGORY_LABELS: Record<CheckCategory, string> = {
   a11y: "Accessibility",
   semantic: "Semantic HTML",
   bundle: "Bundle",
+  agentic: "Agentic browsing",
 };
 
 // A finding in one line. Every bundle finding of a rule has the same title and no selector, so its

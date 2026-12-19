@@ -10,12 +10,28 @@ import { describeAuditDetails } from "./lighthouse-detail.js";
 import { makeFinding } from "./make-finding.js";
 import { parseEngineOutput } from "./parse-output.js";
 import type { CatalogEntry } from "../catalog/entry.js";
-import type { Finding, PerformanceMetrics, Severity, ThrottlingPreset } from "../types/index.js";
+import type {
+  CheckCategory,
+  Finding,
+  PerformanceMetrics,
+  Severity,
+  ThrottlingPreset,
+} from "../types/index.js";
+
+// The checks Lighthouse answers, from one run when both are requested.
+type LighthouseCheck = Extract<CheckCategory, "perf" | "agentic">;
 
 interface LighthouseRunnerResult {
   metrics: PerformanceMetrics;
   findings: Finding[];
+  agenticFindings: Finding[];
 }
+
+// The Lighthouse categories each check needs. perf reads accessibility for its score alone.
+const CHECK_CATEGORIES: Record<LighthouseCheck, string[]> = {
+  perf: ["performance", "accessibility"],
+  agentic: ["agentic-browsing"],
+};
 
 // Throttling values sourced from lighthouse/core/config/constants.js at lighthouse@13.1.0.
 // desktopDense4G: 40ms RTT, 10 Mbps, 1x CPU -- desktop conditions, light simulation.
@@ -249,19 +265,28 @@ function savesNothing(audit: LighthouseAudit, failing: readonly string[]): boole
   );
 }
 
+// notApplicable, informative, and manual audits carry no pass/fail score, so never fail (ADR 2).
+function isFailed({ score, scoreDisplayMode = "" }: LighthouseAudit): boolean {
+  const passingScore = PASSING_SCORE.get(scoreDisplayMode);
+  return passingScore !== undefined && (score === null || score < passingScore);
+}
+
+interface AuditContext {
+  check?: LighthouseCheck;
+  // The audit's weight in its category's score.
+  weight?: number | undefined;
+  // The metrics this page fails, by acronym.
+  failing?: readonly string[];
+}
+
 function mapLighthouseAuditToFinding(
   audit: LighthouseAudit,
   pageUrl: string,
-  weight = 0,
-  failing: readonly string[] = [],
+  { check = "perf", weight = 0, failing = [] }: AuditContext = {},
 ): Finding | null {
-  // notApplicable, informative, and manual audits carry no pass/fail score (ADR 2).
-  const { scoreDisplayMode } = audit;
-  const passingScore = PASSING_SCORE.get(scoreDisplayMode ?? "");
-  if (passingScore === undefined) return null;
-  if (audit.score !== null && audit.score >= passingScore) return null;
+  if (!isFailed(audit)) return null;
 
-  const ruleId = `perf/${audit.id}`;
+  const ruleId = `${check}/${audit.id}`;
   const { severity, effort, title, description, recommendation } = describeAudit(
     audit,
     catalog[ruleId],
@@ -271,13 +296,13 @@ function mapLighthouseAuditToFinding(
   // Numeric and savings displayValues change every run ("480 ms" vs "560 ms"), so they
   // fingerprint on the stable title.
   const fingerprintDetail =
-    scoreDisplayMode === "binary" ? (audit.displayValue ?? audit.title) : audit.title;
+    audit.scoreDisplayMode === "binary" ? (audit.displayValue ?? audit.title) : audit.title;
   const textFingerprint = buildTextFingerprint({
     ruleId: audit.id,
     detail: fingerprintDetail,
   });
   return makeFinding({
-    category: "perf",
+    category: check,
     ruleId,
     pageUrl,
     severity: savesNothing(audit, failing) ? "minor" : severity,
@@ -298,17 +323,25 @@ interface MedianRunInput {
   audits: Record<string, { numericValue?: number }>;
 }
 
+interface LighthouseRunSettings {
+  checks: readonly LighthouseCheck[];
+  throttling: ThrottlingPreset;
+  // Runs per page; the median run is reported.
+  runCount: number;
+  extraHeaders: Record<string, string>;
+}
+
 async function runLighthouseOnce(
   pageUrl: string,
   port: number,
-  presetSettings: LighthousePresetSettings,
-  extraHeaders: Record<string, string>,
+  { checks, throttling, extraHeaders }: LighthouseRunSettings,
 ): Promise<ParsedLighthouseResult> {
   const result = await lighthouse(pageUrl, {
     port,
     output: "json",
     logLevel: "error",
-    ...presetSettings,
+    ...buildLighthouseConfig(throttling),
+    onlyCategories: checks.flatMap((check) => CHECK_CATEGORIES[check]),
     // Lighthouse sends these to every host the page loads from; it has no per-origin option.
     ...(Object.keys(extraHeaders).length > 0 && { extraHeaders }),
   });
@@ -342,11 +375,25 @@ function medianRun(runs: ParsedLighthouseResult[]): ParsedLighthouseResult {
   return picked;
 }
 
-interface LighthouseRunSettings {
-  throttling: ThrottlingPreset;
-  // Runs per page; the median run is reported.
-  runCount: number;
-  extraHeaders: Record<string, string>;
+// Layout shift is in both categories and is reported once, by perf.
+const PERF_ONLY_AUDIT = "cumulative-layout-shift";
+
+// The failed audits one Lighthouse category lists. No caller maps the accessibility category,
+// because axe-core owns a11y (ADR 2).
+function categoryFindings(
+  { audits, categories }: ParsedLighthouseResult,
+  categoryId: string,
+  check: LighthouseCheck,
+  pageUrl: string,
+): Finding[] {
+  const failing = failingMetrics(audits);
+  const auditRefs = categories[categoryId]?.auditRefs ?? [];
+  return auditRefs.flatMap(({ id, weight }) => {
+    const audit = audits[id];
+    return audit === undefined || (check === "agentic" && id === PERF_ONLY_AUDIT)
+      ? []
+      : (mapLighthouseAuditToFinding(audit, pageUrl, { check, weight, failing }) ?? []);
+  });
 }
 
 async function runLighthouse(
@@ -355,44 +402,31 @@ async function runLighthouse(
   settings: LighthouseRunSettings,
 ): Promise<LighthouseRunnerResult> {
   try {
-    const presetSettings = buildLighthouseConfig(settings.throttling);
     const runs: ParsedLighthouseResult[] = [];
     // One at a time: concurrent Lighthouse runs in one process clash (see the runner queue).
     for (let run = 0; run < settings.runCount; run++) {
-      runs.push(await runLighthouseOnce(pageUrl, port, presetSettings, settings.extraHeaders));
+      runs.push(await runLighthouseOnce(pageUrl, port, settings));
     }
-    const { audits, categories } = medianRun(runs);
-
-    const metrics = extractMetrics(audits, categories);
-    const failing = failingMetrics(audits);
-
-    // Only the performance category's audits. Accessibility ones are dropped because axe-core owns
-    // a11y (ADR 2), and best-practices and SEO are out of scope for v1. A category lists its own
-    // audits, since two categories can share one, as performance and agentic-browsing share CLS.
-    const performanceRefs = categories["performance"]?.auditRefs ?? [];
-    const findings: Finding[] = [];
-    for (const { id, weight } of performanceRefs) {
-      const audit = audits[id];
-      if (audit === undefined) continue;
-      const finding = mapLighthouseAuditToFinding(audit, pageUrl, weight, failing);
-      if (finding !== null) findings.push(finding);
-    }
-
-    return { metrics, findings };
+    const run = medianRun(runs);
+    return {
+      metrics: extractMetrics(run.audits, run.categories),
+      findings: categoryFindings(run, "performance", "perf", pageUrl),
+      agenticFindings: categoryFindings(run, "agentic-browsing", "agentic", pageUrl),
+    };
   } catch (cause) {
     if (cause instanceof RunnerError) throw cause;
     throw new RunnerError("Failed to run Lighthouse audit", cause);
   }
 }
 
-// Audit IDs the installed Lighthouse scores under performance, the only category the runner maps.
+// Audit IDs the installed Lighthouse scores under performance.
 function lighthousePerformanceAuditIds(): Set<string> {
   const auditRefs = defaultConfig.categories?.["performance"]?.auditRefs ?? [];
   return new Set(auditRefs.map((ref) => ref.id));
 }
 
 export { runLighthouse };
-export type { LighthouseRunnerResult };
+export type { LighthouseCheck, LighthouseRunnerResult };
 /**
 @internal
 */

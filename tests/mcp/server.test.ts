@@ -68,7 +68,13 @@ describe("tool listing", () => {
     const properties = inputPropertiesSchema.parse(fullAudit?.inputSchema.properties);
 
     expect(properties["urls"]?.type).toBe("array");
-    expect(properties["checks"]?.items?.enum).toEqual(["perf", "a11y", "semantic", "bundle"]);
+    expect(properties["checks"]?.items?.enum).toEqual([
+      "perf",
+      "a11y",
+      "semantic",
+      "bundle",
+      "agentic",
+    ]);
   });
 });
 
