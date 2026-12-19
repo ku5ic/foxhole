@@ -56,6 +56,50 @@ describe("describeAuditDetails", () => {
     );
   });
 
+  it.each([
+    [
+      "llms.txt errors",
+      [
+        { message: 'File is missing a required H1 header (e.g., "# Title").' },
+        { message: "File is suspiciously short." },
+      ],
+      'File is missing a required H1 header (e.g., "# Title").; File is suspiciously short.',
+    ],
+    [
+      "manifest errors by the part they are in",
+      [{ element: "Root", issue: "Missing required 'entries' array.", severity: "Error" }],
+      "Root: Missing required 'entries' array.",
+    ],
+    [
+      "WebMCP errors by form",
+      [
+        {
+          element: { type: "node", selector: "main > form" },
+          issue: "Form level `tooldescription` attribute is missing.",
+        },
+      ],
+      "main  form: Form level `tooldescription` attribute is missing.",
+    ],
+    [
+      "accessibility rules by element, in plain ASCII",
+      [
+        {
+          description: `Elements shouldn${CURLY_APOSTROPHE}t lack a name`,
+          node: { type: "node", selector: "a.icon" },
+        },
+        { description: "Documents must have a title" },
+      ],
+      "a.icon: Elements shouldn't lack a name; Documents must have a title",
+    ],
+  ])("lists %s", (_case, items, expected) => {
+    expect(describeAuditDetails({ type: "table", items })).toBe(expected);
+  });
+
+  it("cuts a problem the audited site wrote too long", () => {
+    const items = [{ element: "Root", issue: "x".repeat(5000) }];
+    expect(describeAuditDetails({ type: "table", items })).toHaveLength("Root: ".length + 200);
+  });
+
   it("follows the longest request chain", () => {
     const details = {
       type: "list",

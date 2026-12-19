@@ -250,6 +250,16 @@ describe("mapLighthouseAuditToFinding - detail", () => {
   });
 });
 
+describe("mapLighthouseAuditToFinding - explanation", () => {
+  it("gives Lighthouse's explanation as the detail when the audit has no details", () => {
+    const explanation = "Received an HTML page instead of the llms.txt file.";
+    const audit = makeAudit({ id: "llms-txt", score: 0, scoreDisplayMode: "binary", explanation });
+    expect(mapLighthouseAuditToFinding(audit, PAGE_URL, { check: "agentic" })?.detail).toBe(
+      explanation,
+    );
+  });
+});
+
 describe("mapLighthouseAuditToFinding - docs link", () => {
   it("takes the docs link from the audit's description, catalogued or not", () => {
     const description =

@@ -5,15 +5,36 @@ import { sanitizeSelector } from "./sanitize.js";
 
 // How many resources, elements or failed checks one finding lists.
 const MAX_PARTS = 5;
-// Lighthouse's checklist labels have it; reports are plain ASCII.
+// The longest problem text shown. A manifest the audited site serves can be quoted in one.
+const MAX_TEXT_LENGTH = 200;
+// Lighthouse writes its own text with it; reports are plain ASCII.
 const CURLY_APOSTROPHE = "\u{2019}";
 
+function plainText(text: string): string {
+  return text.replaceAll(CURLY_APOSTROPHE, "'").slice(0, MAX_TEXT_LENGTH);
+}
+
+const textSchema = z.string().transform((text) => plainText(text));
+const selectorSchema = z
+  .object({ selector: z.string() })
+  .transform(({ selector }) => sanitizeSelector(selector));
+
 // A field in another shape reads as missing, so one odd column never hides the rest of a row.
+// What a row is about is in node, element or url, and what is wrong with it in message, issue or
+// description.
 const rowSchema = z.object({
-  url: z.string().optional().catch(undefined),
-  node: z.object({ selector: z.string() }).optional().catch(undefined),
+  node: selectorSchema.optional().catch(undefined),
+  element: z.union([selectorSchema, textSchema]).optional().catch(undefined),
+  url: z
+    .string()
+    .transform((url) => sanitizeResourceUrl(url))
+    .optional()
+    .catch(undefined),
   wastedBytes: z.number().optional().catch(undefined),
   wastedMs: z.number().optional().catch(undefined),
+  message: textSchema.optional().catch(undefined),
+  issue: textSchema.optional().catch(undefined),
+  description: textSchema.optional().catch(undefined),
 });
 type Row = z.infer<typeof rowSchema>;
 
@@ -42,14 +63,15 @@ function describeSaving({ wastedBytes = 0, wastedMs = 0 }: Row): string {
   return wastedMs > 0 ? ` (${String(Math.round(wastedMs))} ms could be saved)` : "";
 }
 
+function joinPresent(parts: (string | undefined)[], separator: string): string {
+  return parts.filter((part) => part !== undefined && part !== "").join(separator);
+}
+
 function describeRow(row: Row): string[] {
-  const name = [
-    row.node === undefined ? "" : sanitizeSelector(row.node.selector),
-    row.url === undefined ? "" : sanitizeResourceUrl(row.url),
-  ]
-    .filter((part) => part !== "")
-    .join(" ");
-  return name === "" ? [] : [`${name}${describeSaving(row)}`];
+  const name = joinPresent([row.node, row.element, row.url], " ");
+  const subject = name === "" ? "" : `${name}${describeSaving(row)}`;
+  const text = joinPresent([subject, row.message ?? row.issue ?? row.description], ": ");
+  return text === "" ? [] : [text];
 }
 
 function listFirst(parts: string[], separator: string): string {
@@ -94,16 +116,17 @@ function describeParts(details: unknown): string[] {
     case "checklist": {
       return Object.values(part.items)
         .filter((check) => !check.value)
-        .map((check) => check.label.replaceAll(CURLY_APOSTROPHE, "'"));
+        .map((check) => plainText(check.label));
     }
   }
 }
 
-// The resources, elements and failed checks an audit's details name, or null when they name none.
-// All but the checklist labels is page-controlled text.
-function describeAuditDetails(details: unknown): string | null {
+// What an audit's details name as wrong, else Lighthouse's explanation, else null. The audited
+// page and site control part of this text.
+function describeAuditDetails(details: unknown, explanation?: string): string | null {
   const parts = describeParts(details);
-  return parts.length === 0 ? null : listFirst(parts, "; ");
+  if (parts.length > 0) return listFirst(parts, "; ");
+  return explanation === undefined ? null : plainText(explanation);
 }
 
 export { describeAuditDetails };

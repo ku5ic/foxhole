@@ -89,6 +89,8 @@ const lighthouseAuditEntrySchema = z.object({
   // Estimated savings by metric acronym, in ms, or CLS units for CLS.
   metricSavings: z.record(z.string(), z.number().optional()).optional(),
   details: z.unknown().optional(),
+  // Why the audit failed, when it has no details to list.
+  explanation: z.string().optional(),
 });
 
 const lighthouseAuditRefSchema = z.object({ id: z.string(), weight: z.number().optional() });
@@ -312,7 +314,7 @@ function mapLighthouseAuditToFinding(
     recommendation,
     textFingerprint,
     docsUrl: docsLink(audit),
-    detail: describeAuditDetails(audit.details),
+    detail: describeAuditDetails(audit.details, audit.explanation),
   });
 }
 
