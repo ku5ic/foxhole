@@ -71,6 +71,9 @@ const BUNDLE_TIMEOUT_MS = 60_000;
 const LIGHTHOUSE_AFTER_ACTIONS =
   "Lighthouse loads the page itself, so it cannot measure the state the config actions leave";
 
+// Lighthouse fails this audit on a list of axe rules, each of which a11y reports by itself.
+const ACCESSIBILITY_TREE_RULE = "agentic/agent-accessibility-tree";
+
 const CHECK_RUNNERS: Record<CheckCategory, CheckRunner> = {
   a11y: {
     run: async ({ page, url, options }) => {
@@ -114,9 +117,12 @@ const CHECK_RUNNERS: Record<CheckCategory, CheckRunner> = {
     },
   },
   agentic: {
-    run: async ({ lighthouse }) => {
+    run: async ({ lighthouse, options }) => {
       const { agenticFindings } = await lighthouse();
-      return { findings: agenticFindings };
+      const findings = options.checks.includes("a11y")
+        ? agenticFindings.filter((finding) => finding.rule_id !== ACCESSIBILITY_TREE_RULE)
+        : agenticFindings;
+      return { findings };
     },
     reloadsPage: LIGHTHOUSE_AFTER_ACTIONS,
   },

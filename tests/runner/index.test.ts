@@ -217,6 +217,26 @@ describe("runAudit - perf and agentic share Lighthouse", () => {
     expect(page?.metrics).toEqual(emptyMetrics());
   });
 
+  it.each([
+    [["agentic"], ["agentic/agent-accessibility-tree", "agentic/llms-txt"]],
+    [["a11y", "agentic"], ["agentic/llms-txt"]],
+  ] as const)("with %j reports %j, since axe covers the tree's rules", async (checks, ruleIds) => {
+    vi.mocked(runLighthouse).mockResolvedValueOnce({
+      ...lighthouseResult,
+      agenticFindings: ["agentic/agent-accessibility-tree", "agentic/llms-txt"].map((rule_id) =>
+        makeFinding({ id: rule_id, category: "agentic", rule_id }),
+      ),
+    });
+
+    const [page] = await runAudit({
+      urls: ["https://example.com/a"],
+      ...RUNNER_DEFAULTS,
+      checks: [...checks],
+    });
+
+    expect(page?.findings.map((finding) => finding.rule_id)).toEqual(ruleIds);
+  });
+
   it("errors both when Lighthouse fails", async () => {
     vi.mocked(runLighthouse).mockRejectedValueOnce(new RunnerError("Lighthouse broke"));
 

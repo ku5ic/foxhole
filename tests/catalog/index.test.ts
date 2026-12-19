@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 
 import { catalog } from "../../src/catalog/index.js";
 import { defaultAxeRuleIds } from "../../src/runner/axe.js";
-import { lighthousePerformanceAuditIds } from "../../src/runner/lighthouse.js";
+import { lighthouseAuditIds } from "../../src/runner/lighthouse.js";
 
 const CHECK_CATEGORIES = ["a11y", "perf", "semantic", "bundle", "agentic"] as const;
 const SEVERITIES = ["critical", "major", "minor"] as const;
@@ -103,12 +103,27 @@ describe("catalog coverage", () => {
   });
 
   it("names only audits the installed Lighthouse scores under performance", () => {
-    const auditIds = lighthousePerformanceAuditIds();
+    const auditIds = lighthouseAuditIds("performance");
     const unknown = Object.values(catalog)
-      .filter((entry) => entry.source === "lighthouse")
+      .filter((entry) => entry.category === "perf")
       .map((entry) => entry.vendor_rule_id)
       .filter((id) => id === null || !auditIds.has(id));
     expect(unknown).toEqual([]);
+  });
+
+  it("describes every agentic audit Lighthouse can fail", () => {
+    // perf reports layout shift, and the other two only inform, so they never fail.
+    const notReported = [
+      "cumulative-layout-shift",
+      "webmcp-form-coverage",
+      "webmcp-registered-tools",
+    ];
+    const catalogued = Object.values(catalog)
+      .filter((entry) => entry.category === "agentic")
+      .map((entry) => entry.vendor_rule_id);
+    expect(new Set([...catalogued, ...notReported])).toEqual(
+      lighthouseAuditIds("agentic-browsing"),
+    );
   });
 
   it("describes every axe rule that axe.run() runs by default", async () => {

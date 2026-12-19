@@ -402,6 +402,62 @@ const lighthouseCatalog: Record<string, CatalogEntry<"lighthouse">> = {
     recommendation:
       "Add width and height attributes, or a CSS aspect-ratio, to every image element.",
   },
+  "agentic/agent-accessibility-tree": {
+    rule_id: "agentic/agent-accessibility-tree",
+    source: "lighthouse",
+    vendor_rule_id: "agent-accessibility-tree",
+    category: "agentic",
+    default_severity: "major",
+    default_effort: "medium",
+    wcag: null,
+    title_template: "Accessibility tree misleads AI agents",
+    description_template:
+      "AI agents read the page through its accessibility tree, and some names, roles or ARIA attributes in it are missing or wrong.",
+    recommendation:
+      "Fix the failing elements, and run the a11y check for every violation and its selector.",
+  },
+  "agentic/webmcp-schema-validity": {
+    rule_id: "agentic/webmcp-schema-validity",
+    source: "lighthouse",
+    vendor_rule_id: "webmcp-schema-validity",
+    category: "agentic",
+    default_severity: "major",
+    default_effort: "low",
+    wcag: null,
+    title_template: "WebMCP form tools must declare a valid schema",
+    description_template:
+      "A form offered to AI agents as a WebMCP tool lacks a name, a description, or a named field, so agents may not call it correctly.",
+    recommendation:
+      "Set toolname and tooldescription on the form, and give every field a name and a description.",
+  },
+  "agentic/llms-txt": {
+    rule_id: "agentic/llms-txt",
+    source: "lighthouse",
+    vendor_rule_id: "llms-txt",
+    category: "agentic",
+    default_severity: "minor",
+    default_effort: "low",
+    wcag: null,
+    title_template: "Serve a valid llms.txt",
+    description_template:
+      "The site answers /llms.txt, but not with a usable Markdown summary of the site.",
+    recommendation:
+      "Serve /llms.txt as Markdown with an H1 and links to the main pages, or return 404 when the site has none.",
+  },
+  "agentic/ard-schema": {
+    rule_id: "agentic/ard-schema",
+    source: "lighthouse",
+    vendor_rule_id: "ard-schema",
+    category: "agentic",
+    default_severity: "minor",
+    default_effort: "medium",
+    wcag: null,
+    title_template: "Agentic Resource Discovery manifest must be valid",
+    description_template:
+      "The site advertises an ARD manifest that cannot be loaded or does not match the schema, so agents cannot discover its resources.",
+    recommendation:
+      "Serve a valid manifest at /.well-known/ard.json, or remove the links that advertise it.",
+  },
 };
 
 export { lighthouseCatalog };

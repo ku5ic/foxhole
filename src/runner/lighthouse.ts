@@ -419,9 +419,9 @@ async function runLighthouse(
   }
 }
 
-// Audit IDs the installed Lighthouse scores under performance.
-function lighthousePerformanceAuditIds(): Set<string> {
-  const auditRefs = defaultConfig.categories?.["performance"]?.auditRefs ?? [];
+// Audit IDs the installed Lighthouse lists under a category.
+function lighthouseAuditIds(categoryId: string): Set<string> {
+  const auditRefs = defaultConfig.categories?.[categoryId]?.auditRefs ?? [];
   return new Set(auditRefs.map((ref) => ref.id));
 }
 
@@ -436,7 +436,7 @@ export {
   parseLighthouseResults,
   extractMetrics,
   buildLighthouseConfig,
-  lighthousePerformanceAuditIds,
+  lighthouseAuditIds,
 };
 /**
 @internal
