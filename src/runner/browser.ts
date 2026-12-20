@@ -67,6 +67,9 @@ async function addDefaultContextCookies(
 // usually for root inside a container.
 async function createBrowser(options: {
   sandbox: boolean;
+  // Turns on the WebMCP API, still behind a flag in Chromium; without it Lighthouse skips its
+  // WebMCP audits.
+  webMcp?: boolean;
   proxyServer?: string;
   cookies?: StorageState["cookies"];
 }): Promise<{
@@ -92,6 +95,7 @@ async function createBrowser(options: {
       args: [
         "--disable-dev-shm-usage",
         `--remote-debugging-port=${String(cdpPort)}`,
+        ...(options.webMcp === true ? ["--enable-features=WebMCP"] : []),
         // WebRTC can send UDP around a proxy; with a guard proxy, nothing may bypass it.
         ...(options.proxyServer === undefined
           ? []

@@ -15,6 +15,7 @@ async function openSession(options: RunnerOptions): Promise<BrowserSession> {
   try {
     const { browser, server, cdpPort } = await createBrowser({
       sandbox: options.sandbox,
+      webMcp: options.checks.includes("agentic"),
       ...(guard !== undefined && { proxyServer: guard.url }),
       cookies: options.storageState?.cookies ?? [],
     });

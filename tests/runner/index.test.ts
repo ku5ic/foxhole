@@ -237,6 +237,15 @@ describe("runAudit - perf and agentic share Lighthouse", () => {
     expect(page?.findings.map((finding) => finding.rule_id)).toEqual(ruleIds);
   });
 
+  it.each([
+    [["agentic"], true],
+    [["perf", "a11y"], false],
+  ] as const)("with %j launches the browser with WebMCP %s", async (checks, webMcp) => {
+    await runAudit({ urls: ["https://example.com/a"], ...RUNNER_DEFAULTS, checks: [...checks] });
+
+    expect(createBrowser).toHaveBeenCalledWith(expect.objectContaining({ webMcp }));
+  });
+
   it("errors both when Lighthouse fails", async () => {
     vi.mocked(runLighthouse).mockRejectedValueOnce(new RunnerError("Lighthouse broke"));
 
