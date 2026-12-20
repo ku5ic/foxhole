@@ -3,6 +3,7 @@ import http from "node:http";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { buildAuditReport } from "../../src/audit/index.js";
+import type { CheckCategory } from "../../src/types/index.js";
 import { AUDIT_DEFAULTS } from "../helpers/reports.js";
 
 let server: http.Server;
@@ -32,6 +33,10 @@ beforeAll(async () => {
       response.writeHead(302, { location: "http://10.0.0.1/" }).end();
       return;
     }
+    if (request.url === "/robots.txt") {
+      response.end(`Agentmap: ${localServiceUrl}/ard.json`);
+      return;
+    }
     if (request.url === "/calls-local-service") {
       response
         .writeHead(200, { "content-type": "text/html" })
@@ -57,11 +62,14 @@ afterAll(async () => {
   }
 });
 
-function auditWithGuard(url: string): ReturnType<typeof buildAuditReport> {
+function auditWithGuard(
+  url: string,
+  checks: CheckCategory[] = ["perf", "a11y"],
+): ReturnType<typeof buildAuditReport> {
   return buildAuditReport({
     urls: [url],
     ...AUDIT_DEFAULTS,
-    checks: ["perf", "a11y"],
+    checks,
     inputMode: "url",
     blockPrivateNetwork: true,
   });
@@ -85,6 +93,17 @@ describe("network guard in a real browser", () => {
     const report = await auditWithGuard(`${origin}/calls-local-service`);
 
     expect(report.pages[0]?.status).toBe("ok");
+    expect(localServiceRequests).toEqual([]);
+  });
+
+  it("keeps the agent manifest robots.txt names from reaching another local port", async () => {
+    const report = await auditWithGuard(`${origin}/`, ["agentic"]);
+
+    // The finding shows Lighthouse tried the manifest, so the empty list is the guard's doing.
+    const manifest = report.pages[0]?.findings.find(
+      (finding) => finding.rule_id === "agentic/ard-schema",
+    );
+    expect(manifest?.detail).toContain("HTTP status 403");
     expect(localServiceRequests).toEqual([]);
   });
 });
