@@ -3,7 +3,7 @@ name: Audit example
 # A red build is the feature. This workflow proves the published tarball
 # produces a non-zero exit when the site score drops below --threshold.
 # To demo the gate: raise --threshold in the "Run audit" step above the
-# actual score (~82 for example.com). The build goes red. That is the point.
+# actual score (~35 for example.com). The build goes red. That is the point.
 
 on:
   workflow_dispatch:
@@ -47,8 +47,8 @@ jobs:
         run: '"$(npm root -g)/@ku5ic/foxhole/node_modules/.bin/playwright" install --with-deps chromium'
 
       - name: Run audit
-        # Default threshold is 80. Raise it above ~82 to force exit 1 and demo the gate.
-        run: foxhole run --url https://example.com --output json --out audit.json --threshold 80
+        # example.com scores ~35. Raise the threshold above that to force exit 1 and demo the gate.
+        run: foxhole run --url https://example.com --output json --out audit.json --threshold 30
 
       # Uploaded as an artifact, not to code scanning: results point at page URLs, not repo files.
       - name: Render SARIF
