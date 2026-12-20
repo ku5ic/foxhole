@@ -86,7 +86,7 @@ Lighthouse 13.8 scores whether AI agents can use a site, and foxhole dropped the
 
 - Consumers on Node 20 or 22 stay on 1.x.
 - Saved 1.x reports cannot be diffed against 2.x ones; teams re-baseline after upgrading.
-- CI jobs that relied on exit 0 or 1 with a crashed check now get exit 2, and containers running as root need `--no-sandbox`.
+- CI jobs that relied on exit 0 or 1 with a crashed check now get exit 2, containers running as root need `--no-sandbox`, and Ubuntu 23.10 and later need a `sysctl` setting before Chromium's sandbox starts.
 - MCP clients pass arrays for `urls` and `checks` and refer to reports by `report_id` or `report_path`.
 - More Lighthouse opportunities surface as findings, so 2.x performance scores can be lower than 1.x scores for the same page.
 - With `perf` or `agentic`, and `--header`, Lighthouse sends the headers to every host the page loads from; `docs/usage.md` says so.

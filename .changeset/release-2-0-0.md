@@ -5,7 +5,7 @@
 Breaking:
 
 - Requires Node 24 or later.
-- Chromium runs sandboxed. Running as root in a container, pass `--no-sandbox` or set `FOXHOLE_NO_SANDBOX=1`.
+- Chromium runs sandboxed. Running as root in a container, pass `--no-sandbox` or set `FOXHOLE_NO_SANDBOX=1`. On Ubuntu 23.10 and later, GitHub's runners included, allow the sandbox with `sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0`.
 - Finding IDs hash the page path and query, not the origin, so `--build` runs on different ports match. Reports from 1.x do not compare with 2.x reports.
 - `foxhole run` exits 2, after writing the report, when any page or requested check errored.
 - Usage errors, such as an unknown flag or command or a flag missing its value, exit 2 instead of 1.

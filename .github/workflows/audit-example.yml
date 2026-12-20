@@ -46,6 +46,10 @@ jobs:
       - name: Install Chromium for global foxhole
         run: '"$(npm root -g)/@ku5ic/foxhole/node_modules/.bin/playwright" install --with-deps chromium'
 
+      # Ubuntu 23.10 and later keep Chromium from starting its sandbox until this is off.
+      - name: Allow Chromium's sandbox
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+
       - name: Run audit
         # example.com scores ~35. Raise the threshold above that to force exit 1 and demo the gate.
         run: foxhole run --url https://example.com --output json --out audit.json --threshold 30

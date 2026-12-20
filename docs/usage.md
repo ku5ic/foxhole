@@ -106,6 +106,8 @@ Options:
 
 Chromium runs sandboxed, because audited pages are untrusted content. Running as root, as in many CI containers, Chromium can't start its sandbox; pass `--no-sandbox` there, or set `FOXHOLE_NO_SANDBOX=1` for the MCP server.
 
+Ubuntu 23.10 and later, GitHub's Ubuntu runners included, also keep Chromium from starting its sandbox. `sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0` allows it until the next reboot, for every program on the machine. `--no-sandbox` works there too.
+
 ### `foxhole compare`
 
 Diffs two saved audit results and outputs the diff as JSON. Shows regressions, improvements, and net score delta (`after.score - before.score`).
@@ -268,6 +270,9 @@ Audits started through the MCP server refuse private, link-local and other non-p
     npm install -g @ku5ic/foxhole
     npx playwright install chromium
     npx playwright install-deps chromium
+
+- name: Allow Chromium's sandbox
+  run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
 
 - name: Audit
   run: foxhole run --url ${{ env.STAGING_URL }} --threshold 80 --output json --out audit.json

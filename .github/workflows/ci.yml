@@ -56,6 +56,10 @@ jobs:
       - name: Install Chromium
         run: pnpm exec playwright install --with-deps chromium
 
+      # Ubuntu 23.10 and later keep Chromium from starting its sandbox until this is off.
+      - name: Allow Chromium's sandbox
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+
       - run: pnpm run test:integration
 
   # The one check branch protection requires; it reports whatever the jobs above did.
