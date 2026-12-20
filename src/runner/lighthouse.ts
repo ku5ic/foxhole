@@ -5,6 +5,7 @@ import { z } from "zod";
 import { RunnerError } from "../errors.js";
 import { catalog, catalogText } from "../catalog/index.js";
 import type { CatalogText } from "../catalog/index.js";
+import { dropAbsentManifest } from "./agent-manifest.js";
 import { buildTextFingerprint } from "./finding-id.js";
 import { describeAuditDetails } from "./lighthouse-detail.js";
 import { makeFinding } from "./make-finding.js";
@@ -21,10 +22,17 @@ import type {
 // The checks Lighthouse answers, from one run when both are requested.
 type LighthouseCheck = Extract<CheckCategory, "perf" | "agentic">;
 
+// An audit Lighthouse could not run, which has no score to pass or fail on.
+interface AuditError {
+  rule_id: string;
+  message: string;
+}
+
 interface LighthouseRunnerResult {
   metrics: PerformanceMetrics;
   findings: Finding[];
   agenticFindings: Finding[];
+  agenticErrors: AuditError[];
 }
 
 // The Lighthouse categories each check needs. perf reads accessibility for its score alone.
@@ -91,6 +99,8 @@ const lighthouseAuditEntrySchema = z.object({
   details: z.unknown().optional(),
   // Why the audit failed, when it has no details to list.
   explanation: z.string().optional(),
+  // Why Lighthouse could not run the audit, in scoreDisplayMode "error".
+  errorMessage: z.string().optional(),
 });
 
 const lighthouseAuditRefSchema = z.object({ id: z.string(), weight: z.number().optional() });
@@ -273,6 +283,19 @@ function isFailed({ score, scoreDisplayMode = "" }: LighthouseAudit): boolean {
   return passingScore !== undefined && (score === null || score < passingScore);
 }
 
+function binaryDisplayValue({
+  scoreDisplayMode,
+  displayValue,
+}: LighthouseAudit): string | undefined {
+  return scoreDisplayMode === "binary" ? displayValue : undefined;
+}
+
+// Numeric and savings displayValues change every run ("480 ms" vs "560 ms"), and agentic ones
+// name an HTTP status, so they fingerprint on the stable title.
+function fingerprintDetail(audit: LighthouseAudit, check: LighthouseCheck): string {
+  return (check === "perf" ? binaryDisplayValue(audit) : undefined) ?? audit.title;
+}
+
 interface AuditContext {
   check?: LighthouseCheck;
   // The audit's weight in its category's score.
@@ -295,13 +318,9 @@ function mapLighthouseAuditToFinding(
     weight,
   );
 
-  // Numeric and savings displayValues change every run ("480 ms" vs "560 ms"), so they
-  // fingerprint on the stable title.
-  const fingerprintDetail =
-    audit.scoreDisplayMode === "binary" ? (audit.displayValue ?? audit.title) : audit.title;
   const textFingerprint = buildTextFingerprint({
     ruleId: audit.id,
-    detail: fingerprintDetail,
+    detail: fingerprintDetail(audit, check),
   });
   return makeFinding({
     category: check,
@@ -314,7 +333,7 @@ function mapLighthouseAuditToFinding(
     recommendation,
     textFingerprint,
     docsUrl: docsLink(audit),
-    detail: describeAuditDetails(audit.details, audit.explanation),
+    detail: describeAuditDetails(audit.details, audit.explanation ?? binaryDisplayValue(audit)),
   });
 }
 
@@ -350,7 +369,8 @@ async function runLighthouseOnce(
   if (!result?.lhr) {
     throw new RunnerError("Lighthouse returned no results");
   }
-  return parseLighthouseResults(result.lhr);
+  const { audits, categories } = parseLighthouseResults(result.lhr);
+  return { audits: dropAbsentManifest(audits, result.artifacts), categories };
 }
 
 // Lighthouse's median helpers type numericValue as `number`, never present-but-undefined, so
@@ -398,6 +418,17 @@ function categoryFindings(
   });
 }
 
+// Only the audits the agentic check reports, which are the ones with a catalog entry.
+function agenticErrors({ audits }: ParsedLighthouseResult): AuditError[] {
+  return Object.values(audits)
+    .filter((audit) => audit.scoreDisplayMode === "error")
+    .map(({ id, errorMessage = "unknown error" }) => ({
+      rule_id: `agentic/${id}`,
+      message: errorMessage,
+    }))
+    .filter(({ rule_id }) => catalog[rule_id] !== undefined);
+}
+
 async function runLighthouse(
   pageUrl: string,
   port: number,
@@ -414,6 +445,7 @@ async function runLighthouse(
       metrics: extractMetrics(run.audits, run.categories),
       findings: categoryFindings(run, "performance", "perf", pageUrl),
       agenticFindings: categoryFindings(run, "agentic-browsing", "agentic", pageUrl),
+      agenticErrors: agenticErrors(run),
     };
   } catch (cause) {
     if (cause instanceof RunnerError) throw cause;

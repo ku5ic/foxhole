@@ -283,11 +283,11 @@ Bundle analysis uses decoded body size, capped at 10 MB per resource, not compre
 Wraps Lighthouse's agentic browsing audits, which ask whether AI agents can use the site. Opt-in. Reports:
 
 - An `llms.txt` that is not a usable Markdown summary; a 404 is not a finding
-- An Agentic Resource Discovery manifest that does not load or match its schema
+- An Agentic Resource Discovery manifest that does not load or match its schema. An app that answers the probed `/.well-known/` paths with its HTML page has no manifest, so it gets no finding
 - WebMCP forms with an invalid schema; foxhole turns WebMCP on in Chromium only for this check
-- Accessibility tree problems, only when `a11y` is not requested, since axe reports the same rules
+- Accessibility tree problems, only when `a11y` is not requested, since axe reports the same rules; they are reported after all when `a11y` errors
 
-Layout shift, which Lighthouse also lists here, stays in `perf`. The check sets no performance metrics.
+Layout shift, which Lighthouse also lists here, stays in `perf`. The check sets no performance metrics. It errors when Lighthouse could not run one of the audits it reports.
 
 It requests `/robots.txt`, `/llms.txt`, `/.well-known/ard.json`, `/.well-known/ai-catalog.json` and any manifest the site links. The CLI follows a manifest link wherever it points; MCP audits apply the private-network guard to it.
 

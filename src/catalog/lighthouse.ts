@@ -454,7 +454,7 @@ const lighthouseCatalog: Record<string, CatalogEntry<"lighthouse">> = {
     wcag: null,
     title_template: "Agentic Resource Discovery manifest must be valid",
     description_template:
-      "The site advertises an ARD manifest that cannot be loaded or does not match the schema, so agents cannot discover its resources.",
+      "The site's ARD manifest cannot be loaded or does not match the schema, so agents cannot discover its resources.",
     recommendation:
       "Serve a valid manifest at /.well-known/ard.json, or remove the links that advertise it.",
   },

@@ -27,9 +27,12 @@ function loadFixture(): ReturnType<typeof parseLighthouseResults> {
   return parseLighthouseResults(JSON.parse(raw));
 }
 
-// What the mocked lighthouse() resolves to: a result holding only the given lhr fields.
-function lighthouseResult(lhr: object): Awaited<ReturnType<typeof lighthouse>> {
-  return fake<NonNullable<Awaited<ReturnType<typeof lighthouse>>>>({ lhr });
+// What the mocked lighthouse() resolves to: a result holding only the given fields.
+function lighthouseResult(
+  lhr: object,
+  artifacts: object = {},
+): Awaited<ReturnType<typeof lighthouse>> {
+  return fake<NonNullable<Awaited<ReturnType<typeof lighthouse>>>>({ lhr, artifacts });
 }
 
 const PAGE_URL = "https://example.com";
@@ -258,6 +261,14 @@ describe("mapLighthouseAuditToFinding - explanation", () => {
       explanation,
     );
   });
+
+  it("gives a binary audit's display value when Lighthouse explains nothing else", () => {
+    const displayValue = "Failed with HTTP status 503";
+    const audit = makeAudit({ id: "llms-txt", score: 0, scoreDisplayMode: "binary", displayValue });
+    expect(mapLighthouseAuditToFinding(audit, PAGE_URL, { check: "agentic" })?.detail).toBe(
+      displayValue,
+    );
+  });
 });
 
 describe("mapLighthouseAuditToFinding - docs link", () => {
@@ -327,6 +338,23 @@ describe("mapLighthouseAuditToFinding - ID stability", () => {
       expect(runA?.id).toBe(runB?.id);
     },
   );
+
+  it("produces the same ID for an agentic audit whatever HTTP status it names", () => {
+    const [first, second] = ["503", "500"].map((status) =>
+      mapLighthouseAuditToFinding(
+        makeAudit({
+          id: "llms-txt",
+          score: 0,
+          scoreDisplayMode: "binary",
+          displayValue: `Failed with HTTP status ${status}`,
+        }),
+        PAGE_URL,
+        { check: "agentic" },
+      ),
+    );
+    expect(first?.id).toBeDefined();
+    expect(first?.id).toBe(second?.id);
+  });
 
   it("produces different IDs for the same audit on different pages", () => {
     const audit = makeAudit({ id: "render-blocking-insight", score: 0.4 });
@@ -649,4 +677,81 @@ describe("runLighthouse", () => {
     expect(lighthouse).toHaveBeenCalledTimes(3);
     expect(result.metrics.lcp).toBe(2222);
   });
+});
+
+async function runAgentic(
+  audit: LighthouseAudit,
+  manifest?: object,
+): ReturnType<typeof runLighthouse> {
+  vi.mocked(lighthouse).mockResolvedValueOnce(
+    lighthouseResult(
+      {
+        audits: { [audit.id]: audit },
+        categories: {
+          "agentic-browsing": { score: 0, auditRefs: [{ id: audit.id, weight: 1 }] },
+        },
+      },
+      { AgentResourceDiscovery: manifest },
+    ),
+  );
+  return runLighthouse(PAGE_URL, 9222, { ...ONE_DESKTOP_RUN, checks: ["agentic"] });
+}
+
+describe("runLighthouse - agentic audits", () => {
+  const brokenManifest = makeAudit({ id: "ard-schema", score: 0, scoreDisplayMode: "binary" });
+  const htmlPage = "\n<!doctype html><title>App</title>";
+  const deadLink = { source: "htmlLink", url: "https://example.com/ard.json", status: 404 };
+
+  it.each(["wellKnown", "legacyWellKnown"])(
+    "reports no manifest when the probed %s path answers with the app's HTML",
+    async (discoverySource) => {
+      const { agenticFindings } = await runAgentic(brokenManifest, {
+        discoverySource,
+        content: htmlPage,
+        failedSources: [],
+      });
+      expect(agenticFindings).toEqual([]);
+    },
+  );
+
+  it.each([
+    [
+      "a linked manifest that is HTML",
+      { discoverySource: "htmlLink", content: htmlPage, failedSources: [] },
+    ],
+    [
+      "a dead link behind a probed HTML page",
+      { discoverySource: "wellKnown", content: htmlPage, failedSources: [deadLink] },
+    ],
+    [
+      "a probed manifest that is malformed JSON",
+      { discoverySource: "wellKnown", content: "{", failedSources: [] },
+    ],
+    [
+      "a probed path that loads nothing",
+      { discoverySource: "wellKnown", content: null, failedSources: [] },
+    ],
+  ])("still reports %s", async (_case, manifest) => {
+    const { agenticFindings } = await runAgentic(brokenManifest, manifest);
+    expect(agenticFindings).toMatchObject([{ rule_id: "agentic/ard-schema" }]);
+  });
+
+  it.each([
+    ["llms-txt", [{ rule_id: "agentic/llms-txt", message: "LlmsTxt gatherer failed" }]],
+    ["webmcp-form-coverage", []],
+  ])(
+    "lists %s among the audits it could not run only when foxhole reports it",
+    async (id, errors) => {
+      const { agenticErrors, agenticFindings } = await runAgentic(
+        makeAudit({
+          id,
+          score: null,
+          scoreDisplayMode: "error",
+          errorMessage: "LlmsTxt gatherer failed",
+        }),
+      );
+      expect(agenticErrors).toEqual(errors);
+      expect(agenticFindings).toEqual([]);
+    },
+  );
 });

@@ -71,6 +71,11 @@ describe("describeAuditDetails", () => {
       "Root: Missing required 'entries' array.",
     ],
     [
+      "a manifest by its URL, without the query or credentials",
+      [{ element: "https://user:pw@cdn.example.com/ard.json?token=abc#x", issue: "Not loaded." }],
+      "https://cdn.example.com/ard.json: Not loaded.",
+    ],
+    [
       "WebMCP errors by form",
       [
         {

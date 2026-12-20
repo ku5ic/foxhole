@@ -30,9 +30,12 @@ vi.mock("../../src/runner/axe.js", () => ({
 vi.mock("../../src/runner/lighthouse.js", async () => {
   const { emptyMetrics } = await import("../../src/runner/empty-metrics.js");
   return {
-    runLighthouse: vi
-      .fn()
-      .mockResolvedValue({ metrics: emptyMetrics(), findings: [], agenticFindings: [] }),
+    runLighthouse: vi.fn().mockResolvedValue({
+      metrics: emptyMetrics(),
+      findings: [],
+      agenticFindings: [],
+      agenticErrors: [],
+    }),
   };
 });
 
@@ -174,7 +177,10 @@ describe("runAudit - perf and agentic share Lighthouse", () => {
     metrics: { ...emptyMetrics(), lcp: 100 },
     findings: [perfFinding],
     agenticFindings: [agenticFinding],
+    agenticErrors: [],
   };
+  const TREE_RULE = "agentic/agent-accessibility-tree";
+  const treeFinding = makeFinding({ id: "t", category: "agentic", rule_id: TREE_RULE });
 
   beforeEach(() => {
     vi.mocked(createBrowser).mockResolvedValue(launched());
@@ -235,6 +241,59 @@ describe("runAudit - perf and agentic share Lighthouse", () => {
     });
 
     expect(page?.findings.map((finding) => finding.rule_id)).toEqual(ruleIds);
+  });
+
+  it("keeps the tree finding when a11y errors, since axe then covers nothing", async () => {
+    vi.mocked(runAxe).mockRejectedValueOnce(new RunnerError("axe broke"));
+    vi.mocked(runLighthouse).mockResolvedValueOnce({
+      ...lighthouseResult,
+      agenticFindings: [treeFinding],
+    });
+
+    const [page] = await runAudit({
+      urls: ["https://example.com/a"],
+      ...RUNNER_DEFAULTS,
+      checks: ["a11y", "agentic"],
+    });
+
+    expect(page?.findings.map((finding) => finding.rule_id)).toEqual([TREE_RULE]);
+  });
+
+  it("errors agentic, not perf, when Lighthouse could not run one of its audits", async () => {
+    vi.mocked(runLighthouse).mockResolvedValueOnce({
+      ...lighthouseResult,
+      agenticErrors: [{ rule_id: "agentic/llms-txt", message: "gatherer failed" }],
+    });
+
+    const [page] = await runAudit({
+      urls: ["https://example.com/a"],
+      ...RUNNER_DEFAULTS,
+      checks: ["perf", "agentic"],
+    });
+
+    expect(page?.categories).toMatchObject([
+      {
+        category: "agentic",
+        status: "errored",
+        error: { message: "Lighthouse could not run agentic/llms-txt: gatherer failed" },
+      },
+    ]);
+    expect(page?.findings.map((finding) => finding.rule_id)).toEqual(["perf/x"]);
+  });
+
+  it("ignores a tree audit that could not run once axe has covered its rules", async () => {
+    vi.mocked(runLighthouse).mockResolvedValueOnce({
+      ...lighthouseResult,
+      agenticErrors: [{ rule_id: TREE_RULE, message: "gatherer failed" }],
+    });
+
+    const [page] = await runAudit({
+      urls: ["https://example.com/a"],
+      ...RUNNER_DEFAULTS,
+      checks: ["a11y", "agentic"],
+    });
+
+    expect(page?.categories).toEqual([]);
   });
 
   it.each([

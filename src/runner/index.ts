@@ -36,7 +36,8 @@ interface CheckOutcome {
 }
 
 interface CheckRunner {
-  run: (context: PageContext) => Promise<CheckOutcome>;
+  // completed holds the page's earlier checks that ran without an error.
+  run: (context: PageContext, completed: ReadonlySet<CheckCategory>) => Promise<CheckOutcome>;
   // Why the check cannot audit the state config actions leave, for a check that loads the page
   // itself.
   reloadsPage?: string;
@@ -117,12 +118,15 @@ const CHECK_RUNNERS: Record<CheckCategory, CheckRunner> = {
     },
   },
   agentic: {
-    run: async ({ lighthouse, options }) => {
-      const { agenticFindings } = await lighthouse();
-      const findings = options.checks.includes("a11y")
-        ? agenticFindings.filter((finding) => finding.rule_id !== ACCESSIBILITY_TREE_RULE)
-        : agenticFindings;
-      return { findings };
+    run: async ({ lighthouse }, completed) => {
+      const { agenticFindings, agenticErrors } = await lighthouse();
+      const isReported = ({ rule_id }: { rule_id: string }): boolean =>
+        rule_id !== ACCESSIBILITY_TREE_RULE || !completed.has("a11y");
+      const failed = agenticErrors.find((error) => isReported(error));
+      if (failed !== undefined) {
+        throw new RunnerError(`Lighthouse could not run ${failed.rule_id}: ${failed.message}`);
+      }
+      return { findings: agenticFindings.filter((finding) => isReported(finding)) };
     },
     reloadsPage: LIGHTHOUSE_AFTER_ACTIONS,
   },
@@ -170,6 +174,7 @@ async function runChecks(context: PageContext): Promise<{
   const { options } = context;
   const findings: RunnerFinding[] = [];
   const unscored: CategorySummary[] = [];
+  const completed = new Set<CheckCategory>();
   let metrics = emptyMetrics();
 
   for (const category of CHECK_ORDER) {
@@ -181,10 +186,11 @@ async function runChecks(context: PageContext): Promise<{
     }
     options.log.progress(`Running ${category} checks`);
     try {
-      const result = await runner.run(context);
+      const result = await runner.run(context, completed);
       logCatalogGaps(result.findings, options.log);
       findings.push(...result.findings);
       metrics = { ...metrics, ...result.metricsPatch };
+      completed.add(category);
     } catch (error) {
       const msg = formatErrorChain(error);
       options.log.progress(`${category} runner failed: ${msg}`);

@@ -14,6 +14,13 @@ function plainText(text: string): string {
   return text.replaceAll(CURLY_APOSTROPHE, "'").slice(0, MAX_TEXT_LENGTH);
 }
 
+// A manifest's URL can be on another site, so it keeps its host and loses its query.
+function withoutQuery(text: string): string {
+  if (!/^https?:/i.test(text) || !URL.canParse(text)) return text;
+  const { origin, pathname } = new URL(text);
+  return `${origin}${pathname}`;
+}
+
 const textSchema = z.string().transform((text) => plainText(text));
 const selectorSchema = z
   .object({ selector: z.string() })
@@ -24,7 +31,10 @@ const selectorSchema = z
 // description.
 const rowSchema = z.object({
   node: selectorSchema.optional().catch(undefined),
-  element: z.union([selectorSchema, textSchema]).optional().catch(undefined),
+  element: z
+    .union([selectorSchema, z.string().transform((text) => plainText(withoutQuery(text)))])
+    .optional()
+    .catch(undefined),
   url: z
     .string()
     .transform((url) => sanitizeResourceUrl(url))
