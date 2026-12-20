@@ -1,36 +1,92 @@
+import path from "node:path";
+
+import { linkableDocsUrl } from "./docs-url.js";
+import { CATEGORY_LABELS } from "./labels.js";
+import { wasRequested } from "./requested.js";
+import { relativeSourcePath } from "./source-path.js";
+import { severitySchema } from "../types/schema.js";
 import type {
   AuditReport,
   CategorySummary,
-  CheckCategory,
   Finding,
   Fix,
   PageResult,
   PerformanceMetrics,
+  SourceLocation,
 } from "../types/index.js";
 
-const CATEGORY_LABELS: Record<CheckCategory, string> = {
-  perf: "Performance",
-  a11y: "Accessibility",
-  semantic: "Semantic HTML",
-  bundle: "Bundle",
-};
+const LINE_BREAK = /\r\n?|\n/g;
 
-const SEVERITY_ORDER: Record<string, number> = {
-  critical: 0,
-  major: 1,
-  minor: 2,
-};
+// Text opening a line starts a block with one of these: a list number or a heading or bullet
+// marker followed by a space, or a run of three that makes a rule, a fence or an underline.
+const LIST_NUMBER = /^\d{1,9}(?=[.)](?:\s|$))/;
+const BLOCK_MARKER = /^(?:#{1,6}|[+*-])(?=\s|$)|^([-*_=~])(?=(?:\s*\1){2})/;
 
+// Page-derived strings (URLs, error messages, finding text) and report-file fields must not open
+// code spans, HTML tags, links, table cells or new block lines when the report is rendered.
 function sanitizeMarkdownText(text: string): string {
-  // Escapes backticks only. Backticks are the primary injection vector (inline code spans in prose
-  // and headings). Other markdown control chars (#, -, *, |) are not escaped here because titles
-  // and recommendations are catalog-controlled and the risk is low; leading-| table injection is
-  // not reachable via finding fields that are interpolated outside of table cells.
-  return text.replaceAll("`", "\\`");
+  return text
+    .replaceAll(LINE_BREAK, " ")
+    .replaceAll(/[\\`<>[\]()|]/g, String.raw`\$&`)
+    .trimStart()
+    .replace(LIST_NUMBER, "$&\\")
+    .replace(BLOCK_MARKER, String.raw`\$&`);
+}
+
+// For text that never carries a link of foxhole's own: error messages, which quote the audited
+// page, and fields a report file can set. A bare URL in it is kept from autolinking.
+function sanitizeUnlinkedText(text: string): string {
+  return sanitizeMarkdownText(text)
+    .replaceAll("://", String.raw`\://`)
+    .replaceAll(/\bwww(?=\.)/gi, "$&\\");
+}
+
+// A code span ends at a backtick and a block at a line break, so neither may appear inside one.
+function inlineCode(text: string): string {
+  return `\`${text.replaceAll(LINE_BREAK, " ").replaceAll("`", "")}\``;
+}
+
+// Fence info strings by source extension. Only these are written, since a report file can set the
+// path, and a backtick in an info string would break the fence.
+const FENCE_LANGUAGES = new Map([
+  [".svelte", "svelte"],
+  [".vue", "vue"],
+  [".jsx", "jsx"],
+  [".tsx", "tsx"],
+  [".ts", "ts"],
+  [".js", "js"],
+  [".mjs", "js"],
+]);
+
+// The snippet is shown as it is in the file, in a fence one backtick longer than the longest run
+// in it, so no line of it can close the fence.
+function snippetLines(file: string, snippet: string): string[] {
+  const longestRun = Math.max(2, ...(snippet.match(/`+/g) ?? []).map((run) => run.length));
+  const fence = "`".repeat(longestRun + 1);
+  const language = FENCE_LANGUAGES.get(path.extname(file)) ?? "";
+  return [`${fence}${language}`, ...snippet.split(LINE_BREAK), fence];
+}
+
+function sourceLines(source: SourceLocation): string[] {
+  const { file, line, column, snippet } = source;
+  const shown = relativeSourcePath(file) ?? file;
+  return [
+    `**Source:** ${sanitizeUnlinkedText(shown)}:${String(line)}:${String(column)}`,
+    ...(snippet === null ? [] : snippetLines(file, snippet)),
+  ];
+}
+
+function docsLines(ruleId: string, docsUrl: string | null): string[] {
+  const url = linkableDocsUrl(docsUrl);
+  return url === null ? [] : [`**Docs:** [${sanitizeMarkdownText(ruleId)}](${url})`];
 }
 
 function formatMs(ms: number): string {
-  return `${ms.toLocaleString("en-US")}ms`;
+  return `${Math.round(ms).toLocaleString("en-US")}ms`;
+}
+
+function capitalize(word: string): string {
+  return `${word.charAt(0).toUpperCase()}${word.slice(1)}`;
 }
 
 function formatKb(bytes: number): string {
@@ -44,11 +100,11 @@ function renderTitle(report: AuditReport): string {
 
   if (report.pages.length === 1) {
     const url = report.pages[0]?.url ?? "unknown";
-    lines.push(`**URL:** ${url}`);
+    lines.push(`**URL:** ${sanitizeMarkdownText(url)}`);
   } else {
     lines.push(`**Pages audited (${String(report.pages.length)}):**`, "");
     for (const page of report.pages) {
-      lines.push(`- ${page.url}`);
+      lines.push(`- ${sanitizeMarkdownText(page.url)}`);
     }
     lines.push("");
   }
@@ -58,7 +114,7 @@ function renderTitle(report: AuditReport): string {
 }
 
 function renderSummary(report: AuditReport): string {
-  return ["## Summary", "", report.summary, ""].join("\n");
+  return ["## Summary", "", sanitizeUnlinkedText(report.summary), ""].join("\n");
 }
 
 function renderScore(report: AuditReport): string {
@@ -89,57 +145,58 @@ function renderScore(report: AuditReport): string {
   return lines.join("\n");
 }
 
-// Returns the category table rows and optional Errors list as lines, without a section heading.
-// Returns an empty array when all categories are skipped.
+// "**Errors:**" or "**Skipped:**" and each category's message, or nothing when none has that status.
+function messageListLines(
+  title: string,
+  status: CategorySummary["status"],
+  categories: CategorySummary[],
+): string[] {
+  const entries = categories
+    .filter((cat) => cat.status === status)
+    .map(
+      (cat) =>
+        `- ${CATEGORY_LABELS[cat.category]}: ${sanitizeUnlinkedText(cat.error?.message ?? "")}`,
+    );
+  return entries.length === 0 ? [] : ["", `**${title}:**`, "", ...entries];
+}
+
+function categoryRow(cat: CategorySummary): string {
+  const label = CATEGORY_LABELS[cat.category];
+  return cat.status === "ok"
+    ? `| ${label} | ${String(cat.score)} | ${String(cat.critical_count)} | ${String(cat.major_count)} | ${String(cat.minor_count)} |`
+    : `| ${label} | ${cat.status} | - | - | - |`;
+}
+
+// Returns the category table rows and the Errors and Skipped lists as lines, without a section
+// heading. Returns an empty array when no category was requested.
 function renderCategoryTableLines(categories: CategorySummary[]): string[] {
-  const renderable = categories.filter((c) => c.status !== "skipped");
+  const renderable = categories.filter((cat) => wasRequested(cat));
   if (renderable.length === 0) return [];
 
-  const lines = [
+  return [
     "| Category | Score | Critical | Major | Minor |",
     "| --- | --- | --- | --- | --- |",
+    ...renderable.map((cat) => categoryRow(cat)),
+    ...messageListLines("Errors", "errored", renderable),
+    ...messageListLines("Skipped", "skipped", renderable),
   ];
-
-  for (const cat of renderable) {
-    if (cat.status === "errored") {
-      lines.push(`| ${CATEGORY_LABELS[cat.category]} | errored | - | - | - |`);
-    } else {
-      lines.push(
-        `| ${CATEGORY_LABELS[cat.category]} | ${String(cat.score)} | ${String(cat.critical_count)} | ${String(cat.major_count)} | ${String(cat.minor_count)} |`,
-      );
-    }
-  }
-
-  const erroredEntries = renderable.filter(
-    (c): c is CategorySummary & { error: { message: string } } =>
-      c.status === "errored" && c.error !== null,
-  );
-  if (erroredEntries.length > 0) {
-    lines.push("", "**Errors:**", "");
-    for (const cat of erroredEntries) {
-      lines.push(`- ${CATEGORY_LABELS[cat.category]}: ${cat.error.message}`);
-    }
-  }
-
-  return lines;
 }
 
 function renderCategories(categories: CategorySummary[]): string {
   const tableLines = renderCategoryTableLines(categories);
-  if (tableLines.length === 0) return "";
-  return ["## Categories", "", ...tableLines, ""].join("\n");
+  return tableLines.length === 0 ? "" : ["## Categories", "", ...tableLines, ""].join("\n");
 }
 
 function renderResultsByPage(pages: PageResult[]): string {
   const lines = ["## Results by page", ""];
 
   for (const page of pages) {
-    lines.push(`### ${page.url} - score ${String(page.score)}`, "");
-    const tableLines = renderCategoryTableLines(page.categories);
-    if (tableLines.length > 0) {
-      lines.push(...tableLines);
-    }
-    lines.push("");
+    lines.push(
+      `### ${sanitizeMarkdownText(page.url)} - score ${String(page.score)}`,
+      "",
+      ...renderCategoryTableLines(page.categories),
+      "",
+    );
   }
 
   return lines.join("\n");
@@ -152,13 +209,18 @@ function renderFixes(fixes: Fix[]): string {
 
   for (const fix of fixes) {
     lines.push(
-      `### ${String(fix.rank)}. ${fix.title}`,
+      `### ${String(fix.rank)}. ${sanitizeMarkdownText(fix.title)}`,
       "",
-      `**Effort:** ${fix.effort.charAt(0).toUpperCase()}${fix.effort.slice(1)} | **Severity:** ${fix.severity.charAt(0).toUpperCase()}${fix.severity.slice(1)} | **Category:** ${CATEGORY_LABELS[fix.category]}`,
+      `**Effort:** ${capitalize(fix.effort)} | **Severity:** ${capitalize(fix.severity)} | **Category:** ${CATEGORY_LABELS[fix.category]}`,
       "",
-      fix.description,
+      sanitizeUnlinkedText(fix.description),
       "",
-      `Resolves: ${fix.finding_ids.join(", ")}`,
+      // A 1.x report's fixes carry no recommendation.
+      ...(fix.recommendation === ""
+        ? []
+        : [`**Fix:** ${sanitizeMarkdownText(fix.recommendation)}`, ""]),
+      ...docsLines(fix.rule_id, fix.docs_url).flatMap((line) => [line, ""]),
+      `Resolves: ${sanitizeUnlinkedText(fix.finding_ids.join(", "))}`,
       "",
       "---",
       "",
@@ -168,66 +230,55 @@ function renderFixes(fixes: Fix[]): string {
   return lines.join("\n");
 }
 
+function findingHeading(finding: Finding): string {
+  const kindTag = finding.kind === "framework" ? " (framework)" : "";
+  const acceptedTag = finding.accepted ? " (accepted)" : "";
+  return `#### [${capitalize(finding.severity)}] ${sanitizeMarkdownText(finding.title)}${kindTag}${acceptedTag}`;
+}
+
+function renderFinding(finding: Finding): string[] {
+  const lines = [findingHeading(finding), ""];
+  if (finding.description) lines.push(sanitizeMarkdownText(finding.description), "");
+  lines.push(`**Page:** ${sanitizeMarkdownText(finding.url)}`);
+  if (finding.selector !== null && finding.selector !== "")
+    lines.push(`**Selector:** ${inlineCode(finding.selector)}`);
+  if (finding.detail !== null && finding.detail !== "")
+    lines.push(`**Detail:** ${sanitizeUnlinkedText(finding.detail)}`);
+  if (finding.wcag !== null && finding.wcag !== "")
+    lines.push(`**WCAG:** ${sanitizeUnlinkedText(finding.wcag)}`);
+  if (finding.source) lines.push(...sourceLines(finding.source));
+  lines.push(
+    `**Recommendation:** ${sanitizeMarkdownText(finding.recommendation)}`,
+    ...docsLines(finding.rule_id, finding.docs_url),
+    "",
+    "---",
+    "",
+  );
+  return lines;
+}
+
 function renderFindings(findings: Finding[]): string {
   if (findings.length === 0) return "";
 
   const lines = ["## Findings", ""];
-
-  const byCategory = new Map<CheckCategory, Finding[]>();
-  for (const finding of findings) {
-    const existing = byCategory.get(finding.category);
-    if (existing) {
-      existing.push(finding);
-    } else {
-      byCategory.set(finding.category, [finding]);
-    }
-  }
-
+  const byCategory = Map.groupBy(findings, (finding) => finding.category);
   for (const [category, catFindings] of byCategory) {
     lines.push(`### ${CATEGORY_LABELS[category]}`, "");
-
-    const sorted = [...catFindings].sort(
-      (a: Finding, b: Finding) =>
-        (SEVERITY_ORDER[a.severity] ?? 3) - (SEVERITY_ORDER[b.severity] ?? 3),
+    const sorted = catFindings.toSorted(
+      (a, b) =>
+        severitySchema.options.indexOf(a.severity) - severitySchema.options.indexOf(b.severity),
     );
-
-    for (const finding of sorted) {
-      const kindTag = finding.kind === "framework" ? " (framework)" : "";
-      lines.push(
-        `#### [${finding.severity.charAt(0).toUpperCase()}${finding.severity.slice(1)}] ${sanitizeMarkdownText(finding.title)}${kindTag}`,
-        "",
-      );
-
-      if (finding.description) {
-        lines.push(sanitizeMarkdownText(finding.description), "");
-      }
-      if (finding.selector) {
-        lines.push(`**Selector:** \`${finding.selector}\``);
-      }
-      if (finding.wcag) {
-        lines.push(`**WCAG:** ${finding.wcag}`);
-      }
-      if (finding.source) {
-        const loc = `${finding.source.file}:${String(finding.source.line)}:${String(finding.source.column)}`;
-        lines.push(`**Source:** ${loc}`);
-      }
-      lines.push(
-        `**Recommendation:** ${sanitizeMarkdownText(finding.recommendation)}`,
-        "",
-        "---",
-        "",
-      );
-    }
+    lines.push(...sorted.flatMap((finding) => renderFinding(finding)));
   }
-
   return lines.join("\n");
 }
 
-function renderMetrics(metrics: PerformanceMetrics): string {
-  const lines = ["## Performance metrics", "", "| Metric | Value |", "| --- | --- |"];
+function metricRows(metrics: PerformanceMetrics): string[] {
+  const lines: string[] = [];
 
   if (metrics.lcp !== null) lines.push(`| LCP | ${formatMs(metrics.lcp)} |`);
-  if (metrics.fid !== null) lines.push(`| FID | ${formatMs(metrics.fid)} |`);
+  // Lighthouse lab runs have no real input, so this is max-potential-fid, not field FID.
+  if (metrics.fid !== null) lines.push(`| Max Potential FID | ${formatMs(metrics.fid)} |`);
   if (metrics.fcp !== null) lines.push(`| FCP | ${formatMs(metrics.fcp)} |`);
   if (metrics.tbt !== null) lines.push(`| TBT | ${formatMs(metrics.tbt)} |`);
   if (metrics.cls !== null) lines.push(`| CLS | ${String(metrics.cls)} |`);
@@ -247,7 +298,26 @@ function renderMetrics(metrics: PerformanceMetrics): string {
     }
   }
 
-  lines.push("");
+  return lines;
+}
+
+const METRICS_TABLE_HEADER = ["| Metric | Value |", "| --- | --- |"];
+
+// One table for a single page; with several, one table under each measured page's URL. Nothing
+// when no page has a metric, as when perf errored or was skipped everywhere.
+function renderMetrics(pages: PageResult[]): string | undefined {
+  const measured = pages
+    .map((page) => ({ url: page.url, rows: metricRows(page.metrics) }))
+    .filter(({ rows }) => rows.length > 0);
+  const [onlyPage] = measured;
+  if (onlyPage === undefined) return undefined;
+  if (pages.length === 1) {
+    return ["## Performance metrics", "", ...METRICS_TABLE_HEADER, ...onlyPage.rows, ""].join("\n");
+  }
+  const lines = ["## Performance metrics", ""];
+  for (const { url, rows } of measured) {
+    lines.push(`### ${sanitizeMarkdownText(url)}`, "", ...METRICS_TABLE_HEADER, ...rows, "");
+  }
   return lines.join("\n");
 }
 
@@ -257,9 +327,9 @@ function renderMeta(report: AuditReport): string {
     "",
     "| | |",
     "| --- | --- |",
-    `| Foxhole version | ${report.meta.foxhole_version} |`,
-    `| Node version | ${report.meta.node_version} |`,
-    `| Platform | ${report.meta.platform} |`,
+    `| Foxhole version | ${sanitizeUnlinkedText(report.meta.foxhole_version)} |`,
+    `| Node version | ${sanitizeUnlinkedText(report.meta.node_version)} |`,
+    `| Platform | ${sanitizeUnlinkedText(report.meta.platform)} |`,
     `| Input mode | ${report.meta.input_mode} |`,
     `| Checks run | ${report.meta.checks_run.join(", ")} |`,
     `| Duration | ${report.meta.duration_ms.toLocaleString("en-US")}ms |`,
@@ -269,32 +339,38 @@ function renderMeta(report: AuditReport): string {
   return lines.join("\n");
 }
 
-function renderMarkdownReport(report: AuditReport): string {
-  const allFindings = report.pages.flatMap((p) => p.findings);
-  const hasPerf = report.meta.checks_run.includes("perf");
-  const firstPage = report.pages[0];
-  const isMultiPage = report.pages.length > 1;
+function summarySections(report: AuditReport): string[] {
+  const categoriesSection =
+    report.pages.length > 1
+      ? renderResultsByPage(report.pages)
+      : renderCategories(report.pages.flatMap((p) => p.categories));
 
-  const categoriesSection = isMultiPage
-    ? renderResultsByPage(report.pages)
-    : renderCategories(report.pages.flatMap((p) => p.categories));
-
-  const sections = [
+  return [
     renderTitle(report),
     renderSummary(report),
     renderScore(report),
     categoriesSection,
     renderFixes(report.prioritized_fixes),
-    renderFindings(allFindings),
   ];
+}
 
-  if (hasPerf && firstPage) {
-    sections.push(renderMetrics(firstPage.metrics));
-  }
+// The report without findings, metrics, or run details, sized for a CI job summary.
+function renderMarkdownSummary(report: AuditReport): string {
+  return summarySections(report).join("\n");
+}
+
+function renderMarkdownReport(report: AuditReport): string {
+  const allFindings = report.pages.flatMap((p) => p.findings);
+  const hasPerf = report.meta.checks_run.includes("perf");
+
+  const sections = [...summarySections(report), renderFindings(allFindings)];
+
+  const metrics = hasPerf ? renderMetrics(report.pages) : undefined;
+  if (metrics !== undefined) sections.push(metrics);
 
   sections.push(renderMeta(report));
 
   return sections.join("\n");
 }
 
-export { renderMarkdownReport };
+export { renderMarkdownReport, renderMarkdownSummary };

@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# Runs the full static gate and the unit suite with coverage floors before a push.
+set -euo pipefail
+
+cd "$(git rev-parse --show-toplevel)"
+
+pnpm run check
+pnpm run test:coverage

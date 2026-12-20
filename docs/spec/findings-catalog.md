@@ -18,7 +18,8 @@ The catalog is not the source of truth for which checks run. That is controlled 
 
 ```
 src/catalog/
-  index.ts       Merges sub-catalogs, exports CatalogEntry interface and catalog map
+  entry.ts       The CatalogEntry interface, a leaf every catalog file imports
+  index.ts       Merges sub-catalogs into the catalog map
   axe.ts         Entries for axe-core rule IDs
   lighthouse.ts  Entries for Lighthouse audit IDs
   semantic.ts    Entries for semantic HTML checks
@@ -32,9 +33,11 @@ Each sub-catalog exports a `Record<string, CatalogEntry>` with the sub-catalog's
 ## The CatalogEntry interface
 
 ```typescript
-interface CatalogEntry {
+type CatalogSource = "axe" | "lighthouse" | "semantic" | "bundle";
+
+interface CatalogEntry<TSource extends CatalogSource = CatalogSource> {
   rule_id: string;
-  source: "axe" | "lighthouse" | "semantic" | "bundle";
+  source: TSource;
   vendor_rule_id: string | null;
   category: CheckCategory;
   default_severity: Severity;
@@ -53,7 +56,7 @@ interface CatalogEntry {
 The stable identifier for this rule. Format: `{category}/{slug}`. Examples:
 
 - `a11y/image-alt`
-- `perf/render-blocking-resources`
+- `perf/render-blocking-insight`
 - `semantic/missing-h1`
 - `bundle/total-js-size`
 
@@ -61,15 +64,15 @@ Must match the `rule_id` field used by the runner that produces this finding. Th
 
 **`source`**
 
-Which runner produced the finding: `"axe"`, `"lighthouse"`, `"semantic"`, or `"bundle"`. Set to the sub-catalog's scope literal. Used downstream to distinguish framework findings from application findings in scoring and reporting.
+Which runner produces the finding: `"axe"`, `"lighthouse"`, `"semantic"`, or `"bundle"`. Set to the sub-catalog's scope literal; the catalog test checks it matches the category namespace. Framework and application findings are told apart by `Finding.kind`, not by this field.
 
 **`vendor_rule_id`**
 
-The upstream rule identifier as the vendor names it (e.g. the axe-core rule ID `"color-contrast"`, the Lighthouse audit ID `"render-blocking-resources"`). Set to `null` for custom checks (semantic, bundle) that have no upstream vendor rule. Used for linking to vendor documentation.
+The upstream rule identifier as the vendor names it (e.g. the axe-core rule ID `"color-contrast"`, the Lighthouse audit ID `"render-blocking-insight"`). Set to `null` for custom checks (semantic, bundle) that have no upstream vendor rule. Used for linking to vendor documentation.
 
 **`category`**
 
-The `CheckCategory` this finding belongs to: `"a11y"`, `"perf"`, `"semantic"`, or `"bundle"`. Drives score grouping and report section placement.
+The `CheckCategory` this finding belongs to: `"a11y"`, `"perf"`, `"semantic"`, `"bundle"`, or `"agentic"`. Lighthouse entries are `"perf"` or `"agentic"`. Drives score grouping and report section placement.
 
 **`title_template`**
 
@@ -82,13 +85,33 @@ Bad: `"Images must have alternative text (WCAG 1.1.1)."` (WCAG jargon in title, 
 
 One of: `"critical"`, `"major"`, `"minor"`.
 
-Use the severity table from the finding-normalization skill. When in doubt: a user-facing defect that blocks assistive technology is critical; a structural problem that degrades experience is major; a polish or warning-level issue is minor.
+When in doubt: a user-facing defect that blocks assistive technology is critical; a structural problem that degrades experience is major; a polish or warning-level issue is minor.
+
+A rule with no catalog entry takes its severity from the engine. axe-core impact (`src/runner/axe.ts`):
+
+| axe-core impact | Foxhole severity |
+| --------------- | ---------------- |
+| `critical`      | `critical`       |
+| `serious`       | `critical`       |
+| `moderate`      | `major`          |
+| `minor`         | `minor`          |
+| undefined/other | `major`          |
+
+Lighthouse audits, for `binary`, `numeric` and `metricSavings` audits only (`src/runner/lighthouse.ts`). The score decides whether an audit is a finding: `binary` and `numeric` pass at 0.9, `metricSavings` (scored 0, 0.5 or 1) only at 1. A catalogued audit takes the catalog's severity. An audit the catalog lacks takes its severity from its weight in the performance score, and its recommendation links the docs URL from Lighthouse's own description:
+
+| Weight in the performance category          | Foxhole severity |
+| ------------------------------------------- | ---------------- |
+| 25 or more (LCP, CLS, TBT in Lighthouse 13) | `critical`       |
+| above 0 (FCP, Speed Index)                  | `major`          |
+| 0 (insights, diagnostics, hidden audits)    | `minor`          |
+
+A catalogued audit drops to `minor` when Lighthouse estimates 0 savings for every metric it names and each of those metrics scores 0.9 or more. The metric check is there because Lighthouse, without simulated throttling, estimates 0 even for megabytes of unused JavaScript. TBT stands in for INP, which a lab run does not measure.
 
 **`default_effort`**
 
 One of: `"low"`, `"medium"`, `"high"`.
 
-Effort is implementation complexity, not time. Use the effort table from the finding-normalization skill. When in doubt, err toward higher effort. Underestimating breaks trust.
+Effort is implementation complexity, not time. When in doubt, err toward higher effort. Underestimating breaks trust.
 
 | Finding type                                        | Effort |
 | --------------------------------------------------- | ------ |
@@ -108,7 +131,7 @@ Map from axe-core rule IDs to WCAG clauses using the axe-core tags array. The ta
 
 **`description_template`**
 
-One sentence explaining what the problem is. Rendered in the detail section of the finding. Complements `title_template` (which names the rule) with context about why it matters. Starts with a noun phrase or subject.
+One sentence explaining what the problem is. Rendered in the detail section of the finding. Complements `title_template` (which names the rule) with context about why it matters. Starts with a noun phrase or subject. Entries taken from axe-core's own rule text keep its "Ensure ..." wording.
 
 Good: `"Images without alt text are invisible to screen reader users."`
 Bad: `"This is a WCAG violation."` (too generic, no context)
@@ -122,26 +145,17 @@ Bad: `"The image element must include a non-empty alt attribute per WCAG Success
 
 ---
 
-## Fallback behavior (ADR-002)
+## Fallback behavior (ADR 2)
 
-Runners look up the catalog for each finding before constructing the `Finding` object:
-
-```typescript
-const entry = catalog[ruleId];
-findings.push({
-  severity: entry?.default_severity ?? fallbackSeverity,
-  title: entry?.title_template ?? fallbackTitle,
-  // ...
-});
-```
-
-If the entry is missing, the runner falls back to vendor data (axe-core impact, Lighthouse score range, etc.) and emits a debug line to stderr when `FOXHOLE_DEBUG=1`:
+Runners read each finding's rule from `catalog[ruleId]` (`src/catalog/index.ts`) before building the `Finding`. When the entry is missing, the runner builds title, description, recommendation, severity and effort from vendor data: axe-core's impact and help text, or for Lighthouse the audit's weight in the performance category and a link to its docs. With `FOXHOLE_DEBUG=1`, `runChecks` in `src/runner/index.ts` writes one line to stderr per rule a check found that the catalog lacks:
 
 ```
-[foxhole:debug] catalog gap: a11y/unknown-rule
+[foxhole:debug] catalog gap: ruleId=a11y/unknown-rule
 ```
 
-A catalog gap is a bug. Every rule a runner can produce must have a catalog entry. The debug flag makes gaps visible during development without polluting normal output.
+A rule id or semantic check name that is empty, longer than 64 characters, or has characters other than a-z, 0-9 and hyphens comes from a page that rewrote the engine's results. It becomes `a11y/unknown-rule` or `semantic/unknown-check`, with a title that calls the id unreadable.
+
+Every axe-core rule enabled by default has an entry, and the catalog test enforces it, so an axe gap is a bug. A Lighthouse performance audit without an entry still becomes a finding, with the fallback text and weight-based severity `describeAudit` in `src/runner/lighthouse.ts` builds.
 
 ---
 
@@ -151,18 +165,18 @@ A catalog gap is a bug. Every rule a runner can produce must have a catalog entr
 2. Verify the `rule_id` matches exactly what the runner uses. Check the runner source before writing the entry.
 3. Write the entry following the field rules above.
 4. Add a test in the corresponding runner test file that asserts the `title` field matches the `title_template`. The runner tests already do this for existing rules - see `tests/runner/bundle.test.ts` for examples.
-5. Run `npm run typecheck` and `npm run lint`. The spread in `catalog/index.ts` verifies structural compatibility at compile time.
+5. Run `pnpm run typecheck` and `pnpm run lint`. The spread in `catalog/index.ts` verifies structural compatibility at compile time.
 
-No separate test file for the catalog itself is required. Correctness is verified by runner tests that assert on specific field values produced from catalog lookups.
+`tests/catalog/index.test.ts` checks the catalog itself: entry structure and keys, title length, that every `perf` entry from Lighthouse names an audit the installed Lighthouse scores under performance, that the `agentic` entries cover every agentic browsing audit that can fail, and that every axe-core rule enabled by default has an entry. Runner tests assert on field values produced from catalog lookups.
 
 ---
 
 ## Naming conventions for rule_id
 
-- Prefix matches the check category: `a11y/`, `perf/`, `semantic/`, `bundle/`
+- Prefix matches the check category: `a11y/`, `perf/`, `semantic/`, `bundle/`, `agentic/`
 - Slug is lowercase kebab-case, under 40 characters
 - For axe-core rules: use the axe rule ID as the slug (e.g. `a11y/image-alt` from axe rule `image-alt`)
-- For Lighthouse audits: use the Lighthouse audit ID as the slug (e.g. `perf/render-blocking-resources`)
+- For Lighthouse audits: use the Lighthouse audit ID as the slug (e.g. `perf/render-blocking-insight`)
 - For custom checks: choose a slug that describes the violation, not the check mechanism
 
 ---
@@ -181,26 +195,13 @@ These apply to all user-facing strings in the catalog and must be enforced in co
 
 ## Catalog sub-module structure
 
-Each sub-module imports `CheckCategory`, `Effort`, and `Severity` from `../types/index.js`. It does not import from `catalog/index.ts` to avoid circular dependencies. The structural check happens at the spread site in `index.ts`.
+Each sub-module imports `CatalogEntry` from `entry.ts` and narrows `source` with the type argument, so an entry filed under the wrong source fails the typecheck. `entry.ts` imports only types, so no catalog file imports `index.ts` and no cycle forms.
 
 ```typescript
 // axe.ts pattern
-import type { CheckCategory, Effort, Severity } from "../types/index.js";
+import type { CatalogEntry } from "./entry.js";
 
-interface AxeCatalogEntry {
-  rule_id: string;
-  source: "axe";
-  vendor_rule_id: string | null;
-  category: CheckCategory;
-  default_severity: Severity;
-  default_effort: Effort;
-  wcag: string | null;
-  title_template: string;
-  description_template: string;
-  recommendation: string;
-}
-
-const axeCatalog: Record<string, AxeCatalogEntry> = {
+const axeCatalog: Record<string, CatalogEntry<"axe">> = {
   "a11y/image-alt": {
     rule_id: "a11y/image-alt",
     source: "axe",
@@ -219,5 +220,3 @@ const axeCatalog: Record<string, AxeCatalogEntry> = {
 
 export { axeCatalog };
 ```
-
-This pattern avoids importing `CatalogEntry` from `index.ts`, which would create a circular reference. TypeScript validates compatibility at the spread site.

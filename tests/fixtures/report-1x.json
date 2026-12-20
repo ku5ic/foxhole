@@ -1,0 +1,153 @@
+{
+  "version": 1,
+  "summary": "Audited 1 page with an overall score of 76 out of 100. Found 2 issues: 1 critical, 0 major, 1 minor. This build has 1 critical issue that requires immediate attention.",
+  "score": 76,
+  "pages": [
+    {
+      "url": "https://example.com",
+      "status": "ok",
+      "error": null,
+      "score": 76,
+      "categories": [
+        {
+          "category": "a11y",
+          "status": "ok",
+          "error": null,
+          "score": 78,
+          "findings_count": 1,
+          "critical_count": 1,
+          "major_count": 0,
+          "minor_count": 0
+        },
+        {
+          "category": "perf",
+          "status": "skipped",
+          "error": null,
+          "score": 0,
+          "findings_count": 0,
+          "critical_count": 0,
+          "major_count": 0,
+          "minor_count": 0
+        },
+        {
+          "category": "semantic",
+          "status": "ok",
+          "error": null,
+          "score": 98,
+          "findings_count": 1,
+          "critical_count": 0,
+          "major_count": 0,
+          "minor_count": 1
+        },
+        {
+          "category": "bundle",
+          "status": "ok",
+          "error": null,
+          "score": 100,
+          "findings_count": 0,
+          "critical_count": 0,
+          "major_count": 0,
+          "minor_count": 0
+        }
+      ],
+      "findings": [
+        {
+          "id": "a3f9c2e1d4b68f71",
+          "category": "a11y",
+          "severity": "critical",
+          "effort": "low",
+          "rule_id": "a11y/image-alt",
+          "title": "Images must have alternative text",
+          "description": "Images without alt text are invisible to screen reader users.",
+          "recommendation": "Add a descriptive alt attribute to each image, or alt=\"\" for decorative images.",
+          "selector": "img.hero-banner",
+          "wcag": "1.1.1",
+          "impact": "critical",
+          "source": null,
+          "kind": null,
+          "url": "https://example.com"
+        },
+        {
+          "id": "b7e2d8c3a1f59042",
+          "category": "semantic",
+          "severity": "minor",
+          "effort": "low",
+          "rule_id": "semantic/skipped-heading-level",
+          "title": "Skipped heading level",
+          "description": "Heading level skipped from h1 to h3.",
+          "recommendation": "Use heading levels in sequential order without skipping levels.",
+          "selector": "h3",
+          "wcag": null,
+          "impact": null,
+          "source": null,
+          "kind": null,
+          "url": "https://example.com"
+        }
+      ],
+      "metrics": {
+        "lcp": 2400,
+        "fid": 50,
+        "cls": 0.08,
+        "fcp": 1200,
+        "ttfb": 320,
+        "tbt": 180,
+        "performance_score": 85,
+        "accessibility_score": 72,
+        "bundle_size": 425000,
+        "framework_bundle_size": null
+      },
+      "audited_at": "2026-04-07T12:00:00.000Z",
+      "duration_ms": 6200
+    }
+  ],
+  "prioritized_fixes": [
+    {
+      "rank": 1,
+      "finding_ids": ["a3f9c2e1d4b68f71"],
+      "rule_id": "a11y/image-alt",
+      "title": "Fix 1 critical accessibility issue",
+      "description": "1 critical accessibility finding that should be addressed.",
+      "effort": "low",
+      "severity": "critical",
+      "category": "a11y",
+      "pages_affected": ["https://example.com"]
+    },
+    {
+      "rank": 2,
+      "finding_ids": ["b7e2d8c3a1f59042"],
+      "rule_id": "semantic/skipped-heading-level",
+      "title": "Fix 1 minor semantic HTML issue",
+      "description": "1 minor semantic HTML finding that should be addressed.",
+      "effort": "low",
+      "severity": "minor",
+      "category": "semantic",
+      "pages_affected": ["https://example.com"]
+    }
+  ],
+  "meta": {
+    "foxhole_version": "0.1.0",
+    "node_version": "v20.11.0",
+    "platform": "darwin-arm64",
+    "audited_at": "2026-04-07T12:00:00.000Z",
+    "input_mode": "url",
+    "checks_run": ["a11y", "semantic", "bundle"],
+    "page_count": 1,
+    "duration_ms": 12500,
+    "threshold": 80,
+    "passed": false,
+    "concurrency": 1,
+    "perf_runs": 1,
+    "perf_profile": "none",
+    "source_maps": "auto",
+    "exclude_framework": false,
+    "run_id": null,
+    "project_id": null,
+    "commit_sha": null,
+    "branch": null,
+    "dependencies": {
+      "axe_core": "4.10.0",
+      "lighthouse": "12.2.1",
+      "playwright": "1.48.0"
+    }
+  }
+}

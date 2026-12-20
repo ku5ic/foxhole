@@ -4,7 +4,8 @@ import {
   validateUrl,
   validateChecks,
   validateThreshold,
-  validateConcurrency,
+  validatePositiveInteger,
+  parseNumberFlag,
 } from "../../src/config/validate.js";
 import { ConfigError } from "../../src/errors.js";
 
@@ -86,7 +87,7 @@ describe("validateThreshold", () => {
   });
 
   it("rejects NaN", () => {
-    expect(() => validateThreshold(Number.NaN)).toThrow(ConfigError);
+    expect(() => validateThreshold(NaN)).toThrow(ConfigError);
   });
 
   it("rejects a value below 0", () => {
@@ -102,28 +103,48 @@ describe("validateThreshold", () => {
   });
 });
 
-describe("validateConcurrency", () => {
+describe("validatePositiveInteger", () => {
   it("accepts 1", () => {
-    expect(validateConcurrency(1)).toBe(1);
+    expect(validatePositiveInteger("--concurrency", 1)).toBe(1);
   });
 
   it("accepts a positive integer greater than 1", () => {
-    expect(validateConcurrency(4)).toBe(4);
+    expect(validatePositiveInteger("--concurrency", 4)).toBe(4);
   });
 
   it("rejects 0", () => {
-    expect(() => validateConcurrency(0)).toThrow(ConfigError);
+    expect(() => validatePositiveInteger("--concurrency", 0)).toThrow(ConfigError);
   });
 
   it("rejects a negative integer", () => {
-    expect(() => validateConcurrency(-1)).toThrow(ConfigError);
+    expect(() => validatePositiveInteger("--concurrency", -1)).toThrow(ConfigError);
   });
 
   it("rejects a non-integer", () => {
-    expect(() => validateConcurrency(1.5)).toThrow(ConfigError);
+    expect(() => validatePositiveInteger("--concurrency", 1.5)).toThrow(ConfigError);
   });
 
-  it("error message names the bad value", () => {
-    expect(() => validateConcurrency(0)).toThrow(/0/);
+  it("error message names the flag and the bad value", () => {
+    expect(() => validatePositiveInteger("--concurrency", 0)).toThrow(/--concurrency .*got 0/);
   });
+});
+
+describe("parseNumberFlag", () => {
+  it.each([
+    ["80.5", 80.5],
+    ["-5", -5],
+    ["0", 0],
+    [undefined, undefined],
+  ])("reads %j as %j", (raw, expected) => {
+    expect(parseNumberFlag("--threshold", raw)).toBe(expected);
+  });
+
+  it.each(["5000abc", "", " 5", "0x2", "1e1", "Infinity", "1.", ".5"])(
+    "rejects %j and shows the text as typed",
+    (raw) => {
+      expect(() => parseNumberFlag("--wait-timeout", raw)).toThrow(
+        new ConfigError(`--wait-timeout must be a number (got "${raw}")`),
+      );
+    },
+  );
 });

@@ -1,11 +1,15 @@
 import type { Command } from "commander";
 
-import { ConfigError, FoxholeError, formatErrorChain } from "../../errors.js";
+import { runAction } from "../action.js";
 import { readAuditReport } from "../../audit/read-report.js";
-import { diffReports } from "../../audit/diff.js";
+import { compareVerdict, diffReports } from "../../audit/diff.js";
+import { parseChoice } from "../../config/resolve-options.js";
+import { parseNumberFlag } from "../../config/validate.js";
+import { severitySchema } from "../../types/schema.js";
 
 interface CompareOptions {
-  threshold?: number;
+  threshold?: string;
+  failOnNew?: string;
 }
 
 async function handleCompare(
@@ -13,9 +17,11 @@ async function handleCompare(
   afterPath: string,
   options: CompareOptions,
 ): Promise<number> {
-  if (options.threshold !== undefined && Number.isNaN(options.threshold)) {
-    throw new ConfigError("--threshold must be a number");
-  }
+  const threshold = parseNumberFlag("--threshold", options.threshold);
+  const failOnNew =
+    options.failOnNew === undefined
+      ? undefined
+      : parseChoice("--fail-on-new", severitySchema.options, options.failOnNew);
 
   const before = await readAuditReport(beforePath);
   const after = await readAuditReport(afterPath);
@@ -23,10 +29,7 @@ async function handleCompare(
 
   process.stdout.write(JSON.stringify(diff, null, 2));
 
-  if (options.threshold !== undefined && diff.score_delta < options.threshold) {
-    return 1;
-  }
-  return 0;
+  return compareVerdict(diff, { threshold, failOnNew }) === "fail" ? 1 : 0;
 }
 
 function registerCompareCommand(program: Command): void {
@@ -35,24 +38,18 @@ function registerCompareCommand(program: Command): void {
     .description("Compare two audit reports and show regressions and improvements")
     .argument("<before>", "path to the baseline audit JSON file")
     .argument("<after>", "path to the new audit JSON file")
+    .option("--threshold <n>", "exit with code 1 if score_delta is below this value")
     .option(
-      "--threshold <n>",
-      "exit with code 1 if score_delta is below this value",
-      Number.parseFloat,
+      "--fail-on-new <severity>",
+      "exit with code 1 if the after report has a new finding this severe or worse: critical, major, or minor",
     )
-    .action(async (beforePath: string, afterPath: string, options: CompareOptions) => {
-      try {
-        const code = await handleCompare(beforePath, afterPath, options);
-        process.exit(code);
-      } catch (error) {
-        if (error instanceof FoxholeError) {
-          process.stderr.write(`Error: ${error.message}\n`);
-          process.exit(2);
-        }
-        process.stderr.write(`Unexpected error: ${formatErrorChain(error)}\n`);
-        process.exit(2);
-      }
-    });
+    .action((beforePath: string, afterPath: string, options: CompareOptions) =>
+      runAction(() => handleCompare(beforePath, afterPath, options)),
+    );
 }
 
-export { registerCompareCommand, handleCompare };
+export { registerCompareCommand };
+/**
+@internal
+*/
+export { handleCompare };

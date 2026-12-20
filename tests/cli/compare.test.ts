@@ -5,13 +5,15 @@ import { ConfigError } from "../../src/errors.js";
 import { handleCompare } from "../../src/cli/commands/compare.js";
 import { readAuditReport } from "../../src/audit/read-report.js";
 import { diffReports } from "../../src/audit/diff.js";
-import type { RunDiff } from "../../src/types/index.js";
+import type { Finding, RunDiff } from "../../src/types/index.js";
+import { emptyReport, makeFinding } from "../helpers/reports.js";
 
 vi.mock("../../src/audit/read-report.js", () => ({
   readAuditReport: vi.fn(),
 }));
 
-vi.mock("../../src/audit/diff.js", () => ({
+vi.mock(import("../../src/audit/diff.js"), async (importOriginal) => ({
+  ...(await importOriginal()),
   diffReports: vi.fn(),
 }));
 
@@ -41,6 +43,10 @@ function makeDiff(scoreDelta: number): RunDiff {
   };
 }
 
+function diffWithNew(finding: Finding): RunDiff {
+  return { ...makeDiff(0), regressions: [finding] };
+}
+
 let stdoutSpy: MockInstance;
 
 beforeEach(() => {
@@ -48,7 +54,7 @@ beforeEach(() => {
   vi.spyOn(process, "exit").mockImplementation(() => {
     throw new Error("process.exit must not be called from handleCompare");
   });
-  vi.mocked(readAuditReport).mockResolvedValue({} as never);
+  vi.mocked(readAuditReport).mockResolvedValue(emptyReport());
 });
 
 afterEach(() => {
@@ -71,7 +77,7 @@ describe("handleCompare: threshold behavior", () => {
   it("resolves to 0 when score_delta equals threshold", async () => {
     vi.mocked(diffReports).mockReturnValue(makeDiff(0));
 
-    const code = await handleCompare("a.json", "b.json", { threshold: 0 });
+    const code = await handleCompare("a.json", "b.json", { threshold: "0" });
 
     expect(code).toBe(0);
   });
@@ -79,7 +85,7 @@ describe("handleCompare: threshold behavior", () => {
   it("resolves to 0 when score_delta is above threshold", async () => {
     vi.mocked(diffReports).mockReturnValue(makeDiff(5));
 
-    const code = await handleCompare("a.json", "b.json", { threshold: 0 });
+    const code = await handleCompare("a.json", "b.json", { threshold: "0" });
 
     expect(code).toBe(0);
   });
@@ -87,7 +93,7 @@ describe("handleCompare: threshold behavior", () => {
   it("resolves to 1 when score_delta is below threshold", async () => {
     vi.mocked(diffReports).mockReturnValue(makeDiff(-3));
 
-    const code = await handleCompare("a.json", "b.json", { threshold: 0 });
+    const code = await handleCompare("a.json", "b.json", { threshold: "0" });
 
     expect(code).toBe(1);
   });
@@ -95,17 +101,50 @@ describe("handleCompare: threshold behavior", () => {
   it("resolves to 1 when a positive threshold requires improvement and none occurred", async () => {
     vi.mocked(diffReports).mockReturnValue(makeDiff(2));
 
-    const code = await handleCompare("a.json", "b.json", { threshold: 5 });
+    const code = await handleCompare("a.json", "b.json", { threshold: "5" });
 
     expect(code).toBe(1);
   });
 });
 
 describe("handleCompare: threshold validation", () => {
-  it("throws ConfigError for a NaN threshold", async () => {
-    const p = handleCompare("a.json", "b.json", { threshold: Number.NaN });
+  it("throws ConfigError naming the text of a non-numeric threshold", async () => {
+    const p = handleCompare("a.json", "b.json", { threshold: "abc" });
     await expect(p).rejects.toThrow(ConfigError);
-    await expect(p).rejects.toThrow("--threshold must be a number");
+    await expect(p).rejects.toThrow('--threshold must be a number (got "abc")');
+  });
+});
+
+describe("handleCompare: --fail-on-new", () => {
+  it.each([
+    ["critical", 1],
+    ["major", 1],
+    ["minor", 0],
+  ] as const)(
+    "a new %s finding with --fail-on-new major resolves to %i",
+    async (severity, exit) => {
+      vi.mocked(diffReports).mockReturnValue(diffWithNew(makeFinding({ severity })));
+
+      const code = await handleCompare("a.json", "b.json", { failOnNew: "major" });
+
+      expect(code).toBe(exit);
+    },
+  );
+
+  it("ignores a new finding the after run accepted from its baseline", async () => {
+    vi.mocked(diffReports).mockReturnValue(
+      diffWithNew(makeFinding({ severity: "critical", accepted: true })),
+    );
+
+    const code = await handleCompare("a.json", "b.json", { failOnNew: "minor" });
+
+    expect(code).toBe(0);
+  });
+
+  it("throws ConfigError for an unknown severity", async () => {
+    const p = handleCompare("a.json", "b.json", { failOnNew: "serious" });
+    await expect(p).rejects.toThrow(ConfigError);
+    await expect(p).rejects.toThrow("--fail-on-new must be one of: critical, major, minor");
   });
 });
 

@@ -1,11 +1,14 @@
+import { inspect, stripVTControlCharacters } from "node:util";
+
 class FoxholeError extends Error {
-  constructor(
-    message: string,
-    public readonly code: string,
-    public override readonly cause?: unknown,
-  ) {
+  readonly code: string;
+  override readonly cause?: unknown;
+
+  constructor(message: string, code: string, cause?: unknown) {
     super(message);
     this.name = "FoxholeError";
+    this.code = code;
+    this.cause = cause;
   }
 }
 
@@ -23,35 +26,15 @@ class RunnerError extends FoxholeError {
   }
 }
 
-class NetworkError extends FoxholeError {
-  constructor(message: string, cause?: unknown) {
-    super(message, "NETWORK_ERROR", cause);
-    this.name = "NetworkError";
-  }
+// A thrown non-Error can be any value; inspect() renders objects instead of "[object Object]".
+function describeThrown(value: unknown): string {
+  return typeof value === "string" ? value : inspect(value);
 }
 
-class ReportError extends FoxholeError {
-  constructor(message: string, cause?: unknown) {
-    super(message, "REPORT_ERROR", cause);
-    this.name = "ReportError";
-  }
-}
-
-type Result<T, E extends FoxholeError = FoxholeError> =
-  | { ok: true; value: T }
-  | { ok: false; error: E };
-
-function ok<T>(value: T): Result<T> {
-  return { ok: true, value };
-}
-
-function err<E extends FoxholeError>(error: E): Result<never, E> {
-  return { ok: false, error };
-}
-
+// Playwright colors its call logs, and the text lands in reports, so escape codes are dropped.
 function formatErrorChain(error: unknown): string {
   if (!(error instanceof Error)) {
-    return String(error);
+    return stripVTControlCharacters(describeThrown(error));
   }
   const parts: string[] = [error.message];
   const visited = new Set<Error>([error]);
@@ -63,21 +46,11 @@ function formatErrorChain(error: unknown): string {
       parts.push(cause.message);
       cause = cause.cause;
     } else {
-      parts.push(String(cause));
+      parts.push(describeThrown(cause));
       break;
     }
   }
-  return parts.join(": ");
+  return stripVTControlCharacters(parts.join(": "));
 }
 
-export {
-  FoxholeError,
-  ConfigError,
-  RunnerError,
-  NetworkError,
-  ReportError,
-  ok,
-  err,
-  formatErrorChain,
-};
-export type { Result };
+export { FoxholeError, ConfigError, RunnerError, formatErrorChain };

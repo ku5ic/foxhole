@@ -2,16 +2,28 @@ import { z } from "zod";
 
 const severitySchema = z.enum(["critical", "major", "minor"]);
 const effortSchema = z.enum(["low", "medium", "high"]);
-const checkCategorySchema = z.enum(["perf", "a11y", "semantic", "bundle"]);
+const checkCategorySchema = z.enum(["perf", "a11y", "semantic", "bundle", "agentic"]);
 const categoryStatusSchema = z.enum(["ok", "errored", "skipped"]);
-const inputModeSchema = z.enum(["url", "urls", "build"]);
+const inputModeSchema = z.enum(["url", "urls", "build", "sitemap"]);
 const throttlingPresetSchema = z.enum(["desktop", "mobile", "none"]);
+const outputFormatSchema = z.enum(["markdown", "json", "sarif", "junit"]);
+const sourceMapsModeSchema = z.enum(["auto", "on", "off"]);
 
 const sourceLocationSchema = z.object({
   file: z.string(),
   line: z.number().int(),
   column: z.number().int(),
   snippet: z.string().nullable(),
+});
+
+// Where a runner read an element's source from a framework's dev metadata, before src/audit/
+// verifies it. It comes from the audited page, so every field is bounded. A Vue candidate has no
+// line; its element id stands in for one. Never part of a report.
+const sourceCandidateSchema = z.object({
+  file: z.string().min(1).max(1024),
+  line: z.number().int().positive().nullable(),
+  column: z.number().int().positive().nullable(),
+  element_id: z.string().max(256).nullable(),
 });
 
 const findingSchema = z.object({
@@ -29,6 +41,10 @@ const findingSchema = z.object({
   source: sourceLocationSchema.nullable(),
   kind: z.enum(["framework", "application"]).nullable(),
   url: z.string(),
+  accepted: z.boolean().optional().default(false),
+  // Reports written before 2.0 have neither; reading one must still work, for compare.
+  docs_url: z.string().nullable().optional().default(null),
+  detail: z.string().nullable().optional().default(null),
 });
 
 const fixSchema = z.object({
@@ -37,10 +53,13 @@ const fixSchema = z.object({
   rule_id: z.string(),
   title: z.string(),
   description: z.string(),
+  // 1.x reports have no fix recommendation; reading one must still work, for compare.
+  recommendation: z.string().optional().default(""),
   effort: effortSchema,
   severity: severitySchema,
   category: checkCategorySchema,
   pages_affected: z.array(z.string()),
+  docs_url: z.string().nullable().optional().default(null),
 });
 
 const categorySummarySchema = z.object({
@@ -101,8 +120,8 @@ const runMetaSchema = z
     passed: z.boolean(),
     concurrency: z.number().int(),
     perf_runs: z.number().int(),
-    perf_profile: z.enum(["desktop", "mobile", "none"]),
-    source_maps: z.enum(["auto", "on", "off"]),
+    perf_profile: throttlingPresetSchema,
+    source_maps: sourceMapsModeSchema,
     exclude_framework: z.boolean().optional().default(false),
     run_id: z.string().nullable().optional(),
     project_id: z.string().nullable().optional(),
@@ -131,6 +150,37 @@ const runMetaSnapshotSchema = runMetaSchema.pick({
   dependencies: true,
 });
 
+const storageCookieSchema = z.object({
+  name: z.string(),
+  value: z.string(),
+  domain: z.string(),
+  path: z.string(),
+  expires: z.number(),
+  httpOnly: z.boolean(),
+  secure: z.boolean(),
+  sameSite: z.enum(["Strict", "Lax", "None"]),
+});
+
+const localStorageEntrySchema = z.object({ name: z.string(), value: z.string() });
+
+const storageOriginSchema = z.object({
+  origin: z.string(),
+  localStorage: z.array(localStorageEntrySchema),
+});
+
+// A Playwright storage state file, as `browserContext.storageState({ path })` writes it.
+const storageStateSchema = z.object({
+  cookies: z.array(storageCookieSchema),
+  origins: z.array(storageOriginSchema),
+});
+
+// A step run on a page after it loads and before checks run, from the config's `actions`.
+const pageActionSchema = z.discriminatedUnion("action", [
+  z.object({ action: z.literal("click"), selector: z.string() }).strict(),
+  z.object({ action: z.literal("fill"), selector: z.string(), value: z.string() }).strict(),
+  z.object({ action: z.literal("wait"), selector: z.string() }).strict(),
+]);
+
 const runDiffSchema = z
   .object({
     before_meta: runMetaSnapshotSchema,
@@ -154,15 +204,18 @@ export {
   categoryStatusSchema,
   inputModeSchema,
   throttlingPresetSchema,
+  outputFormatSchema,
+  sourceMapsModeSchema,
   sourceLocationSchema,
+  sourceCandidateSchema,
   findingSchema,
   fixSchema,
   categorySummarySchema,
   performanceMetricsSchema,
   pageResultSchema,
-  dependenciesSchema,
   runMetaSchema,
-  runMetaSnapshotSchema,
   auditReportSchema,
   runDiffSchema,
+  storageStateSchema,
+  pageActionSchema,
 };

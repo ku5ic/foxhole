@@ -4,11 +4,11 @@ Frontend audit CLI and MCP server. Audits URLs, local builds, and SPA route list
 
 ## Stack
 
-- Runtime: Node.js 20+
+- Runtime: Node.js 24+
 - Language: TypeScript (strict)
 - Browser automation: Playwright
 - Accessibility: axe-core
-- Performance: Lighthouse CI
+- Performance: Lighthouse
 - CLI: Commander.js
 - Validation: Zod
 - Tests: Vitest
@@ -22,7 +22,7 @@ src/
   catalog/          Rule definitions: title, severity, effort, WCAG, recommendation
   audit/            Scoring, prioritization, summarization, diff
   server/           Local static server for --build mode
-  report/           Markdown renderer only.
+  report/           Renderers: Markdown, SARIF, JUnit, GitHub annotations
   mcp/              MCP server and tool definitions
   config/           Config loading, defaults, Zod schema
   types/            Type definitions, matching docs/spec/schemas.md
@@ -32,6 +32,8 @@ tests/
   audit/            Audit logic unit tests
   report/           Renderer snapshot and unit tests
   fixtures/         JSON fixtures for complex test inputs
+  helpers/          Shared test builders
+  integration/      Real-browser tests against the built binary (pnpm run test:integration)
 
 bin/
   foxhole.js        Executable shim
@@ -41,21 +43,7 @@ dist/               Compiled output, gitignored
 
 `PHASES.md` is at the repository root by convention; it is the public roadmap.
 
-## Skills
-
-Load the relevant skill before working in each area. Skills contain the decisions that must be consistent across every session.
-
-| Area                                              | Skill                 |
-| ------------------------------------------------- | --------------------- |
-| Any new or modified module                        | typescript-module     |
-| Any runner file in src/runner/                    | finding-normalization |
-| Any file in src/catalog/                          | finding-normalization |
-| Any function that can fail                        | error-handling        |
-| Any file in src/cli/commands/                     | cli-command           |
-| Any file in src/mcp/tools/                        | mcp-tool              |
-| Any test file                                     | foxhole-test-patterns |
-| Any code touching URLs, file paths, or user input | security              |
-| src/report/markdown.ts                            | report-renderer       |
+Architecture decisions are in `docs/adr/`, one ADR per release, written with `adr new` at the end of the release (ADR 1).
 
 ## Architecture rules
 
@@ -69,6 +57,8 @@ These are non-negotiable and apply to every task.
 - Shared types live in src/types/index.ts. Do not redefine them locally.
 - No default exports anywhere in the codebase.
 - No `any`. No non-null assertions. Explicit return types on every function.
+
+`pnpm run deps` (dependency-cruiser, `.dependency-cruiser.js`) enforces the folder rules above, import cycles and the stability metrics; ESLint enforces the engine imports, size limits and type assertions. Both run in `pnpm run check`.
 
 ## Data flow
 
@@ -89,7 +79,7 @@ CLI flags / MCP input
         |
    AuditReport           (canonical output shape)
         |
-   report/markdown.ts    (human output, free tier only)
+   report/index.ts       (Markdown, JSON, SARIF or JUnit by --output)
    stdout / file         (CLI)
    MCP tool return       (agent output)
 ```

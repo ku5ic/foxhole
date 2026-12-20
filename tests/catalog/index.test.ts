@@ -1,8 +1,10 @@
 import { describe, it, expect } from "vitest";
 
 import { catalog } from "../../src/catalog/index.js";
+import { defaultAxeRuleIds } from "../../src/runner/axe.js";
+import { lighthouseAuditIds } from "../../src/runner/lighthouse.js";
 
-const CHECK_CATEGORIES = ["a11y", "perf", "semantic", "bundle"] as const;
+const CHECK_CATEGORIES = ["a11y", "perf", "semantic", "bundle", "agentic"] as const;
 const SEVERITIES = ["critical", "major", "minor"] as const;
 const EFFORTS = ["low", "medium", "high"] as const;
 const SOURCES = ["axe", "lighthouse", "semantic", "bundle"] as const;
@@ -49,6 +51,13 @@ describe("catalog structure", () => {
     }
   });
 
+  it("every title_template is under 80 characters, as findings-catalog.md requires", () => {
+    const tooLong = Object.entries(catalog)
+      .filter(([, entry]) => entry.title_template.length >= 80)
+      .map(([key]) => key);
+    expect(tooLong).toEqual([]);
+  });
+
   it("wcag is null for non-a11y entries", () => {
     for (const entry of Object.values(catalog)) {
       if (entry.category !== "a11y") {
@@ -58,11 +67,15 @@ describe("catalog structure", () => {
   });
 
   it("source matches category namespace", () => {
+    const sourceByCategory = {
+      a11y: "axe",
+      perf: "lighthouse",
+      semantic: "semantic",
+      bundle: "bundle",
+      agentic: "lighthouse",
+    } as const;
     for (const entry of Object.values(catalog)) {
-      if (entry.category === "a11y") expect(entry.source).toBe("axe");
-      if (entry.category === "perf") expect(entry.source).toBe("lighthouse");
-      if (entry.category === "semantic") expect(entry.source).toBe("semantic");
-      if (entry.category === "bundle") expect(entry.source).toBe("bundle");
+      expect(entry.source).toBe(sourceByCategory[entry.category]);
     }
   });
 });
@@ -87,6 +100,41 @@ describe("catalog coverage", () => {
     expect(catalog["a11y/image-alt"]).toBeDefined();
     expect(catalog["a11y/label"]).toBeDefined();
     expect(catalog["a11y/color-contrast"]).toBeDefined();
+  });
+
+  it("names only audits the installed Lighthouse scores under performance", () => {
+    const auditIds = lighthouseAuditIds("performance");
+    const unknown = Object.values(catalog)
+      .filter((entry) => entry.category === "perf")
+      .map((entry) => entry.vendor_rule_id)
+      .filter((id) => id === null || !auditIds.has(id));
+    expect(unknown).toEqual([]);
+  });
+
+  it("describes every agentic audit Lighthouse can fail", () => {
+    // perf reports layout shift, and the other two only inform, so they never fail.
+    const notReported = [
+      "cumulative-layout-shift",
+      "webmcp-form-coverage",
+      "webmcp-registered-tools",
+    ];
+    const catalogued = Object.values(catalog)
+      .filter((entry) => entry.category === "agentic")
+      .map((entry) => entry.vendor_rule_id);
+    expect(new Set([...catalogued, ...notReported])).toEqual(
+      lighthouseAuditIds("agentic-browsing"),
+    );
+  });
+
+  it("rates the accessibility tree rule no higher than the mildest axe rule it can stand for", () => {
+    expect(catalog["agentic/agent-accessibility-tree"]?.default_severity).toBe("minor");
+  });
+
+  it("describes every axe rule that axe.run() runs by default", async () => {
+    const catalogued = new Set(Object.values(catalog).map((entry) => entry.vendor_rule_id));
+    const defaultRules = await defaultAxeRuleIds();
+    const missing = defaultRules.difference(catalogued);
+    expect([...missing]).toEqual([]);
   });
 
   it("contains the seven semantic rules", () => {

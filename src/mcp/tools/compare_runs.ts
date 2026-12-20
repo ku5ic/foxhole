@@ -1,46 +1,49 @@
 import { z } from "zod";
 
+import { boundDiffForAgent } from "../../audit/agent-output.js";
 import { diffReports } from "../../audit/diff.js";
-import { auditReportSchema } from "../../types/schema.js";
-import { ConfigError } from "../../errors.js";
+import { loadReport } from "../../audit/report-store.js";
+import { runDiffSchema } from "../../types/schema.js";
+import { reportIdInput, reportPathInput } from "../audit-tool.js";
+import { REPORT_ANNOTATIONS } from "../tool.js";
+import type { McpTool } from "../tool.js";
+import type { RunDiff } from "../../types/index.js";
 
 const inputSchema = z.object({
-  before_json: z.string(),
-  after_json: z.string(),
+  before_report_id: reportIdInput.describe(
+    "report_id of the baseline run. Pass this or before_report_path.",
+  ),
+  before_report_path: reportPathInput.describe(
+    "Path to the baseline AuditReport inside the server's working directory. Pass this or before_report_id.",
+  ),
+  after_report_id: reportIdInput.describe(
+    "report_id of the run to compare. Pass this or after_report_path.",
+  ),
+  after_report_path: reportPathInput.describe(
+    "Path to the AuditReport to compare, inside the server's working directory. Pass this or after_report_id.",
+  ),
 });
-
-type CompareRunsInput = z.infer<typeof inputSchema>;
-
-function parseReport(json: string, label: string) {
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(json) as unknown;
-  } catch (cause) {
-    throw new ConfigError(`${label} is not valid JSON`, cause);
-  }
-
-  const result = auditReportSchema.safeParse(parsed);
-  if (!result.success) {
-    const issues = result.error.issues
-      .map((issue) => `${issue.path.join(".")}: ${issue.message}`)
-      .join("; ");
-    throw new ConfigError(`Invalid AuditReport in ${label}: ${issues}`);
-  }
-
-  return result.data;
-}
 
 const compareRunsTool = {
   name: "compare_runs",
   description:
-    "Compare two audit runs. Accepts two serialized AuditReport JSON strings and returns a RunDiff showing regressions, improvements, and score changes.",
+    "Compare two audit reports, each named by report_id or report_path, and return a RunDiff showing regressions, improvements, and score changes.",
   inputSchema,
-  handler: (input: CompareRunsInput): string => {
-    const before = parseReport(input.before_json, "before_json");
-    const after = parseReport(input.after_json, "after_json");
-    const diff = diffReports(before, after);
-    return JSON.stringify(diff);
+  outputSchema: runDiffSchema,
+  annotations: REPORT_ANNOTATIONS,
+  handler: async (input: z.infer<typeof inputSchema>): Promise<RunDiff> => {
+    const [before, after] = await Promise.all([
+      loadReport(
+        { report_id: input.before_report_id, report_path: input.before_report_path },
+        "before",
+      ),
+      loadReport(
+        { report_id: input.after_report_id, report_path: input.after_report_path },
+        "after",
+      ),
+    ]);
+    return boundDiffForAgent(diffReports(before, after));
   },
-};
+} satisfies McpTool<typeof inputSchema, typeof runDiffSchema>;
 
 export { compareRunsTool };

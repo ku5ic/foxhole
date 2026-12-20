@@ -7,57 +7,18 @@ import type {
   PageResult,
   PerformanceMetrics,
 } from "../../src/types/index.js";
+import { emptyMetrics } from "../../src/runner/empty-metrics.js";
+import { makeFinding, makePageResult } from "../helpers/reports.js";
 
-function makeFinding(overrides: Partial<Finding> = {}): Finding {
-  return {
-    id: "test-finding",
-    category: "a11y",
-    severity: "minor",
-    effort: "low",
-    rule_id: "a11y/test",
-    title: "Test finding",
-    description: "A test finding.",
-    recommendation: "Fix it.",
-    selector: null,
-    wcag: null,
-    impact: null,
-    source: null,
-    kind: null,
-    url: "https://example.com",
-    ...overrides,
-  };
-}
-
-function emptyMetrics(): PerformanceMetrics {
-  return {
-    lcp: null,
-    fid: null,
-    cls: null,
-    fcp: null,
-    ttfb: null,
-    tbt: null,
-    performance_score: null,
-    accessibility_score: null,
-    bundle_size: null,
-    framework_bundle_size: null,
-  };
-}
-
-function makePageResult(
+function pageWithFindings(
   findings: Finding[],
   metricsOverrides: Partial<PerformanceMetrics> = {},
 ): PageResult {
-  return {
-    url: "https://example.com",
-    status: "ok",
-    error: null,
-    score: 0,
-    categories: [],
+  return makePageResult({
     findings,
+    score: 0,
     metrics: { ...emptyMetrics(), ...metricsOverrides },
-    audited_at: "2026-04-07T00:00:00.000Z",
-    duration_ms: 0,
-  };
+  });
 }
 
 // Curve reference (SEVERITY_WEIGHTS: critical=10, major=4, minor=1, SCORE_SCALE=40):
@@ -136,24 +97,25 @@ describe("scoreFromFindings", () => {
 });
 
 describe("scorePage", () => {
-  it("always returns exactly 4 categories covering all check types", () => {
-    const original = makePageResult([
+  it("always returns one category per check type, requested or not", () => {
+    const original = pageWithFindings([
       makeFinding({ id: "f1", category: "a11y", severity: "critical" }),
     ]);
 
-    const scored = scorePage(original, ["a11y"]);
+    const scored = scorePage(original, { requestedChecks: ["a11y"] });
 
-    expect(scored.categories).toHaveLength(4);
-    const cats = scored.categories.map((c) => c.category);
-    expect(cats).toContain("a11y");
-    expect(cats).toContain("perf");
-    expect(cats).toContain("semantic");
-    expect(cats).toContain("bundle");
+    expect(scored.categories.map((c) => c.category)).toEqual([
+      "a11y",
+      "perf",
+      "semantic",
+      "bundle",
+      "agentic",
+    ]);
   });
 
   it("marks non-requested categories as skipped", () => {
-    const original = makePageResult([]);
-    const scored = scorePage(original, ["a11y", "semantic"]);
+    const original = pageWithFindings([]);
+    const scored = scorePage(original, { requestedChecks: ["a11y", "semantic"] });
 
     const perf = scored.categories.find((c) => c.category === "perf");
     const bundle = scored.categories.find((c) => c.category === "bundle");
@@ -162,14 +124,14 @@ describe("scorePage", () => {
   });
 
   it("computes page score from all findings, not from the category mean", () => {
-    const original = makePageResult([
+    const original = pageWithFindings([
       makeFinding({ id: "f1", category: "a11y", severity: "critical" }),
       makeFinding({ id: "f2", category: "semantic", severity: "minor" }),
     ]);
 
     // Page score: all findings -> W=11 -> round(100*exp(-11/40)) = 76
     // (old model would have averaged category scores and produced a different result)
-    const scored = scorePage(original, ["a11y", "semantic"]);
+    const scored = scorePage(original, { requestedChecks: ["a11y", "semantic"] });
     expect(scored.score).toBe(76);
 
     const a11yCat = scored.categories.find((c) => c.category === "a11y");
@@ -190,7 +152,7 @@ describe("scorePage", () => {
       makeFinding({ id: "f1", category: "a11y", severity: "critical" }),
       makeFinding({ id: "f2", category: "semantic", severity: "minor" }),
     ];
-    const original = makePageResult(findings);
+    const original = pageWithFindings(findings);
 
     const scored = scorePage(original);
 
@@ -198,7 +160,7 @@ describe("scorePage", () => {
   });
 
   it("a page with one critical scores below 80 regardless of how many clean categories ran", () => {
-    const original = makePageResult([
+    const original = pageWithFindings([
       makeFinding({ id: "f1", category: "a11y", severity: "critical" }),
     ]);
 
@@ -222,13 +184,13 @@ describe("scorePage", () => {
       minor_count: 0,
     };
     const original: PageResult = {
-      ...makePageResult([]),
+      ...pageWithFindings([]),
       categories: [erroredCategory],
     };
 
-    const scored = scorePage(original, ["a11y", "semantic"]);
+    const scored = scorePage(original, { requestedChecks: ["a11y", "semantic"] });
 
-    expect(scored.categories).toHaveLength(4);
+    expect(scored.categories).toHaveLength(5);
 
     const a11yCat = scored.categories.find((c) => c.category === "a11y");
     expect(a11yCat?.status).toBe("errored");
@@ -254,17 +216,17 @@ describe("scorePage", () => {
       minor_count: 0,
     };
     const original: PageResult = {
-      ...makePageResult([]),
+      ...pageWithFindings([]),
       categories: [erroredA11y],
     };
 
-    const scored = scorePage(original, ["a11y"]);
+    const scored = scorePage(original, { requestedChecks: ["a11y"] });
 
     expect(scored.score).toBe(0);
   });
 
   it("does not mutate the input", () => {
-    const original = makePageResult([makeFinding({ severity: "critical" })]);
+    const original = pageWithFindings([makeFinding({ severity: "critical" })]);
     scorePage(original);
     expect(original.score).toBe(0);
     expect(original.categories).toHaveLength(0);
@@ -308,11 +270,11 @@ describe("scorePage", () => {
 
     it("flag off produces same result as no option (regression)", () => {
       const findings = [FRAMEWORK_CHUNK_FINDING, TOTAL_JS_FINDING, A11Y_FINDING];
-      const page = makePageResult(findings, {
+      const page = pageWithFindings(findings, {
         bundle_size: OVER_THRESHOLD,
         framework_bundle_size: FRAMEWORK_BYTES,
       });
-      const withOff = scorePage(page, undefined, { excludeFramework: false });
+      const withOff = scorePage(page, { excludeFramework: false });
       const withDefault = scorePage(page);
       expect(withOff.score).toBe(withDefault.score);
       expect(withOff.categories).toEqual(withDefault.categories);
@@ -320,22 +282,22 @@ describe("scorePage", () => {
 
     it("framework large-chunk finding is dropped from the score when flag is on", () => {
       const findings = [FRAMEWORK_CHUNK_FINDING];
-      const page = makePageResult(findings, {
+      const page = pageWithFindings(findings, {
         bundle_size: OVER_THRESHOLD,
         framework_bundle_size: FRAMEWORK_BYTES,
       });
-      const withFlag = scorePage(page, undefined, { excludeFramework: true });
+      const withFlag = scorePage(page, { excludeFramework: true });
       // Framework chunk excluded -> scoring findings empty -> score 100
       expect(withFlag.score).toBe(100);
     });
 
     it("application large-chunk finding is retained in the score when flag is on", () => {
       const findings = [APP_CHUNK_FINDING];
-      const page = makePageResult(findings, {
+      const page = pageWithFindings(findings, {
         bundle_size: OVER_THRESHOLD,
         framework_bundle_size: FRAMEWORK_BYTES,
       });
-      const withFlag = scorePage(page, undefined, { excludeFramework: true });
+      const withFlag = scorePage(page, { excludeFramework: true });
       // App chunk retained -> 1 minor -> 98
       expect(withFlag.score).toBe(98);
     });
@@ -343,33 +305,33 @@ describe("scorePage", () => {
     it("total-js-size finding is dropped from score when app bytes are under threshold", () => {
       // app bytes = 150 KB < 500 KB -> finding excluded from score
       const findings = [TOTAL_JS_FINDING];
-      const page = makePageResult(findings, {
+      const page = pageWithFindings(findings, {
         bundle_size: OVER_THRESHOLD,
         framework_bundle_size: FRAMEWORK_BYTES,
       });
-      const withFlag = scorePage(page, undefined, { excludeFramework: true });
+      const withFlag = scorePage(page, { excludeFramework: true });
       expect(withFlag.score).toBe(100);
     });
 
     it("total-js-size finding is retained in score when app bytes still exceed threshold", () => {
       // app bytes = 600 KB - 50 KB = 550 KB, over the 500 KB threshold
       const findings = [TOTAL_JS_FINDING];
-      const page = makePageResult(findings, {
+      const page = pageWithFindings(findings, {
         bundle_size: 600 * 1024,
         framework_bundle_size: 50 * 1024,
       });
-      const withFlag = scorePage(page, undefined, { excludeFramework: true });
+      const withFlag = scorePage(page, { excludeFramework: true });
       // 1 major retained -> W=4 -> 90
       expect(withFlag.score).toBe(90);
     });
 
     it("finding counts reflect the full finding set regardless of the flag", () => {
       const findings = [FRAMEWORK_CHUNK_FINDING, TOTAL_JS_FINDING, APP_CHUNK_FINDING];
-      const page = makePageResult(findings, {
+      const page = pageWithFindings(findings, {
         bundle_size: OVER_THRESHOLD,
         framework_bundle_size: FRAMEWORK_BYTES,
       });
-      const withFlag = scorePage(page, undefined, { excludeFramework: true });
+      const withFlag = scorePage(page, { excludeFramework: true });
       const bundleCat = withFlag.categories.find((c) => c.category === "bundle");
       // All three bundle findings still counted
       expect(bundleCat?.findings_count).toBe(3);
@@ -379,21 +341,21 @@ describe("scorePage", () => {
 
     it("handles null bundle_size and framework_bundle_size safely (treats as 0 bytes)", () => {
       const findings = [FRAMEWORK_CHUNK_FINDING, TOTAL_JS_FINDING];
-      const page = makePageResult(findings);
+      const page = pageWithFindings(findings);
       // null metrics: framework bytes = 0, total bytes = 0, app bytes = 0 <= 500 KB
       // both findings excluded from score
-      expect(() => scorePage(page, undefined, { excludeFramework: true })).not.toThrow();
-      const withFlag = scorePage(page, undefined, { excludeFramework: true });
+      expect(() => scorePage(page, { excludeFramework: true })).not.toThrow();
+      const withFlag = scorePage(page, { excludeFramework: true });
       expect(withFlag.score).toBe(100);
     });
 
     it("non-bundle findings are never excluded regardless of the flag", () => {
       const findings = [A11Y_FINDING, FRAMEWORK_CHUNK_FINDING];
-      const page = makePageResult(findings, {
+      const page = pageWithFindings(findings, {
         bundle_size: OVER_THRESHOLD,
         framework_bundle_size: FRAMEWORK_BYTES,
       });
-      const withFlag = scorePage(page, undefined, { excludeFramework: true });
+      const withFlag = scorePage(page, { excludeFramework: true });
       // a11y critical retained -> W=10 -> 78
       expect(withFlag.score).toBe(78);
     });
@@ -407,15 +369,15 @@ describe("scoreReport", () => {
 
   it("returns average score across ok pages", () => {
     const pages: PageResult[] = [
-      { ...makePageResult([]), score: 80 },
-      { ...makePageResult([]), score: 60 },
+      { ...pageWithFindings([]), score: 80 },
+      { ...pageWithFindings([]), score: 60 },
     ];
     expect(scoreReport(pages)).toBe(70);
   });
 
   it("returns 0 when all pages are errored", () => {
     const errored: PageResult = {
-      ...makePageResult([]),
+      ...pageWithFindings([]),
       status: "errored",
       error: { message: "failed" },
       score: 0,
@@ -424,9 +386,9 @@ describe("scoreReport", () => {
   });
 
   it("excludes errored pages from the average", () => {
-    const ok: PageResult = { ...makePageResult([]), score: 80 };
+    const ok: PageResult = { ...pageWithFindings([]), score: 80 };
     const errored: PageResult = {
-      ...makePageResult([]),
+      ...pageWithFindings([]),
       status: "errored",
       error: { message: "failed" },
       score: 0,

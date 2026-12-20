@@ -1,10 +1,10 @@
+import { MAX_PERF_RUNS } from "./defaults.js";
 import { ConfigError } from "../errors.js";
 import { checkCategorySchema } from "../types/schema.js";
 import type { CheckCategory } from "../types/index.js";
 
 // Blocks non-http(s) protocols (file:, javascript:, data:) from being used as audit targets.
-// Internal-address SSRF (169.254.x, 10.x, localhost) is not blocked here; that is deferred to
-// the hosted layer where the risk is meaningful.
+// Private addresses are refused at connection time, for MCP audits, by src/runner/network-guard.ts.
 const ALLOWED_URL_PROTOCOLS = new Set(["http:", "https:"]);
 
 function validateUrl(raw: string): string {
@@ -22,7 +22,7 @@ function validateUrl(raw: string): string {
   // Strip credentials so they never appear in report output or stderr.
   parsed.username = "";
   parsed.password = "";
-  return parsed.toString();
+  return parsed.href;
 }
 
 function validateChecks(raw: string[]): CheckCategory[] {
@@ -31,7 +31,7 @@ function validateChecks(raw: string[]): CheckCategory[] {
     const parsed = checkCategorySchema.safeParse(item);
     if (!parsed.success) {
       throw new ConfigError(
-        `Invalid check category "${item}"; valid values are: perf, a11y, semantic, bundle`,
+        `Invalid check category "${item}"; valid values are: ${checkCategorySchema.options.join(", ")}`,
       );
     }
     result.push(parsed.data);
@@ -46,11 +46,39 @@ function validateThreshold(raw: number): number {
   return raw;
 }
 
-function validateConcurrency(raw: number): number {
-  if (!Number.isInteger(raw) || raw < 1) {
-    throw new ConfigError(`--concurrency must be a positive integer (got ${String(raw)})`);
+function validatePositiveInteger(flag: string, raw: number, unit = "integer"): number {
+  if (!Number.isSafeInteger(raw) || raw < 1) {
+    throw new ConfigError(`${flag} must be a positive ${unit} (got ${String(raw)})`);
   }
   return raw;
 }
 
-export { validateUrl, validateChecks, validateThreshold, validateConcurrency };
+// Plain decimal text only: Number() alone also reads hex, binary, octal, exponents and spaces.
+const DECIMAL_NUMBER = /^-?\d+(\.\d+)?$/;
+
+// A numeric flag's text as typed, read once here so its error can quote it.
+function parseNumberFlag(flag: string, raw: string | undefined): number | undefined {
+  if (raw === undefined) return undefined;
+  if (!DECIMAL_NUMBER.test(raw)) {
+    throw new ConfigError(`${flag} must be a number (got "${raw}")`);
+  }
+  return Number(raw);
+}
+
+function validatePerfRuns(raw: number): number {
+  if (!Number.isSafeInteger(raw) || raw < 1 || raw > MAX_PERF_RUNS) {
+    throw new ConfigError(
+      `--perf-runs must be an integer from 1 to ${String(MAX_PERF_RUNS)} (got ${String(raw)})`,
+    );
+  }
+  return raw;
+}
+
+export {
+  validateUrl,
+  validateChecks,
+  validateThreshold,
+  validatePerfRuns,
+  validatePositiveInteger,
+  parseNumberFlag,
+};

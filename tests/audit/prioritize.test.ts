@@ -1,30 +1,36 @@
 import { describe, it, expect } from "vitest";
 
-import { prioritizeFindings } from "../../src/audit/prioritize.js";
-import type { Finding } from "../../src/types/index.js";
-
-function makeFinding(overrides: Partial<Finding> = {}): Finding {
-  return {
-    id: "f1",
-    category: "a11y",
-    severity: "minor",
-    effort: "low",
-    rule_id: "a11y/image-alt",
-    title: "Images must have alternative text",
-    description: "Desc",
-    recommendation: "Fix it",
-    selector: null,
-    wcag: null,
-    impact: null,
-    source: null,
-    url: "https://example.com",
-    ...overrides,
-  };
-}
+import { filterFixes, prioritizeFindings } from "../../src/audit/prioritize.js";
+import { catalog } from "../../src/catalog/index.js";
+import { makeFinding } from "../helpers/reports.js";
 
 describe("prioritizeFindings", () => {
   it("returns an empty array for no findings", () => {
     expect(prioritizeFindings([])).toHaveLength(0);
+  });
+
+  it("links a fix to its first finding's docs", () => {
+    const docsUrl = "https://dequeuniversity.com/rules/axe/4.14/image-alt";
+    const findings = [
+      makeFinding({ id: "a", rule_id: "a11y/image-alt", docs_url: docsUrl }),
+      makeFinding({ id: "b", rule_id: "a11y/image-alt", docs_url: docsUrl }),
+    ];
+    const [fix] = prioritizeFindings(findings);
+    expect(fix?.docs_url).toBe(docsUrl);
+  });
+
+  it.each([
+    [[true, true], "2 minor accessibility findings, all accepted by the baseline."],
+    [
+      [true, false],
+      "2 minor accessibility findings that should be addressed, 1 accepted by the baseline.",
+    ],
+    [[false, false], "2 minor accessibility findings that should be addressed."],
+  ])("says how many of a fix's findings the baseline accepted (%j)", (accepted, description) => {
+    const findings = accepted.map((flag, index) =>
+      makeFinding({ id: String(index), accepted: flag }),
+    );
+    expect(prioritizeFindings(findings)[0]?.description).toBe(description);
   });
 
   it("groups findings by rule_id", () => {
@@ -78,6 +84,20 @@ describe("prioritizeFindings", () => {
     expect(fixes[1]?.severity).toBe("minor");
   });
 
+  it("ranks a cheaper fix first within a severity, before the finding count", () => {
+    const fixes = prioritizeFindings([
+      makeFinding({ id: "h1", rule_id: "a11y/region", effort: "high" }),
+      makeFinding({ id: "h2", rule_id: "a11y/region", effort: "high" }),
+      makeFinding({ id: "l1", rule_id: "a11y/image-alt", effort: "low" }),
+    ]);
+    expect(fixes.map((fix) => fix.rule_id)).toEqual(["a11y/image-alt", "a11y/region"]);
+  });
+
+  it("says what to do, from the catalog", () => {
+    const [fix] = prioritizeFindings([makeFinding({ rule_id: "a11y/image-alt" })]);
+    expect(fix?.recommendation).toBe(catalog["a11y/image-alt"]?.recommendation);
+  });
+
   it("collects pages_affected across all findings in the group", () => {
     const findings = [
       makeFinding({ id: "a", rule_id: "a11y/image-alt", url: "https://example.com/a" }),
@@ -88,5 +108,39 @@ describe("prioritizeFindings", () => {
     expect(fix?.pages_affected).toHaveLength(2);
     expect(fix?.pages_affected).toContain("https://example.com/a");
     expect(fix?.pages_affected).toContain("https://example.com/b");
+  });
+});
+
+describe("filterFixes", () => {
+  const fixes = prioritizeFindings([
+    makeFinding({
+      id: "a",
+      rule_id: "a11y/label",
+      severity: "critical",
+      url: "http://127.0.0.1:5000/a",
+    }),
+    makeFinding({
+      id: "b",
+      rule_id: "perf/x",
+      category: "perf",
+      severity: "major",
+      url: "http://127.0.0.1:5000/b",
+    }),
+    makeFinding({
+      id: "c",
+      rule_id: "a11y/image-alt",
+      severity: "minor",
+      url: "http://127.0.0.1:5000/b",
+    }),
+  ]);
+
+  it("keeps the fixes matching every filter given", () => {
+    const result = filterFixes(fixes, { severity: ["critical", "minor"], category: ["a11y"] });
+    expect(result.map((fix) => fix.rule_id)).toEqual(["a11y/label", "a11y/image-alt"]);
+  });
+
+  it("matches a page by path and query, whatever port served it", () => {
+    const result = filterFixes(fixes, { page: "http://127.0.0.1:6000/b" });
+    expect(result.map((fix) => fix.rule_id)).toEqual(["perf/x", "a11y/image-alt"]);
   });
 });

@@ -1,18 +1,14 @@
 # Foxhole Development Phases
 
-This document is the canonical roadmap for Foxhole v1.0.0. It describes what each phase delivers, what success looks like, and which architectural decisions apply. Detailed implementation instructions for each phase live in `docs/phases/phase-N.md`, written just before the phase begins.
+This document is the roadmap Foxhole v1.0.0 was built from. It describes what each phase delivers, what success looks like, and which architectural decisions apply. Detailed implementation instructions for each phase live in `docs/phases/phase-N.md`, written just before the phase begins.
 
 ---
 
 ## Current state
 
-Phases 0-6 are complete. The full v1 feature set ships: all four runners, all five CLI commands including `foxhole mcp`, all six MCP tools, CI workflows, release infrastructure, and a verified exit-code contract. Phase 7 (CI hardening and publish) is in progress.
+Phases 0-7 are complete and shipped as 1.0.0 through 1.0.8. The phase sections below record what each phase delivered at the time; later releases changed some of it.
 
-Deferred items carried past v1.0.0:
-
-- `Finding.source` is always null; source map integration is deferred
-- Lighthouse and Playwright open separate Chromium instances per page; sharing a single Chrome process is deferred
-- `--perf-runs`, `--wait-for`, `--wait-timeout`, `--source-maps` CLI flags are not yet implemented
+Release 2.0.0 moves to Node 24 and pnpm and adds: one Chromium per worker, which Lighthouse shares over its debugging port; `--perf-runs` with the median run reported; `--wait-for`, `--wait-timeout` and config page actions; `--header` and `--storage-state`; `--sitemap` and `--max-urls`; `--baseline` and `compare --fail-on-new`; SARIF and JUnit output with GitHub annotations; MCP report handles, filters, build audits and the private-network guard; source locations from framework dev metadata, each rule's docs link, axe's per-element failure summary, and a large chunk's biggest original modules from its source map, under `--source-maps`; an opt-in `agentic` check from Lighthouse's agentic browsing audits; and a catalog of 136 rules (91 axe-core, 34 Lighthouse, 7 semantic, 4 bundle).
 
 ---
 
@@ -37,8 +33,8 @@ Deferred items carried past v1.0.0:
 
 ### Relevant decisions
 
-- ADR-003: Error handling strategy
-- ADR-005: Lighthouse separate Chrome instance
+- ADR 2: Error handling strategy
+- ADR 2: Lighthouse separate Chrome instance
 
 ---
 
@@ -58,20 +54,20 @@ Deferred items carried past v1.0.0:
 - `audit/prioritize.ts` groups fixes by `rule_id` with catalog titles and stable sort
 - `audit/diff.ts` computes `comparable` from `perf_profile` and dependency major-version changes
 - `RunMeta.dependencies` populated from installed package versions at runtime
-- Framework bundle classification: `src/runner/bundle.ts` detects framework vs. application JS via URL patterns and content signatures; `PerformanceMetrics.framework_bundle_size` records the framework subset; `--exclude-framework` flag omits framework findings from scoring (`RunMeta.exclude_framework`). See ADR-011.
+- Framework bundle classification: `src/runner/bundle.ts` detects framework vs. application JS via URL patterns and content signatures; `PerformanceMetrics.framework_bundle_size` records the framework subset; `--exclude-framework` flag omits framework findings from scoring (`RunMeta.exclude_framework`). See ADR 2.
 
 ### Deferred from Phase 1
 
-- **`Finding.source` (source map integration):** All runners set `source: null`. Resolving bundle coordinates to original source locations via source maps is deferred to Phase 3 or later. Tracked in architecture spec 13.3.
-- **Lighthouse + Playwright Chrome unification:** Lighthouse opens a separate Chromium instance from the Playwright page. Sharing the instance requires a Lighthouse custom connection adapter. Deferred; logged in `src/runner/lighthouse.ts`. Tracked in architecture spec 13.4.
-- **CLI flag wiring for `--checks` filtering:** `checks_run` is passed through but not yet validated against the config schema at the CLI layer. Deferred to Phase 4 when multi-URL and `--build` plumbing is finalized.
+- **`Finding.source` (source map integration):** at Phase 1, all runners set `source: null`. Resolved in 2.0.0: axe and semantic findings take their location from framework dev metadata, verified in `src/audit/source-location.ts`, and large-chunk findings list their original modules from the chunk's source map.
+- **Lighthouse + Playwright Chrome unification:** at Phase 1, Lighthouse opened a separate Chromium instance from the Playwright page. Resolved in 2.0.0: Lighthouse connects to the worker's Chromium over its debugging port.
+- **CLI flag wiring for `--checks` filtering:** at Phase 1, `checks_run` was passed through unvalidated. Resolved since: `validateChecks` in `src/config/validate.ts` rejects unknown checks.
 
 ### Relevant decisions
 
-- ADR-001: axe-core and Lighthouse as complementary engines
-- ADR-002: Finding normalization schema and stable ID format
-- ADR-004: Playwright wait strategy
-- ADR-005: Lighthouse separate Chrome instance
+- ADR 2: axe-core and Lighthouse as complementary engines
+- ADR 2: Finding normalization schema and stable ID format
+- ADR 2: Playwright wait strategy
+- ADR 2: Lighthouse separate Chrome instance
 
 ---
 
@@ -96,7 +92,7 @@ Deferred items carried past v1.0.0:
 
 ### Relevant decisions
 
-- ADR-002: Finding normalization schema
+- ADR 2: Finding normalization schema
 
 ---
 
@@ -122,7 +118,7 @@ Deferred items carried past v1.0.0:
 
 ### Relevant decisions
 
-- ADR-002: Finding normalization (report consumes normalized findings, not raw engine output)
+- ADR 2: Finding normalization (report consumes normalized findings, not raw engine output)
 
 ---
 
@@ -148,8 +144,8 @@ Deferred items carried past v1.0.0:
 
 ### Relevant decisions
 
-- ADR-004: Playwright wait strategy
-- ADR-008: No crawling in v1
+- ADR 2: Playwright wait strategy
+- ADR 2: No crawling in v1
 
 ---
 
@@ -175,7 +171,7 @@ Deferred items carried past v1.0.0:
 
 ### Relevant decisions
 
-- ADR-002: Stable finding IDs (required for correct regression detection)
+- ADR 2: Stable finding IDs (required for correct regression detection)
 
 ---
 
@@ -201,14 +197,14 @@ Deferred items carried past v1.0.0:
 
 ### Relevant decisions
 
-- ADR-006: MCP stdio transport
+- ADR 2: MCP stdio transport
 
 ---
 
 ## Phase 7: CI hardening and release prep
 
 **Spec:** `docs/phases/phase-7.md`
-**Status:** In progress
+**Status:** Complete (1.0.0)
 
 ### Objectives
 
@@ -227,7 +223,7 @@ Deferred items carried past v1.0.0:
 
 ### Relevant decisions
 
-- ADR-007: Monetization boundary (confirm --push is absent from the published package)
+- ADR 2: Monetization boundary (confirm --push is absent from the published package)
 
 ---
 
@@ -235,7 +231,7 @@ Deferred items carried past v1.0.0:
 
 These items are explicitly deferred. Do not build toward them without a decision to begin a new phase.
 
-- Automatic SPA crawling (ADR-008)
-- `--push` flag and hosted layer (ADR-007)
-- Configurable wait buffer (currently fixed at 500ms per ADR-004)
+- Automatic SPA crawling (ADR 2)
+- `--push` flag and hosted layer (ADR 2)
+- Configurable wait buffer (currently fixed at 500ms per ADR 2)
 - Per-selector finding deduplication across multiple axe violations

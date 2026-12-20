@@ -1,32 +1,6 @@
-import type { CheckCategory, Effort, Severity } from "../types/index.js";
+import type { CatalogEntry } from "./entry.js";
 
-interface LighthouseCatalogEntry {
-  rule_id: string;
-  source: "lighthouse";
-  vendor_rule_id: string | null;
-  category: CheckCategory;
-  default_severity: Severity;
-  default_effort: Effort;
-  wcag: string | null;
-  title_template: string;
-  description_template: string;
-  recommendation: string;
-}
-
-const lighthouseCatalog: Record<string, LighthouseCatalogEntry> = {
-  "perf/render-blocking-resources": {
-    rule_id: "perf/render-blocking-resources",
-    source: "lighthouse",
-    vendor_rule_id: "render-blocking-resources",
-    category: "perf",
-    default_severity: "major",
-    default_effort: "medium",
-    wcag: null,
-    title_template: "Eliminate render-blocking resources",
-    description_template: "Resources are blocking the first paint of the page.",
-    recommendation:
-      "Defer or inline critical CSS and JavaScript. Use rel=preload for critical resources and async or defer for non-critical scripts.",
-  },
+const lighthouseCatalog: Record<string, CatalogEntry<"lighthouse">> = {
   "perf/unused-css-rules": {
     rule_id: "perf/unused-css-rules",
     source: "lighthouse",
@@ -53,44 +27,6 @@ const lighthouseCatalog: Record<string, LighthouseCatalogEntry> = {
     recommendation:
       "Remove unused code, use tree shaking, or lazy-load modules that are not needed on initial load.",
   },
-  "perf/largest-contentful-paint-element": {
-    rule_id: "perf/largest-contentful-paint-element",
-    source: "lighthouse",
-    vendor_rule_id: "largest-contentful-paint-element",
-    category: "perf",
-    default_severity: "critical",
-    default_effort: "medium",
-    wcag: null,
-    title_template: "Largest Contentful Paint element was slow",
-    description_template: "The element that defines LCP loaded too slowly.",
-    recommendation:
-      "Preload the LCP image, reduce its size, use a CDN, and eliminate any render-blocking resources that delay its discovery.",
-  },
-  "perf/uses-text-compression": {
-    rule_id: "perf/uses-text-compression",
-    source: "lighthouse",
-    vendor_rule_id: "uses-text-compression",
-    category: "perf",
-    default_severity: "major",
-    default_effort: "medium",
-    wcag: null,
-    title_template: "Enable text compression",
-    description_template: "Text-based resources are served without compression.",
-    recommendation: "Configure your server to compress text responses using gzip or Brotli.",
-  },
-  "perf/uses-responsive-images": {
-    rule_id: "perf/uses-responsive-images",
-    source: "lighthouse",
-    vendor_rule_id: "uses-responsive-images",
-    category: "perf",
-    default_severity: "major",
-    default_effort: "medium",
-    wcag: null,
-    title_template: "Serve images in appropriate sizes",
-    description_template: "Images are significantly larger than the display size.",
-    recommendation:
-      "Use srcset and sizes attributes to serve appropriately sized images, or use an image CDN that resizes on the fly.",
-  },
   "perf/unminified-css": {
     rule_id: "perf/unminified-css",
     source: "lighthouse",
@@ -114,44 +50,6 @@ const lighthouseCatalog: Record<string, LighthouseCatalogEntry> = {
     title_template: "Minify JavaScript",
     description_template: "JavaScript files are not minified.",
     recommendation: "Minify JavaScript using Terser, esbuild, or your bundler's production mode.",
-  },
-  "perf/efficient-animated-content": {
-    rule_id: "perf/efficient-animated-content",
-    source: "lighthouse",
-    vendor_rule_id: "efficient-animated-content",
-    category: "perf",
-    default_severity: "minor",
-    default_effort: "medium",
-    wcag: null,
-    title_template: "Use video formats for animated content",
-    description_template: "Animated GIFs are larger and slower than equivalent video formats.",
-    recommendation: "Convert animated GIFs to MP4 or WebM and use a <video> element instead.",
-  },
-  "perf/uses-optimized-images": {
-    rule_id: "perf/uses-optimized-images",
-    source: "lighthouse",
-    vendor_rule_id: "uses-optimized-images",
-    category: "perf",
-    default_severity: "minor",
-    default_effort: "medium",
-    wcag: null,
-    title_template: "Efficiently encode images",
-    description_template: "Images could be compressed further without visible quality loss.",
-    recommendation:
-      "Compress images with tools like Squoosh, imagemin, or Sharp. Aim for the smallest file size that maintains acceptable quality.",
-  },
-  "perf/modern-image-formats": {
-    rule_id: "perf/modern-image-formats",
-    source: "lighthouse",
-    vendor_rule_id: "modern-image-formats",
-    category: "perf",
-    default_severity: "minor",
-    default_effort: "medium",
-    wcag: null,
-    title_template: "Serve images in modern formats",
-    description_template: "Images are served in older formats instead of WebP or AVIF.",
-    recommendation:
-      "Convert images to WebP or AVIF and use the <picture> element with a JPEG or PNG fallback for older browsers.",
   },
   "perf/total-byte-weight": {
     rule_id: "perf/total-byte-weight",
@@ -179,58 +77,6 @@ const lighthouseCatalog: Record<string, LighthouseCatalogEntry> = {
     recommendation:
       "Profile server-side rendering time, enable caching for repeated requests, and consider moving computation to a CDN edge function or static generation where possible.",
   },
-  "perf/dom-size": {
-    rule_id: "perf/dom-size",
-    source: "lighthouse",
-    vendor_rule_id: "dom-size",
-    category: "perf",
-    default_severity: "minor",
-    default_effort: "high",
-    wcag: null,
-    title_template: "Avoid excessive DOM size",
-    description_template: "A large DOM increases memory usage and slows style calculations.",
-    recommendation:
-      "Reduce the number of DOM nodes by virtualizing long lists, lazy-rendering off-screen content, and removing elements that are only conditionally needed.",
-  },
-  "perf/uses-long-cache-ttl": {
-    rule_id: "perf/uses-long-cache-ttl",
-    source: "lighthouse",
-    vendor_rule_id: "uses-long-cache-ttl",
-    category: "perf",
-    default_severity: "minor",
-    default_effort: "low",
-    wcag: null,
-    title_template: "Serve static assets with an efficient cache policy",
-    description_template: "Static resources are served without long-lived cache headers.",
-    recommendation:
-      "Set Cache-Control: max-age=31536000, immutable on versioned static assets and use content-hashed filenames so caches can be invalidated by deploying new URLs.",
-  },
-  "perf/offscreen-images": {
-    rule_id: "perf/offscreen-images",
-    source: "lighthouse",
-    vendor_rule_id: "offscreen-images",
-    category: "perf",
-    default_severity: "minor",
-    default_effort: "low",
-    wcag: null,
-    title_template: "Defer offscreen images",
-    description_template: "Images outside the initial viewport are loaded eagerly.",
-    recommendation:
-      'Add loading="lazy" to images below the fold, or use an Intersection Observer to load them only when they approach the viewport.',
-  },
-  "perf/uses-rel-preconnect": {
-    rule_id: "perf/uses-rel-preconnect",
-    source: "lighthouse",
-    vendor_rule_id: "uses-rel-preconnect",
-    category: "perf",
-    default_severity: "minor",
-    default_effort: "low",
-    wcag: null,
-    title_template: "Preconnect to required origins",
-    description_template: "Critical third-party origins are not preconnected before use.",
-    recommendation:
-      'Add <link rel="preconnect" href="https://origin"> in the document head for each critical third-party origin, such as font providers and analytics endpoints.',
-  },
   "perf/bootup-time": {
     rule_id: "perf/bootup-time",
     source: "lighthouse",
@@ -243,32 +89,6 @@ const lighthouseCatalog: Record<string, LighthouseCatalogEntry> = {
     description_template: "JavaScript takes too long to parse, compile, and execute on load.",
     recommendation:
       "Split large bundles, remove unused code, and defer or lazy-load scripts that are not needed for the initial render. Profile with the Performance panel to identify the heaviest call trees.",
-  },
-  "perf/third-party-summary": {
-    rule_id: "perf/third-party-summary",
-    source: "lighthouse",
-    vendor_rule_id: "third-party-summary",
-    category: "perf",
-    default_severity: "major",
-    default_effort: "medium",
-    wcag: null,
-    title_template: "Reduce the impact of third-party code",
-    description_template: "Third-party scripts contribute significant blocking time or payload.",
-    recommendation:
-      "Audit which third-party scripts are essential, load non-critical ones with async or defer, and consider self-hosting frequently used scripts to eliminate extra DNS lookups.",
-  },
-  "perf/font-display": {
-    rule_id: "perf/font-display",
-    source: "lighthouse",
-    vendor_rule_id: "font-display",
-    category: "perf",
-    default_severity: "minor",
-    default_effort: "low",
-    wcag: null,
-    title_template: "Ensure text remains visible during web font load",
-    description_template: "Web fonts are loaded without a font-display strategy.",
-    recommendation:
-      "Add font-display: swap (or optional for non-critical fonts) to all @font-face declarations so the browser renders fallback text immediately instead of hiding it while fonts download.",
   },
   "perf/largest-contentful-paint": {
     rule_id: "perf/largest-contentful-paint",
@@ -302,7 +122,7 @@ const lighthouseCatalog: Record<string, LighthouseCatalogEntry> = {
     source: "lighthouse",
     vendor_rule_id: "interactive",
     category: "perf",
-    default_severity: "critical",
+    default_severity: "minor",
     default_effort: "high",
     wcag: null,
     title_template: "Time to Interactive is high",
@@ -339,7 +159,306 @@ const lighthouseCatalog: Record<string, LighthouseCatalogEntry> = {
     recommendation:
       "Preload critical resources with <link rel=preload>, flatten dependency chains where possible, and inline the smallest critical resources to eliminate a network round-trip.",
   },
+  "perf/render-blocking-insight": {
+    rule_id: "perf/render-blocking-insight",
+    source: "lighthouse",
+    vendor_rule_id: "render-blocking-insight",
+    category: "perf",
+    default_severity: "major",
+    default_effort: "medium",
+    wcag: null,
+    title_template: "Eliminate render-blocking requests",
+    description_template: "Requests block the first render of the page and may delay LCP.",
+    recommendation:
+      "Inline critical CSS, load non-critical CSS and scripts with async, defer, or media queries, and preload resources the first render needs.",
+  },
+  "perf/lcp-discovery-insight": {
+    rule_id: "perf/lcp-discovery-insight",
+    source: "lighthouse",
+    vendor_rule_id: "lcp-discovery-insight",
+    category: "perf",
+    default_severity: "major",
+    default_effort: "low",
+    wcag: null,
+    title_template: "Load the LCP resource earlier",
+    description_template:
+      "The page does not tell the browser to load its Largest Contentful Paint resource first.",
+    recommendation:
+      'Reference the LCP image directly in the HTML, remove loading="lazy" from it, and add fetchpriority="high" or a preload link.',
+  },
+  "perf/lcp-breakdown-insight": {
+    rule_id: "perf/lcp-breakdown-insight",
+    source: "lighthouse",
+    vendor_rule_id: "lcp-breakdown-insight",
+    category: "perf",
+    default_severity: "major",
+    default_effort: "medium",
+    wcag: null,
+    title_template: "Largest Contentful Paint time is spent outside resource loading",
+    description_template:
+      "Most of the LCP time goes to server response, resource discovery, or render delay instead of downloading the LCP resource.",
+    recommendation:
+      "Check which LCP subpart is longest: speed up the server response, make the resource discoverable earlier, or remove the scripts and styles that delay its render.",
+  },
+  "perf/image-delivery-insight": {
+    rule_id: "perf/image-delivery-insight",
+    source: "lighthouse",
+    vendor_rule_id: "image-delivery-insight",
+    category: "perf",
+    default_severity: "major",
+    default_effort: "medium",
+    wcag: null,
+    title_template: "Improve image delivery",
+    description_template:
+      "Images are larger than they need to be for their format, compression, or display size.",
+    recommendation:
+      "Compress images, serve WebP or AVIF, use srcset and sizes so each viewport gets an appropriately sized file, and convert animated GIFs to video.",
+  },
+  "perf/document-latency-insight": {
+    rule_id: "perf/document-latency-insight",
+    source: "lighthouse",
+    vendor_rule_id: "document-latency-insight",
+    category: "perf",
+    default_severity: "major",
+    default_effort: "high",
+    wcag: null,
+    title_template: "Reduce document request latency",
+    description_template:
+      "The first request, for the HTML document, is slow because of redirects, server response time, or missing compression.",
+    recommendation:
+      "Remove redirects to the document, cache or statically generate the HTML, and compress text responses with gzip or Brotli.",
+  },
+  "perf/dom-size-insight": {
+    rule_id: "perf/dom-size-insight",
+    source: "lighthouse",
+    vendor_rule_id: "dom-size-insight",
+    category: "perf",
+    default_severity: "minor",
+    default_effort: "high",
+    wcag: null,
+    title_template: "Avoid excessive DOM size",
+    description_template:
+      "A large DOM increases memory usage and slows style calculations and layout.",
+    recommendation:
+      "Reduce the number of DOM nodes by virtualizing long lists, lazy-rendering off-screen content, and removing elements that are only conditionally needed.",
+  },
+  "perf/cache-insight": {
+    rule_id: "perf/cache-insight",
+    source: "lighthouse",
+    vendor_rule_id: "cache-insight",
+    category: "perf",
+    default_severity: "minor",
+    default_effort: "low",
+    wcag: null,
+    title_template: "Serve static assets with an efficient cache policy",
+    description_template: "Static resources are served without long-lived cache headers.",
+    recommendation:
+      "Set Cache-Control: max-age=31536000, immutable on versioned static assets and use content-hashed filenames so caches can be invalidated by deploying new URLs.",
+  },
+  "perf/third-parties-insight": {
+    rule_id: "perf/third-parties-insight",
+    source: "lighthouse",
+    vendor_rule_id: "third-parties-insight",
+    category: "perf",
+    default_severity: "major",
+    default_effort: "medium",
+    wcag: null,
+    title_template: "Reduce the impact of third-party code",
+    description_template: "Third-party scripts contribute significant main-thread time or payload.",
+    recommendation:
+      "Audit which third-party scripts are essential, load non-critical ones with async or defer, and consider self-hosting frequently used scripts to eliminate extra DNS lookups.",
+  },
+  "perf/font-display-insight": {
+    rule_id: "perf/font-display-insight",
+    source: "lighthouse",
+    vendor_rule_id: "font-display-insight",
+    category: "perf",
+    default_severity: "minor",
+    default_effort: "low",
+    wcag: null,
+    title_template: "Ensure text remains visible during web font load",
+    description_template: "Web fonts are loaded without a font-display strategy.",
+    recommendation:
+      "Add font-display: swap (or optional for non-critical fonts) to all @font-face declarations so the browser renders fallback text immediately instead of hiding it while fonts download.",
+  },
+  "perf/duplicated-javascript-insight": {
+    rule_id: "perf/duplicated-javascript-insight",
+    source: "lighthouse",
+    vendor_rule_id: "duplicated-javascript-insight",
+    category: "perf",
+    default_severity: "minor",
+    default_effort: "medium",
+    wcag: null,
+    title_template: "Remove duplicated JavaScript modules",
+    description_template: "The same JavaScript modules are shipped more than once across bundles.",
+    recommendation:
+      "Deduplicate dependency versions and configure the bundler to split shared modules into a common chunk.",
+  },
+  "perf/legacy-javascript-insight": {
+    rule_id: "perf/legacy-javascript-insight",
+    source: "lighthouse",
+    vendor_rule_id: "legacy-javascript-insight",
+    category: "perf",
+    default_severity: "minor",
+    default_effort: "low",
+    wcag: null,
+    title_template: "Avoid serving legacy JavaScript to modern browsers",
+    description_template:
+      "Bundles include polyfills and transforms that modern browsers do not need.",
+    recommendation:
+      "Raise the bundler's browser target, drop polyfills for Baseline features, and serve legacy bundles only to browsers that need them.",
+  },
+  "perf/modern-http-insight": {
+    rule_id: "perf/modern-http-insight",
+    source: "lighthouse",
+    vendor_rule_id: "modern-http-insight",
+    category: "perf",
+    default_severity: "minor",
+    default_effort: "medium",
+    wcag: null,
+    title_template: "Serve requests over HTTP/2 or HTTP/3",
+    description_template: "Requests are served over HTTP/1.1, which lacks multiplexing.",
+    recommendation: "Enable HTTP/2 or HTTP/3 on the server or CDN serving the page and its assets.",
+  },
+  "perf/cls-culprits-insight": {
+    rule_id: "perf/cls-culprits-insight",
+    source: "lighthouse",
+    vendor_rule_id: "cls-culprits-insight",
+    category: "perf",
+    default_severity: "major",
+    default_effort: "medium",
+    wcag: null,
+    title_template: "Fix the causes of layout shifts",
+    description_template:
+      "Elements move without user interaction, which raises Cumulative Layout Shift.",
+    recommendation:
+      "Reserve space for images, embeds, and ads with explicit dimensions or aspect-ratio, avoid inserting content above existing content, and use font-display with matched fallback metrics.",
+  },
+  "perf/forced-reflow-insight": {
+    rule_id: "perf/forced-reflow-insight",
+    source: "lighthouse",
+    vendor_rule_id: "forced-reflow-insight",
+    category: "perf",
+    default_severity: "minor",
+    default_effort: "medium",
+    wcag: null,
+    title_template: "Avoid forced reflows",
+    description_template:
+      "JavaScript reads layout properties after changing the DOM, forcing synchronous layout.",
+    recommendation:
+      "Batch DOM reads before writes, and move layout reads out of loops that also change styles.",
+  },
+  "perf/inp-breakdown-insight": {
+    rule_id: "perf/inp-breakdown-insight",
+    source: "lighthouse",
+    vendor_rule_id: "inp-breakdown-insight",
+    category: "perf",
+    default_severity: "major",
+    default_effort: "medium",
+    wcag: null,
+    title_template: "Interaction to Next Paint is slow",
+    description_template: "An interaction took too long to produce the next frame.",
+    recommendation:
+      "Check which INP subpart is longest: break up long tasks before the interaction, shorten event handlers, and reduce rendering work after them.",
+  },
+  "perf/viewport-insight": {
+    rule_id: "perf/viewport-insight",
+    source: "lighthouse",
+    vendor_rule_id: "viewport-insight",
+    category: "perf",
+    default_severity: "minor",
+    default_effort: "low",
+    wcag: null,
+    title_template: "Optimize the viewport for mobile",
+    description_template:
+      "The page lacks a mobile viewport, so tap interactions may be delayed by up to 300 ms.",
+    recommendation:
+      'Add <meta name="viewport" content="width=device-width, initial-scale=1"> to the document head.',
+  },
+  "perf/mainthread-work-breakdown": {
+    rule_id: "perf/mainthread-work-breakdown",
+    source: "lighthouse",
+    vendor_rule_id: "mainthread-work-breakdown",
+    category: "perf",
+    default_severity: "major",
+    default_effort: "high",
+    wcag: null,
+    title_template: "Minimize main-thread work",
+    description_template:
+      "The main thread spends too long parsing, compiling, and executing scripts, and on style and layout.",
+    recommendation:
+      "Ship less JavaScript on load, split and defer bundles, and move heavy computation to a Web Worker.",
+  },
+  "perf/unsized-images": {
+    rule_id: "perf/unsized-images",
+    source: "lighthouse",
+    vendor_rule_id: "unsized-images",
+    category: "perf",
+    default_severity: "minor",
+    default_effort: "low",
+    wcag: null,
+    title_template: "Set explicit width and height on images",
+    description_template: "Image elements lack explicit dimensions, which causes layout shifts.",
+    recommendation:
+      "Add width and height attributes, or a CSS aspect-ratio, to every image element.",
+  },
+  "agentic/agent-accessibility-tree": {
+    rule_id: "agentic/agent-accessibility-tree",
+    source: "lighthouse",
+    vendor_rule_id: "agent-accessibility-tree",
+    category: "agentic",
+    // One finding covers axe rules of every severity, so it takes the lowest. a11y rates each one.
+    default_severity: "minor",
+    default_effort: "medium",
+    wcag: null,
+    title_template: "Accessibility tree misleads AI agents",
+    description_template:
+      "AI agents read the page through its accessibility tree, and some names, roles or ARIA attributes in it are missing or wrong.",
+    recommendation:
+      "Fix the failing elements, and run the a11y check for every violation and its selector.",
+  },
+  "agentic/webmcp-schema-validity": {
+    rule_id: "agentic/webmcp-schema-validity",
+    source: "lighthouse",
+    vendor_rule_id: "webmcp-schema-validity",
+    category: "agentic",
+    default_severity: "major",
+    default_effort: "low",
+    wcag: null,
+    title_template: "WebMCP form tools must declare a valid schema",
+    description_template:
+      "A form offered to AI agents as a WebMCP tool lacks a name, a description, or a named field, so agents may not call it correctly.",
+    recommendation:
+      "Set toolname and tooldescription on the form, and give every field a name and a description.",
+  },
+  "agentic/llms-txt": {
+    rule_id: "agentic/llms-txt",
+    source: "lighthouse",
+    vendor_rule_id: "llms-txt",
+    category: "agentic",
+    default_severity: "minor",
+    default_effort: "low",
+    wcag: null,
+    title_template: "Serve a valid llms.txt",
+    description_template:
+      "The site answers /llms.txt, but not with a usable Markdown summary of the site.",
+    recommendation:
+      "Serve /llms.txt as Markdown with an H1 and links to the main pages, or return 404 when the site has none.",
+  },
+  "agentic/ard-schema": {
+    rule_id: "agentic/ard-schema",
+    source: "lighthouse",
+    vendor_rule_id: "ard-schema",
+    category: "agentic",
+    default_severity: "minor",
+    default_effort: "medium",
+    wcag: null,
+    title_template: "Agentic Resource Discovery manifest must be valid",
+    description_template:
+      "The site's ARD manifest cannot be loaded or does not match the schema, so agents cannot discover its resources.",
+    recommendation:
+      "Serve a valid manifest at /.well-known/ard.json, or remove the links that advertise it.",
+  },
 };
 
 export { lighthouseCatalog };
-export type { LighthouseCatalogEntry };

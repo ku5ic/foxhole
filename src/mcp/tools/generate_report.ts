@@ -1,42 +1,37 @@
 import { z } from "zod";
 
-import { renderMarkdownReport } from "../../report/markdown.js";
-import { auditReportSchema } from "../../types/schema.js";
-import { ConfigError } from "../../errors.js";
+import { boundReportForAgent } from "../../audit/agent-output.js";
+import { loadReport } from "../../audit/report-store.js";
+import { renderReport } from "../../report/index.js";
+import { outputFormatSchema } from "../../types/schema.js";
+import { reportIdInput, reportPathInput } from "../audit-tool.js";
+import { REPORT_ANNOTATIONS } from "../tool.js";
+import type { McpTool } from "../tool.js";
 
 const inputSchema = z.object({
-  report_json: z.string(),
-  format: z.enum(["json", "markdown"]).optional().default("markdown"),
+  report_id: reportIdInput,
+  report_path: reportPathInput,
+  format: outputFormatSchema
+    .optional()
+    .default("markdown")
+    .describe("Output format of the rendered report."),
 });
 
-type GenerateReportInput = z.infer<typeof inputSchema>;
+const outputSchema = z.object({ report: z.string() });
 
 const generateReportTool = {
   name: "generate_report",
   description:
-    "Generate a human-readable report from a serialized AuditReport JSON string. Supports JSON and Markdown output formats.",
+    "Render an audit report, named by report_id or report_path, as Markdown, JSON, SARIF, or JUnit XML.",
   inputSchema,
-  handler: (input: GenerateReportInput): string => {
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(input.report_json) as unknown;
-    } catch (cause) {
-      throw new ConfigError("report_json is not valid JSON", cause);
-    }
-
-    const result = auditReportSchema.safeParse(parsed);
-    if (!result.success) {
-      const issues = result.error.issues
-        .map((issue) => `${issue.path.join(".")}: ${issue.message}`)
-        .join("; ");
-      throw new ConfigError(`Invalid AuditReport: ${issues}`);
-    }
-
-    if (input.format === "json") {
-      return JSON.stringify(result.data, null, 2);
-    }
-    return renderMarkdownReport(result.data);
+  outputSchema,
+  annotations: REPORT_ANNOTATIONS,
+  handler: async (input: z.infer<typeof inputSchema>): Promise<z.infer<typeof outputSchema>> => {
+    const report = await loadReport(input, "report");
+    return {
+      report: renderReport(boundReportForAgent(report), input.format),
+    };
   },
-};
+} satisfies McpTool<typeof inputSchema, typeof outputSchema>;
 
 export { generateReportTool };

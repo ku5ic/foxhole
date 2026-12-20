@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Delayed content fixture</title>
+  </head>
+  <body>
+    <main>
+      <h1>Delayed content</h1>
+      <div id="slot"></div>
+    </main>
+    <script>
+      // Renders after the network goes idle and the 500 ms buffer passes, as a slow client fetch would.
+      setTimeout(() => {
+        document.getElementById("slot").innerHTML =
+          '<img id="late" src="data:image/gif;base64,R0lGODlhAQABAAAAACwAAAAAAQABAAA=" />';
+      }, 3000);
+    </script>
+  </body>
+</html>

@@ -43,7 +43,7 @@ CLI flag plumbing for `--concurrency`, `--perf-runs`, `--perf-profile`, `--wait-
 - `tests/fixtures/axe-raw.json`: captured raw axe-core output for normalization tests.
 - `tests/fixtures/lighthouse-raw.json`: trimmed raw Lighthouse output for normalization tests.
 - `tests/fixtures/static/spa.html`: HTML fixture with several semantic violations and bundle anti-patterns to drive the semantic and bundle runner tests.
-- `docs/spec/findings-catalog.md`: short authoring guide. Defines the entry shape, the recommendation tone, and the catalog-gap fallback rules per ADR-002.
+- `docs/spec/findings-catalog.md`: short authoring guide. Defines the entry shape, the recommendation tone, and the catalog-gap fallback rules per ADR 2.
 
 ### Modified
 
@@ -69,7 +69,7 @@ CLI flag plumbing for `--concurrency`, `--perf-runs`, `--perf-profile`, `--wait-
 - `tests/runner/browser.test.ts`: no schema change, but updated if any imports moved.
 - `CLAUDE.md`: add `src/catalog/` to the repository map. Add a one-line entry under the Skills table for the catalog area.
 - `PHASES.md`: update the Phase 1 entry to reflect the expanded scope. Include source-maps and Lighthouse unification as named, deferred items in the Relevant decisions section.
-- `README.md`: under Known limitations, add bullets for Lighthouse spawning a separate Chrome (deferred), source-map resolution not implemented in v1.0.0 (deferred), and CLI flags from v1 spec section 5.2 not yet plumbed (deferred).
+- `README.md`: under Known limitations, add bullets for Lighthouse spawning a separate Chrome (deferred), source-map resolution not implemented in v1.0.0 (deferred), and CLI flags from product spec section 5.2 not yet plumbed (deferred).
 
 ### Not touched
 
@@ -77,7 +77,7 @@ CLI flag plumbing for `--concurrency`, `--perf-runs`, `--perf-profile`, `--wait-
 - `src/mcp/`: no changes. MCP wiring is verified in Phase 6.
 - `src/cli/commands/compare.ts`, `report.ts`, `init.ts`: no changes. Compare and report layer changes belong to Phases 3 and 5.
 - `bin/foxhole.js`: no changes.
-- ADRs: no new ADRs. ADR-002 already references schemas spec sections 1.3 and 2; ADR-005 already notes its own supersession.
+- ADRs: no new ADRs. ADR 2 already references schemas spec sections 1.3 and 2; ADR 2 already notes its own supersession.
 
 ---
 
@@ -214,7 +214,7 @@ In `src/runner/axe.ts`:
 - Remove `mapAxeImpactToSeverity`, `extractWcag`, the inline title/description/recommendation construction.
 - Add a catalog lookup: `catalog[ruleId]` where `ruleId = "a11y/" + violation.id`.
 - If the entry exists, use `default_severity`, `default_effort`, `wcag`, `title_template`, `description_template`, `recommendation` from the catalog. Render templates with the violation context (axe `help`, `description`, node selector text).
-- If the entry does not exist, fall through to the runtime fallback per ADR-002:
+- If the entry does not exist, fall through to the runtime fallback per ADR 2:
   - Map axe `impact` to severity using the existing `SEVERITY_MAP` (preserve the current logic; the catalog is additive).
   - Use `axe.help` as the title and `axe.description` as the description.
   - Use a generic recommendation: `"Review this issue using axe-core documentation: " + violation.helpUrl`.
@@ -452,7 +452,7 @@ foxhole compare ./before.json ./after.json
 
 Each command must:
 
-- Complete in a reasonable time (perf budget per v1 spec section 13)
+- Complete in a reasonable time (perf budget per product spec section 13)
 - Produce output that validates against the Zod schema (pipe through `node -e "require('./dist/types/schema').auditReportSchema.parse(JSON.parse(require('fs').readFileSync('/dev/stdin','utf8')))"`)
 - Exit 0 (no threshold) or 1 (below threshold) or 2 (runtime error). Document each command's expected exit code in the spec PR description.
 
@@ -461,9 +461,9 @@ If any command crashes or produces a report that fails Zod validation, that is a
 ### Step 15: Documentation pass
 
 - Update `CLAUDE.md` repository map to list `src/catalog/`. Add a Skills table entry: `Any catalog content authoring -> finding-normalization` (the catalog and the runner share the same authorship rules).
-- Update `PHASES.md` Phase 1 entry: rewrite to reflect actual scope. Add a paragraph naming what is _not_ in scope (source maps, Lighthouse unification, CLI flag plumbing for the v1 spec section 5.2 flags) so the next phase author has explicit hand-off.
+- Update `PHASES.md` Phase 1 entry: rewrite to reflect actual scope. Add a paragraph naming what is _not_ in scope (source maps, Lighthouse unification, CLI flag plumbing for the product spec section 5.2 flags) so the next phase author has explicit hand-off.
 - Update `README.md` Known limitations to add the three deferred items.
-- Write `docs/spec/findings-catalog.md`. Short. Defines: what a catalog entry looks like, how to add one, the recommendation tone, the catalog-gap fallback. Cross-reference to schemas spec section 8 (the canonical entry shape) and ADR-002 (the fallback policy).
+- Write `docs/spec/findings-catalog.md`. Short. Defines: what a catalog entry looks like, how to add one, the recommendation tone, the catalog-gap fallback. Cross-reference to schemas spec section 8 (the canonical entry shape) and ADR 2 (the fallback policy).
 
 Acceptance: a senior engineer reading `CLAUDE.md`, `PHASES.md`, and `findings-catalog.md` can author a new catalog entry and a new runner without asking questions.
 
@@ -482,7 +482,7 @@ runner pass (axe / lighthouse / semantic / bundle)
     catalog lookup by rule_id
       |
     if hit: use catalog severity, effort, title, description, recommendation
-    if miss: fall back per ADR-002, log catalog gap at debug
+    if miss: fall back per ADR 2, log catalog gap at debug
       |
     build semantic_path from outerHTML or resource URL
     build text_fingerprint from rule_id + detail
@@ -525,7 +525,7 @@ runner orchestrator (per page)
 | Lighthouse runner throws                            | per-category catch in runner/index.ts   | perf category errored, other categories run, page status remains ok     |
 | Semantic runner throws                              | per-category catch in runner/index.ts   | semantic category errored, other categories run, page status remains ok |
 | Bundle runner throws                                | per-category catch in runner/index.ts   | bundle category errored, other categories run, page status remains ok   |
-| Catalog gap (vendor rule not in catalog)            | inside runner                           | Fallback per ADR-002, debug log, finding still produced                 |
+| Catalog gap (vendor rule not in catalog)            | inside runner                           | Fallback per ADR 2, debug log, finding still produced                   |
 | package.json read for dependency version fails      | audit/index.ts orchestrator entry       | Throw RunnerError. The install is broken; refuse to produce a report.   |
 | Lighthouse separate-Chrome failure                  | inside runner                           | Caught by per-category catch above. perf errored, run continues.        |
 | Static server fails to start (--build mode)         | CLI top-level                           | Exit code 2 (no audit ran)                                              |
@@ -621,7 +621,7 @@ Expected: two pages in output. example.com has page status ok, all four categori
 
 ## 8. Open questions
 
-1. **Catalog gap policy: warn always, or only at debug?** Section 3 step 5 says debug-only. ADR-002 says debug-level. The architecture spec section 5.3 says "debug log warning". Confirmed: debug-only. No change needed; just naming the policy here so it is not relitigated.
+1. **Catalog gap policy: warn always, or only at debug?** Section 3 step 5 says debug-only. ADR 2 says debug-level. The architecture spec section 5.3 says "debug log warning". Confirmed: debug-only. No change needed; just naming the policy here so it is not relitigated.
 
 2. **outerHTML truncation length for semantic path.** Step 7 specifies 500 chars. This is enough for typical elements with class names and a few children. If real-world HTML in the seed semantic checks shows the truncation hitting on common cases, raise to 1000. Decide during implementation; not a phase blocker.
 

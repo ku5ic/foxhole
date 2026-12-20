@@ -1,85 +1,93 @@
+import path from "node:path";
+
+import { resolvePathInsideCwd } from "./cwd-path.js";
 import { discoverConfig } from "./discover.js";
-import { validateChecks, validateThreshold } from "./validate.js";
-import { DEFAULT_CHECKS, DEFAULT_CONCURRENCY, DEFAULT_THROTTLING } from "./defaults.js";
+import { resolveTargets } from "./resolve-targets.js";
+import { resolveAuth } from "./auth.js";
+import { resolveSharedSettings } from "./resolve-options.js";
+import type { AuditSettings } from "./resolve-options.js";
 import { ConfigError } from "../errors.js";
 import type { CheckCategory, InputMode } from "../types/index.js";
-import type { ThrottlingPreset } from "../types/index.js";
 
 interface McpAuditInput {
   url?: string | undefined;
-  urls?: string | undefined;
-  checks?: string | undefined;
+  urls?: string[] | undefined;
+  checks?: CheckCategory[] | undefined;
   threshold?: number | undefined;
   config?: string | undefined;
+  perf_runs?: number | undefined;
+  build?: string | undefined;
 }
 
-interface ResolvedMcpAudit {
+// Headers come from the config only, since an agent cannot pass credentials, and are empty
+// unless every target's origin is in the config's header_origins.
+type ResolvedMcpAudit = AuditSettings & {
   urls: string[];
   inputMode: InputMode;
-  checks: CheckCategory[];
-  threshold: number | undefined;
-  throttling: ThrottlingPreset;
-  concurrency: number;
-  excludeFramework: boolean;
+  // A build directory inside the working directory to serve; urls are then paths in it.
+  build: string | undefined;
+};
+
+const MCP_CONFIG_NAME = "foxhole.config.json";
+
+// Only the root config: one deeper, in node_modules or a cloned fixture, could carry
+// allow_private_network, and the agent picking it may be steered by page content.
+async function resolveMcpConfigPath(configPath: string): Promise<string> {
+  const cwd = process.cwd();
+  if (path.resolve(cwd, configPath) !== path.join(cwd, MCP_CONFIG_NAME)) {
+    throw new ConfigError(`config must be the ${MCP_CONFIG_NAME} in ${cwd}`);
+  }
+  return resolvePathInsideCwd(configPath, "config");
+}
+
+// An agent picks MCP targets, possibly steered by page content, so config headers go only to
+// origins the config lists. A build path has no origin of its own and never matches.
+function headersForTargets(
+  headers: Record<string, string>,
+  urls: string[],
+  headerOrigins: string[] = [],
+): Record<string, string> {
+  const allowed = new Set(headerOrigins.map((entry) => new URL(entry).origin));
+  const allListed = urls.every((url) => URL.canParse(url) && allowed.has(new URL(url).origin));
+  return allListed ? headers : {};
 }
 
 async function resolveMcpAuditOptions(
   input: McpAuditInput,
   forcedChecks?: CheckCategory[],
 ): Promise<ResolvedMcpAudit> {
-  const discovered = await discoverConfig(input.config);
+  const configPath =
+    input.config === undefined ? undefined : await resolveMcpConfigPath(input.config);
+  const discovered = await discoverConfig(configPath);
   const config = discovered?.config;
+  const build =
+    input.build === undefined ? undefined : await resolvePathInsideCwd(input.build, "build");
+  const targets = resolveTargets(input, config, build !== undefined, {
+    names: { url: "url", urls: "urls", build: "build" },
+    missing:
+      discovered === undefined
+        ? "No URL provided. Pass url or urls, or set one in foxhole.config.json."
+        : `${discovered.path} does not specify url or urls, and no url or urls were passed`,
+  });
 
-  if (input.url !== undefined && input.urls !== undefined) {
-    throw new ConfigError("url and urls are mutually exclusive");
-  }
+  const auth = await resolveAuth({}, discovered);
 
-  let urls: string[];
-  let inputMode: InputMode;
+  // An agent passes only threshold and perf_runs; the other settings come from the config or
+  // the defaults.
+  const settings = resolveSharedSettings(
+    { threshold: input.threshold, perfRuns: input.perf_runs },
+    config,
+  );
 
-  if (input.url !== undefined) {
-    urls = [input.url];
-    inputMode = "url";
-  } else if (input.urls !== undefined) {
-    urls = input.urls.split(",").map((s) => s.trim());
-    inputMode = "urls";
-  } else if (config?.url !== undefined) {
-    urls = [config.url];
-    inputMode = "url";
-  } else if (config?.urls !== undefined && config.urls.length > 0) {
-    urls = config.urls;
-    inputMode = "urls";
-  } else {
-    if (discovered === undefined) {
-      throw new ConfigError(
-        "No URL provided. Pass url or urls, or set one in foxhole.config.json.",
-      );
-    }
-    throw new ConfigError(
-      `${discovered.path} does not specify url or urls, and no url or urls were passed`,
-    );
-  }
-
-  let checks: CheckCategory[];
-  if (forcedChecks !== undefined) {
-    checks = forcedChecks;
-  } else if (input.checks === undefined) {
-    checks = config?.checks ?? DEFAULT_CHECKS;
-  } else {
-    checks = validateChecks(input.checks.split(",").map((s) => s.trim()));
-  }
-
-  const rawThreshold = input.threshold ?? config?.threshold;
-  let threshold: number | undefined;
-  if (rawThreshold !== undefined) {
-    threshold = validateThreshold(rawThreshold);
-  }
-
-  const throttling = config?.throttling ?? DEFAULT_THROTTLING;
-  const concurrency = config?.concurrency ?? DEFAULT_CONCURRENCY;
-  const excludeFramework = config?.exclude_framework ?? false;
-
-  return { urls, inputMode, checks, threshold, throttling, concurrency, excludeFramework };
+  return {
+    ...settings,
+    checks: forcedChecks ?? input.checks ?? settings.checks,
+    blockPrivateNetwork: config?.allow_private_network !== true,
+    headers: headersForTargets(auth.headers, targets.urls, config?.header_origins),
+    storageState: auth.storageState,
+    ...targets,
+    build,
+  };
 }
 
 export { resolveMcpAuditOptions };

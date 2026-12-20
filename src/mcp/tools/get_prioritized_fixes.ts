@@ -1,40 +1,55 @@
 import { z } from "zod";
 
-import { prioritizeFindings } from "../../audit/prioritize.js";
-import { auditReportSchema } from "../../types/schema.js";
-import { ConfigError } from "../../errors.js";
+import { boundFixes } from "../../audit/agent-output.js";
+import { filterFixes } from "../../audit/prioritize.js";
+import { loadReport } from "../../audit/report-store.js";
+import { checkCategorySchema, fixSchema, severitySchema } from "../../types/schema.js";
+import { reportIdInput, reportPathInput } from "../audit-tool.js";
+import { REPORT_ANNOTATIONS } from "../tool.js";
+import type { McpTool } from "../tool.js";
 
 const inputSchema = z.object({
-  report_json: z.string(),
+  report_id: reportIdInput,
+  report_path: reportPathInput,
+  severity: z
+    .array(severitySchema)
+    .min(1)
+    .optional()
+    .describe("Keep only fixes of these severities."),
+  category: z
+    .array(checkCategorySchema)
+    .min(1)
+    .optional()
+    .describe("Keep only fixes in these check categories."),
+  page: z
+    .string()
+    .optional()
+    .describe("Keep only fixes affecting this page URL, matched by path and query."),
+  limit: z
+    .number()
+    .int()
+    .min(1)
+    .optional()
+    .describe("Return at most this many fixes, highest rank first."),
 });
 
-type GetPrioritizedFixesInput = z.infer<typeof inputSchema>;
+const outputSchema = z.object({
+  fixes: z.array(fixSchema),
+  matching: z.number().int().describe("How many fixes matched the filters before limit applied."),
+});
 
-const getPrioritizedFixesTool = {
+const prioritizedFixesTool = {
   name: "get_prioritized_fixes",
   description:
-    "Accept a serialized AuditReport JSON string, extract all findings, and return a prioritized list of fixes ranked by severity and impact.",
+    "Return the ranked fix list of an audit report, named by report_id or report_path, narrowed by severity, category, page and limit.",
   inputSchema,
-  handler: (input: GetPrioritizedFixesInput): string => {
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(input.report_json) as unknown;
-    } catch (cause) {
-      throw new ConfigError("report_json is not valid JSON", cause);
-    }
-
-    const result = auditReportSchema.safeParse(parsed);
-    if (!result.success) {
-      const issues = result.error.issues
-        .map((issue) => `${issue.path.join(".")}: ${issue.message}`)
-        .join("; ");
-      throw new ConfigError(`Invalid AuditReport: ${issues}`);
-    }
-
-    const allFindings = result.data.pages.flatMap((p) => p.findings);
-    const fixes = prioritizeFindings(allFindings);
-    return JSON.stringify(fixes);
+  outputSchema,
+  annotations: REPORT_ANNOTATIONS,
+  handler: async (input: z.infer<typeof inputSchema>): Promise<z.infer<typeof outputSchema>> => {
+    const report = await loadReport(input, "report");
+    const matching = filterFixes(report.prioritized_fixes, input);
+    return { fixes: boundFixes(matching.slice(0, input.limit)), matching: matching.length };
   },
-};
+} satisfies McpTool<typeof inputSchema, typeof outputSchema>;
 
-export { getPrioritizedFixesTool };
+export { prioritizedFixesTool };

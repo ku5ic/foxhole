@@ -1,4 +1,6 @@
-import { MAX_TOTAL_JS_BYTES } from "../runner/bundle.js";
+import { MAX_TOTAL_JS_BYTES } from "../catalog/bundle.js";
+import { buildUnscoredCategorySummary } from "../runner/unscored-summary.js";
+import { CHECK_ORDER } from "../types/check-order.js";
 import type {
   CheckCategory,
   CategorySummary,
@@ -7,7 +9,7 @@ import type {
   PerformanceMetrics,
 } from "../types/index.js";
 
-// Severity weights for the exponential decay scoring model (see docs/decisions/ADR-010.md).
+// Severity weights for the exponential decay scoring model (see ADR 2 in docs/adr/).
 // Ratios are intentional: critical is 2.5x major and 10x minor.
 const SEVERITY_WEIGHTS = {
   critical: 10,
@@ -19,9 +21,8 @@ const SEVERITY_WEIGHTS = {
 // With SCORE_SCALE=40: one critical -> 78, five criticals -> 29, ten criticals -> 8.
 const SCORE_SCALE = 40;
 
-const ALL_CATEGORIES: CheckCategory[] = ["a11y", "perf", "semantic", "bundle"];
-
 interface ScorePageOptions {
+  requestedChecks?: CheckCategory[];
   excludeFramework?: boolean;
 }
 
@@ -65,45 +66,32 @@ function buildCategorySummary(
   };
 }
 
-function buildSkippedCategorySummary(category: CheckCategory): CategorySummary {
-  return {
-    category,
-    status: "skipped",
-    error: null,
-    score: 0,
-    findings_count: 0,
-    critical_count: 0,
-    major_count: 0,
-    minor_count: 0,
-  };
-}
+function scorePage(pageResult: PageResult, options: ScorePageOptions = {}): PageResult {
+  const { requestedChecks = CHECK_ORDER, excludeFramework = false } = options;
 
-function scorePage(
-  pageResult: PageResult,
-  requestedChecks: CheckCategory[] = ALL_CATEGORIES,
-  options: ScorePageOptions = {},
-): PageResult {
-  const { excludeFramework = false } = options;
-
+  // Findings a --baseline report accepted are counted but never scored.
+  const unacceptedFindings = pageResult.findings.filter((finding) => !finding.accepted);
   const scoringFindings = excludeFramework
-    ? excludeFrameworkFromScoring(pageResult.findings, pageResult.metrics)
-    : pageResult.findings;
+    ? excludeFrameworkFromScoring(unacceptedFindings, pageResult.metrics)
+    : unacceptedFindings;
 
-  const erroredByCategory = new Map<CheckCategory, CategorySummary>(
-    pageResult.categories.filter((c) => c.status === "errored").map((c) => [c.category, c]),
+  // The runner reports only checks it could not score: errored ones, and ones it skipped on
+  // this page with the reason.
+  const unscoredByCategory = new Map<CheckCategory, CategorySummary>(
+    pageResult.categories.filter((c) => c.status !== "ok").map((c) => [c.category, c]),
   );
 
-  const categories: CategorySummary[] = ALL_CATEGORIES.map((cat) => {
-    const errored = erroredByCategory.get(cat);
-    if (errored !== undefined) return errored;
-    if (!requestedChecks.includes(cat)) return buildSkippedCategorySummary(cat);
+  const categories: CategorySummary[] = CHECK_ORDER.map((cat) => {
+    const unscored = unscoredByCategory.get(cat);
+    if (unscored !== undefined) return unscored;
+    if (!requestedChecks.includes(cat)) return buildUnscoredCategorySummary(cat, "skipped", null);
     return buildCategorySummary(cat, pageResult.findings, scoringFindings);
   });
 
   const hasAnyOkCategory = categories.some((c) => c.status === "ok");
   // Page score is computed from ALL findings on the page, not the mean of category scores.
   // This eliminates empty-category inflation: a page with one critical scores 78 regardless
-  // of how many categories ran clean. See ADR-010.
+  // of how many categories ran clean. See ADR 2.
   const score = hasAnyOkCategory ? scoreFromFindings(scoringFindings) : 0;
 
   return {
@@ -121,5 +109,9 @@ function scoreReport(pages: PageResult[]): number {
   return Math.round(total / okPages.length);
 }
 
-export { scoreFromFindings, scorePage, scoreReport };
+export { scorePage, scoreReport };
 export type { ScorePageOptions };
+/**
+@internal
+*/
+export { scoreFromFindings };

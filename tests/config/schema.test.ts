@@ -20,15 +20,28 @@ describe("foxholeConfigSchema", () => {
   it("accepts an empty object with defaults", () => {
     const result = foxholeConfigSchema.safeParse({});
     expect(result.success).toBe(true);
-    if (result.success) {
-      expect(result.data.checks).toEqual(["perf", "a11y", "semantic", "bundle"]);
-      expect(result.data.output).toBe("markdown");
+    if (!result.success) {
+      return;
     }
+
+    expect(result.data.checks).toEqual(["perf", "a11y", "semantic", "bundle"]);
+    expect(result.data.output).toBe("markdown");
   });
 
   it("accepts a config with only threshold", () => {
     const result = foxholeConfigSchema.safeParse({ threshold: 90 });
     expect(result.success).toBe(true);
+  });
+
+  it("rejects actions keyed by an entry that is not in url or urls", () => {
+    const result = foxholeConfigSchema.safeParse({
+      urls: ["https://example.com/"],
+      actions: { "https://example.com/other": [{ action: "click", selector: "#tab" }] },
+    });
+
+    expect(result.error?.issues[0]?.message).toBe(
+      'actions names "https://example.com/other", which is not in url or urls',
+    );
   });
 
   it("rejects an invalid URL format", () => {

@@ -4,7 +4,7 @@ Version: 1.0.0
 Status: Draft, pending review
 Owner: Sinisa
 Last updated: 2026-04-30
-Depends on: docs/spec/v1.md
+Depends on: docs/spec/product.md
 
 This document is the engineering design for Foxhole v1. It defines module boundaries, interfaces, the execution model, and the rules that govern how components fit together. The product spec describes what Foxhole does. This document describes how it is built.
 
@@ -12,21 +12,23 @@ Implementation details (specific function signatures, library version pins, exac
 
 ## 1. Module boundaries
 
-The folder structure from the v1 spec is the architecture. Each top-level module under `src/` owns one concern and is forbidden from leaking that concern across boundaries. Cross-module communication goes through typed interfaces defined in `src/types/`.
+The folder structure from the product spec is the architecture. Each top-level module under `src/` owns one concern and is forbidden from leaking that concern across boundaries. Cross-module communication goes through typed interfaces defined in `src/types/`.
 
 ### 1.1 `src/cli/`
 
 Owns: argument parsing, flag validation, config resolution, command dispatch, exit code mapping.
 
-Does not own: audit logic, rendering, MCP transport. The CLI is a thin shell that builds a `RunInput` and hands it to the orchestrator.
+Does not own: audit logic, rendering, MCP transport. The CLI is a thin shell that builds the orchestrator's options (`BuildAuditOptions`) and hands them to it.
 
 Key files:
 
 - `index.ts`: entry point, sets up Commander, dispatches to commands
-- `commands/run.ts`, `commands/compare.ts`, `commands/report.ts`, `commands/init.ts`: one file per command, each builds its input and calls the appropriate orchestrator function
-- `options.ts`: shared flag definitions and validation helpers, used by multiple commands
+- `commands/run.ts`, `commands/compare.ts`, `commands/report.ts`, `commands/init.ts`, `commands/mcp.ts`: one file per command, each builds its input and calls the appropriate orchestrator function
+- `options.ts`: the `run` command's option type
+- `action.ts`: the one place that maps a command's result or error to an exit code
+- `github.ts`: writes GitHub Actions annotations and the job summary
 
-The CLI never imports from `runner/` or `report/` directly. It imports from `audit/` (the orchestrator), `config/` (for resolution), and `types/`.
+The CLI never imports from `runner/`. It imports from `audit/` (the orchestrator), `config/` (for resolution), `report/` (to render and write output), and `types/`.
 
 ### 1.2 `src/runner/`
 
@@ -36,11 +38,15 @@ Does not own: scoring, prioritization, rendering, orchestration across pages. Ru
 
 Key files:
 
-- `index.ts`: exports `runAudit`, the concurrency harness (`runWithConcurrency`), and shared types. A formal `Runner` interface and category registry are the intended design but are not yet implemented.
-- `browser.ts`: Playwright context lifecycle (launch, navigate, wait, close), shared by all runners
+- `index.ts`: exports `runAudit`, the concurrency harness (`runWithConcurrency`), `emptyMetrics` and `CHECK_ORDER`; it navigates each page and runs its checks from the `CHECK_RUNNERS` table. A formal `Runner` interface is the intended design but is not yet implemented.
+- `options.ts`: the `RunnerOptions`, `BrowserSession` and `PageContext` types, a leaf so split-out runner modules never import `index.ts`
+- `session-pool.ts`: one browser session per worker, relaunched when it disconnects
+- `lighthouse-queue.ts`: the serial Lighthouse queue, its per-run timeout and grace period
+- `timeout.ts`: `withTimeout`, which errors a check whose engine does not finish in time
+- `browser.ts`: launches Chromium, creates pages, waits for page readiness, and runs `--wait-for` and config actions
 - `lighthouse.ts`, `axe.ts`, `semantic.ts`, `bundle.ts`: one file per runner, each exposes a typed async function. They do not yet implement a shared `Runner` interface.
 
-Runners depend only on `browser.ts`, the runner interface, and `types/`. They never import from `audit/`, `report/`, or `cli/`.
+Runners import from `runner/` itself, `catalog/`, `errors.ts` and `types/`. They never import from `audit/`, `report/`, or `cli/`.
 
 ### 1.3 `src/audit/`
 
@@ -50,13 +56,16 @@ Does not own: how checks are executed, how output is rendered, how MCP tools are
 
 Key files:
 
-- `index.ts`: the orchestrator, the function that takes a `RunInput` and returns an `AuditReport`
+- `index.ts`: the orchestrator, `buildAuditReport`, which takes `BuildAuditOptions`, serves a `--build` directory, reads a `--baseline` report, and returns an `AuditReport`
 - `score.ts`: pure functions for computing category and overall scores from findings
 - `prioritize.ts`: pure functions for ranking and deduplicating fixes across pages
 - `summarize.ts`: pure functions for generating the deterministic summary string
 - `diff.ts`: pure functions for comparing two `AuditReport` instances and producing a `RunDiff`
+- `agent-output.ts`: pure functions that cap finding text, and findings per page or per `RunDiff` list, in the audit tools, `generate_report` and `compare_runs`
+- `read-report.ts`: reads and validates a saved report file
+- `report-store.ts`: the MCP server's in-memory cache of recent reports
 
-Everything in `audit/` except `index.ts` is pure. No I/O, no browser, no filesystem. This makes the entire scoring and prioritization logic trivially testable with fixture inputs.
+`score`, `prioritize`, `summarize`, `diff` and `agent-output` are pure: no I/O, no browser, no filesystem. They import a few constants and helpers from `runner/` (`MAX_TOTAL_JS_BYTES`, `pageKey`, `emptyMetrics`). `read-report` reads files and `report-store` holds state, so the scoring and prioritization logic stays testable with fixture inputs.
 
 ### 1.4 `src/server/`
 
@@ -66,18 +75,23 @@ Does not own: anything else. This module exists solely to serve a build director
 
 Key files:
 
-- `static.ts`: server lifecycle (start on dynamic port, serve files, SPA fallback, shutdown)
+- `static.ts`: server lifecycle (start on a dynamic loopback port, serve files with clean URLs, shutdown); there is no SPA fallback
 
 ### 1.5 `src/report/`
 
-Owns: rendering an `AuditReport` or `RunDiff` as markdown.
+Owns: rendering an `AuditReport` as Markdown, JSON, SARIF 2.1.0, JUnit XML, or GitHub Actions workflow commands.
 
 Does not own: scoring, audit logic, anything that mutates report data. The renderer is a pure transformation from structured data to a string.
 
 Key files:
 
-- `markdown.ts`: the rendering function
-- `templates/report.md`: the markdown template, with placeholder syntax for field interpolation
+- `index.ts`: `renderReport`, which picks the renderer for an `--output` format
+- `markdown.ts`: the Markdown report, and the shorter summary written to a GitHub Actions job summary
+- `sarif.ts`, `junit.ts`: the CI formats
+- `github.ts`: annotation lines for GitHub Actions; `cli/github.ts` writes them and the job summary
+- `labels.ts`, `xml.ts`, `errored-checks.ts`, `requested.ts`: helpers the renderers share
+
+The Markdown report is built in code; `templates/report.md` is not read by any renderer.
 
 The renderer never reaches back into runners, browser state, or filesystem. Its input is an `AuditReport`, its output is a string.
 
@@ -100,9 +114,13 @@ Does not own: how config is consumed downstream. This module produces a typed co
 
 Key files:
 
-- `load.ts`: file resolution, JSON parsing, Zod validation
+- `discover.ts`: picks the config file: the `--config` path, or `foxhole.config.json` in the working directory
+- `load.ts`: JSON parsing and Zod validation of one file
 - `defaults.ts`: the canonical default values
 - `schema.ts`: the Zod schema for the config file
+- `resolve-options.ts`, `resolve-targets.ts`, `resolve-mcp-options.ts`: merge flags or MCP inputs with the config and defaults
+- `validate.ts`, `cwd-path.ts`: value checks, and paths an MCP caller may name inside the working directory
+- `auth.ts`, `sitemap.ts`: `--header` and `--storage-state`, and `--sitemap` targets
 
 ### 1.8 `src/types/`
 
@@ -110,7 +128,7 @@ Owns: all shared type definitions. The contracts that bind the modules together.
 
 Does not own: any runtime code. Types only.
 
-This is where `Finding`, `AuditReport`, `Runner`, `RunInput`, and every other shared interface lives.
+This is where `Finding`, `AuditReport`, and every other shared data type lives, derived from the Zod schemas in `schema.ts`. Module options such as `BuildAuditOptions` and `RunnerOptions` live next to the function that takes them.
 
 ## 2. The runner interface
 
@@ -170,19 +188,18 @@ Adding a new check (security, SEO, etc.) post-v1 is a matter of writing a new ru
 The full sequence from `foxhole run --url https://example.com` to rendered output:
 
 1. `cli/index.ts` parses argv with Commander, dispatches to `cli/commands/run.ts`.
-2. `commands/run.ts` calls `config/load.ts` to resolve the merged config (defaults + config file + CLI flags), validated through Zod.
-3. `commands/run.ts` constructs a `RunInput` and calls `audit/index.ts` (the orchestrator).
-4. The orchestrator launches one Playwright browser via `runner/browser.ts`. Single browser process for the entire run.
+2. `commands/run.ts` finds the config file with `config/discover.ts`, then calls `resolveCliAuditOptions` (`config/resolve-cli-options.ts`), which resolves the targets (a sitemap included) and auth, and merges flags, config and defaults, validated through Zod. The MCP tools do the same through `resolveMcpAuditOptions`.
+3. `commands/run.ts` builds `BuildAuditOptions` and calls `audit/index.ts` (the orchestrator).
+4. The runner launches one Chromium per worker via `runner/browser.ts` (one worker unless `--concurrency > 1`), reused for that worker's pages and relaunched if it disconnects.
 5. For each target URL (sequentially by default, parallel if `--concurrency > 1`):
    a. Open a new page in a fresh context (isolated cookies, isolated cache)
-   b. Navigate, wait for `networkidle + 500ms`, plus any `--wait-for` selector
+   b. Navigate, wait for `networkidle + 500ms` (a network that never goes idle logs a warning and the loaded page is audited), then any `--wait-for` selector and config actions
    c. Run the requested checks against this page (see execution model in section 4)
-   d. Resolve source maps for findings (see section 7)
-   e. Close the page context
+   d. Close the page context
 6. The orchestrator collects per-page `PageResult` objects.
 7. `audit/score.ts` computes scores, `audit/prioritize.ts` computes the fix list, `audit/summarize.ts` writes the summary string. All pure functions.
 8. The orchestrator assembles the `AuditReport` and tears down the browser.
-9. If `--output markdown`, `report/markdown.ts` renders the report. If `--output json`, the report is serialized directly.
+9. `report/index.ts` renders the report in the `--output` format: `markdown`, `json`, `sarif`, or `junit`.
 10. `commands/run.ts` writes to the output destination (stdout or file) and returns an exit code based on `AuditReport.meta.passed` and the threshold.
 
 The MCP path is identical from step 3 onward. Only the entry point differs. This is the architectural payoff of keeping the orchestrator pure.
@@ -191,25 +208,18 @@ The MCP path is identical from step 3 onward. Only the entry point differs. This
 
 ### 4.1 Single browser, single context per page
 
-> **Implementation status:** The current code creates one Playwright `BrowserServer` per page and tears it down after each page audit (see `runner/index.ts::auditSinglePage`). This is documented as a known limitation in README.md and PHASES.md. Single-browser-for-the-entire-run is the target design and is recorded as deferred work.
+One Chromium per concurrency worker (`createSessionPool` in `runner/session-pool.ts`), launched with a remote-debugging port, reused for each of the worker's pages, and relaunched if it disconnects. One `BrowserContext` per audited URL, created fresh and torn down after the page is audited. Within a context, one `Page`. Lighthouse connects to the same Chromium over the debugging port, so a worker never starts a second browser.
 
-One Playwright `Browser` instance for the entire run. One `BrowserContext` per audited URL, created fresh and torn down after the page is audited. Within a context, one `Page`.
+### 4.2 Checks per page
 
-Multiple Chrome instances is the existing tech debt item that this design closes. Tests verify only one Chromium process exists during a run.
+Each page loads once. Checks run one after another in a fixed order: a11y, perf, semantic, bundle, agentic.
 
-### 4.2 Two-pass per page
+- axe and semantic read the loaded page.
+- Bundle records the page's responses during its one navigation (its listener is attached before `goto`), then measures them.
+- Lighthouse takes the worker's CDP port, not the `Page`. It opens the URL in its own tab, with its own throttling and navigation, through a queue in `runner/lighthouse-queue.ts` that lets one Lighthouse run at a time in the process. perf and agentic share the page's one run through `PageContext.lighthouse()`, which asks Lighthouse only for the requested checks' categories.
+- After config actions changed the page, a check whose `CHECK_RUNNERS` entry has a `reloadsPage` reason is skipped with that reason. Only perf and agentic have one, since Lighthouse's own navigation cannot reach that state.
 
-axe, semantic, and bundle are pure DOM and network reads. They do not interfere with each other. Lighthouse needs to control navigation, throttle the network, and reload the page to measure cold-start performance.
-
-The execution per page is two passes:
-
-> **Implementation status:** Pass 1 currently runs sequentially (a11y, then perf, then semantic, then bundle), not in parallel. Concurrent Pass 1 execution is the target design for a later phase.
-
-**Pass 1:** axe and semantic run against the loaded page and share the same `Page` instance. Bundle runs on its own dedicated `Page`, performs its own navigation with `waitUntil: "networkidle"`, and attaches its own response listener to capture network traffic -- it does not share the loaded page or read a log from the initial navigation. The target design is to run axe, semantic, and bundle concurrently once the bundle isolation is no longer needed, but in the current implementation they run sequentially.
-
-**Pass 2:** Lighthouse runs against the same `Page`. Lighthouse will trigger its own navigation and reload internally; this is acceptable because pass 1 has already completed.
-
-Pass 2 is skipped if `perf` is not in the requested checks. Pass 1 is skipped if none of axe, semantic, or bundle are requested.
+A check that was not requested does not run.
 
 ### 4.3 Page concurrency
 
@@ -221,13 +231,13 @@ Sequential is the default because:
 - Memory usage scales with concurrency. Some users will run on constrained CI runners.
 - Predictable, debuggable runs are easier to reason about than parallel ones.
 
-When `--concurrency > 1`, the runner pool launches up to N browser contexts in parallel, each running the full per-page sequence. Lighthouse still runs sequentially within a single page, but multiple pages are in flight at once.
+When `--concurrency > 1`, the runner starts N workers, each with its own Chromium, each running the full per-page sequence. Lighthouse runs one at a time across all workers, but multiple pages are in flight at once.
 
 The orchestrator emits a warning to stderr when `--concurrency > 1` and `perf` is in the requested checks, reminding the user that perf scores will be noisier.
 
 ### 4.4 Cancellation
 
-> **Implementation status:** Cancellation via `AbortSignal` is not yet implemented. `RunnerOptions` has no `signal` field and runners accept no signal. SIGINT handling and per-page timeouts are deferred. The design below is the target.
+> **Implementation status:** Cancellation via `AbortSignal` and SIGINT handling are not yet implemented; `RunnerOptions` has no `signal` field. Timeouts exist per engine instead of per page: axe 60 s, Lighthouse 180 s per run, semantic 30 s, bundle 60 s, each erroring only its check, and `--wait-timeout` (default 30 s) bounds navigation, `--wait-for` and each action. The design below is the target.
 
 All runners receive an `AbortSignal`. The orchestrator wires the signal to:
 
@@ -245,15 +255,11 @@ This is the most important boundary in the codebase. The seam between vendor typ
 
 No code outside of `src/runner/` may import from `axe-core`, `lighthouse`, or any vendor type. The runner is the only place that knows what those libraries return. Everything downstream sees `Finding[]`.
 
-This is enforced by:
-
-1. Code review
-
-> **Not yet implemented:** An ESLint `no-restricted-imports` rule for `axe-core`, `lighthouse`, and `playwright` outside `src/runner/`, and a unit test asserting the boundary, are the intended enforcement mechanisms but have not been configured. They are tracked as open items.
+This is enforced by `@typescript-eslint/no-restricted-imports` in `eslint.config.js`: `axe-core`, `lighthouse` and `playwright` value imports are an error outside `src/runner/` (Playwright launches only in `runner/browser.ts`). Type-only imports of the engines are banned outside `src/runner/` too; runner files other than `browser.ts` may import Playwright types. Folder direction is enforced by dependency-cruiser (`.dependency-cruiser.js`, `pnpm run deps`): `src/runner/` is off-limits to `src/cli/` and `src/mcp/`, the runner imports only runner, catalog, errors and types, and no import cycle is allowed, type-only imports included.
 
 ### 5.2 Where normalization lives
 
-Each runner has a private normalization function. `axe.ts` has `normalizeAxeViolation(violation): Finding`. `lighthouse.ts` has `normalizeLighthouseAudit(audit): Finding | null` (returns null for audits that do not map to findings, like info-level diagnostics).
+Each runner has a normalization function. `axe.ts` has `mapAxeViolationToFindings`, which returns one finding per affected node. `lighthouse.ts` has `mapLighthouseAuditToFinding`, which returns `null` for audits that do not map to findings, such as passing or informative audits.
 
 These functions are pure. Tested in isolation against fixture inputs captured from real axe and Lighthouse runs.
 
@@ -266,10 +272,10 @@ The runner is responsible for:
 - Looking up the Foxhole rule id from the vendor rule id
 - Pulling the authored `title`, `description`, and `recommendation` from the findings catalog
 - Extracting the selector and impact text
-- Setting `source: null` (source map resolution happens later, not in the runner)
+- Setting `source: null`, and for axe and semantic findings attaching the element's source candidate, which `src/audit/` verifies (section 7)
 - Setting the URL of the page being audited
 
-If the vendor rule id is not in the findings catalog, the runner emits a `Finding` with a generic title and a recommendation pointing at the vendor's own documentation, plus a debug log warning that the catalog is missing this rule. Catalog gaps are bugs, not silent failures.
+If the vendor rule id is not in the findings catalog, the runner still emits a `Finding`: axe misses get a title and description foxhole writes itself, naming the rule, and a recommendation pointing at axe's rule list; Lighthouse misses keep the audit's own title and description, with a link to its docs. With `FOXHOLE_DEBUG=1`, `runChecks` logs one debug line per missing rule after each check.
 
 ## 6. Error handling and partial failure
 
@@ -277,7 +283,7 @@ If the vendor rule id is not in the findings catalog, the runner emits a `Findin
 
 A runner crashing must not crash the audit. The user gets a report showing what ran successfully and what did not. The architecture prioritizes "the audit ran, here is partial data" over "the audit failed, here is nothing".
 
-This is the partial-failure semantics decision from the v1 spec discussion. It ripples through several places.
+This is the partial-failure semantics decision from the product spec discussion. It ripples through several places.
 
 ### 6.2 Status field on category summary
 
@@ -287,7 +293,7 @@ This is the partial-failure semantics decision from the v1 spec discussion. It r
 export interface CategorySummary {
   category: CheckCategory;
   status: "ok" | "errored" | "skipped";
-  error?: { message: string };
+  error: { message: string } | null;
   score: number; // 0 if errored or skipped
   findings_count: number; // 0 if errored or skipped
   critical_count: number;
@@ -296,37 +302,39 @@ export interface CategorySummary {
 }
 ```
 
-`skipped` means the user did not request this check. `errored` means the runner crashed. `ok` means the runner completed.
+`skipped` means the check was not requested, or, with a reason in `error`, could not run on this page (perf or agentic after config actions). `errored` means the runner crashed. `ok` means the runner completed.
 
-This is a schema change relative to the v1 spec's current types section. It is added to the schemas spec and the v1 spec is updated to reference the new shape.
+This is a schema change relative to the product spec's current types section. It is added to the schemas spec and the product spec is updated to reference the new shape.
 
 ### 6.3 Behavior
 
 If a runner returns `status: "errored"`:
 
 - The category is marked `errored` in the report
-- The error message is included in the report (not the stack trace, that goes to stderr at debug level)
-- The page score is computed from all findings via exponential decay (ADR-010); errored categories contribute no findings, so their absence lowers the page score only if they would have had findings
-- Exit code is 1 if the partial score still falls below threshold, 2 only if no runners completed at all
+- The error message, with its cause chain, is included in the report; no stack trace is written anywhere
+- The page score is computed from all findings via exponential decay (ADR 2); errored categories contribute no findings, so the page scores at least as high as it would with them, and `passed` is false instead
+- The run does not pass, and `foxhole run` exits 2 after writing the report
 
 If page navigation itself fails (the URL is unreachable, browser crashes mid-load):
 
 - The page is marked errored in the report with status at the page level
 - Other pages in the run continue
-- Exit code is 2 if all pages fail, 1 or 0 based on threshold if some pages succeed
+- The run does not pass, and `foxhole run` exits 2 after writing the report; with no errored page or check, the exit code is 0 or 1 by threshold
 
 ### 6.4 What gets logged where
 
-stderr (always, unless `--quiet`):
+stderr, unless `--quiet`:
 
-- One progress line per page started
-- Errors at warn or higher
+- One progress line per page started, per check run, per check that errored (the page's report records the error either way), and per bundle resource that could not be measured
+- The config file used and sitemap notes
 
-stderr (only at debug log level):
+stderr, always:
 
-- Stack traces
-- Source map resolution failures
-- Vendor-rule-not-in-catalog warnings
+- Page failures, warnings (concurrency with perf, a network that never goes idle, a failed browser cleanup), and fatal errors
+
+stderr, only with `FOXHOLE_DEBUG=1`:
+
+- Vendor-rule-not-in-catalog lines
 
 stdout:
 
@@ -334,51 +342,34 @@ stdout:
 
 This separation is what makes Foxhole work in pipes (`foxhole run ... | jq`).
 
-## 7. Source map resolution
+## 7. Source locations and source maps
 
-### 7.1 Pipeline
+Product spec section 10 is the behavior; this section is where each part lives.
 
-Source map resolution runs after all runners complete for a page, before the `PageResult` is finalized. It mutates each `Finding` to populate the `source` field.
+### 7.1 Element sources: runners read, the audit verifies
 
-The pipeline:
+1. The axe and semantic runners read a candidate inside their own `page.evaluate`, while the script still holds the element. A selector can't find it again afterwards: semantic selectors are bare tag names, and `sanitizeSelector` strips `>`. axe looks each node up by its raw `target`; a target inside a frame or a shadow root is not looked up, so its finding has no `source`.
+2. The in-page reader, `src/runner/dom-source.ts`, walks up to the nearest element with Svelte, React 18 or Vue dev metadata and returns file, line, column (1-based) and, for Vue, the element's id. A getter that throws gives no candidate.
+3. `parseSourceCandidate` checks the candidate against `sourceCandidateSchema` (`src/types/schema.ts`), bounded because the page sets it. A bad candidate is dropped on its own and never fails the check.
+4. `makeFinding` stores it in `source_candidate`, a field of `RunnerFinding` outside the report schema.
+5. `src/audit/source-location.ts` turns each candidate into `source` or drops it, and removes the field, so no report carries it. It reuses `resolvePathInsideCwd` from `src/config/cwd-path.ts`, and reads each file once per run.
 
-1. For each finding with a selector pointing at a DOM element:
-   a. Locate the element in the page
-   b. Walk up to the nearest component boundary (heuristic: nearest element with a data attribute matching common bundlers, falling back to nearest element with a meaningful class name)
-   c. Identify the bundle that produced this component (via stack trace if available, via React DevTools fiber if React, via heuristic mapping otherwise)
-   d. Fetch and parse the source map for that bundle (cached per run)
-   e. Resolve to source file, line, column
-   f. Read the source file, extract a snippet (the offending line plus 1 line of context)
-   g. Verify the file exists; if not, set `source: null` and continue
+### 7.2 Bundle chunks: the map names the modules
 
-2. For findings from network analysis (bundle, perf):
-   a. The bundle URL is the artifact
-   b. Source map resolves bundle URL to source file directly
+1. `src/runner/bundle.ts` records each script's map URL from its `sourcemap` header, or from the closing `sourceMappingURL` comment when the body was read. For a chunk over 200 KB with a map, it keeps the code, read from the original response in the response handler. A framework chunk sized from its `Content-Length` is read for this too, with no second request.
+2. `src/runner/source-map.ts` loads the map through a page `createPage` opens with the audited page's setup, so headers and the network guard apply, and checks origin, redirects, `Content-Length` and encoding before reading the body.
+3. `src/runner/chunk-contributors.ts` sizes each original module from the map's decoded segments, and the finding's `detail` lists the top five.
 
-3. For findings without a clear runtime artifact (some semantic findings, run-level metrics):
-   a. `source: null`
+### 7.3 Library and caching
 
-### 7.2 Library choice
-
-`@jridgewell/trace-mapping` is used for source map parsing. Faster than `source-map`, actively maintained, used by Vite and esbuild. The `source-map` package is older and slower.
-
-Source map fetching uses native `fetch` for `--url` mode and `fs.readFile` for `--build` mode. No additional HTTP client dependency.
-
-### 7.3 Caching
-
-Source maps are cached in memory for the duration of a single run, keyed by source map URL or path. A 10-route SPA that shares a single bundle resolves the source map once, not ten times.
-
-The cache is dropped at the end of the run. No persistent caching in v1; the speed gain is not worth the staleness risk.
+`@jridgewell/trace-mapping` parses maps. Maps are cached per run by URL, in `runAudit`, so pages sharing a bundle fetch its map once. Source files are read once per run in the audit's resolver. Neither cache outlives the run.
 
 ### 7.4 Failure modes
 
-Documented in section 10 of the v1 spec. The implementation guarantees:
-
-- A failed resolution sets `source: null` and the finding ships
-- A resolved path that does not exist on disk (in `--build` mode) is discarded
-- `--source-maps off` skips the entire pipeline
-- `--source-maps on` logs a warning per failed resolution; `auto` logs at debug level only
-- Cross-origin source-map URLs are not fetched in v1, per v1 spec 10.3
+- A location or map that fails any check leaves `source` null or the detail empty, and the finding ships.
+- `--source-maps on` warns once per failure, and `auto` logs at debug level; `sourceMapReport` in `src/runner/log.ts` picks the level for both.
+- `--source-maps off` reads no metadata, keeps no chunk code and fetches no map.
+- Maps on another origin are not fetched (product spec 10.3).
 
 ## 8. Internal static server
 
@@ -393,7 +384,7 @@ When `--build` is used:
 5. Audit runs as normal
 6. Orchestrator calls server shutdown after the report is assembled
 
-The server uses Node's `http` module with `serve-handler` v6.1.7 as the request handler, configured with only `{ public: absolutePath }`. No additional options are set.
+The server uses Node's `http` module with `serve-handler` ^6.1.8 as the request handler, configured with `public: absolutePath` and `cleanUrls` for every path except an explicit `.html` request, so `/login` serves `login.html` and `/index.html` answers 200 instead of a 301 Lighthouse would flag.
 
 ### 8.2 File serving behavior
 
@@ -418,43 +409,38 @@ Implemented in `cli/commands/mcp.ts`, registered in `cli/index.ts`. The command 
 Each tool handler:
 
 1. Validates the tool input against a Zod schema (input shapes defined in `mcp/tools/*.ts`)
-2. Constructs a `RunInput` (for audit-running tools) or accepts a JSON report directly (for `compare_runs`, `generate_report`, `get_prioritized_fixes`)
+2. Builds `BuildAuditOptions` (for audit-running tools) or loads a report by `report_id` or `report_path` (for `compare_runs`, `generate_report`, `get_prioritized_fixes`)
 3. Calls the same orchestrator function the CLI calls
 4. Wraps the result in the MCP response shape
 
 The orchestrator is identical between CLI and MCP. There is no MCP-specific audit code. This is the architectural commitment that prevents the two surfaces from drifting.
 
-### 9.3 Statelessness
+### 9.3 State
 
-Per the v1 spec, the MCP server holds no state across tool calls. Each call is self-contained. Reports are passed in by the caller when needed, not cached.
-
-This means `get_prioritized_fixes` and `compare_runs` accept full report JSON as input, not a report id. This is intentional. State management is a hosted-tier concern, not a v1 CLI concern.
+The MCP server keeps nothing on disk and nothing between server runs. Within a run, `audit/report-store.ts` holds the last 20 audit reports in memory; audit tools return a `report_id`, and `get_prioritized_fixes`, `compare_runs` and `generate_report` take that id or a `report_path` to a JSON report inside the server's working directory. Persistent state remains a hosted-tier concern.
 
 ### 9.4 Concurrency
 
-The MCP server can receive multiple tool calls in parallel. The orchestrator is concurrency-safe (it does not share state across calls), but Playwright browser launches are expensive. The MCP server limits concurrent audit runs to 1 by default, queueing additional calls. This is a hard limit in v1; making it tunable is a post-v1 concern.
-
-Tool calls that do not run audits (`generate_report`, `compare_runs`, `get_prioritized_fixes`) bypass the queue and run in parallel.
+The MCP server can receive multiple tool calls in parallel and does not queue them. Each audit call launches its own browsers. Lighthouse runs one at a time across the process, through the runner's queue (section 4.2).
 
 ## 10. Configuration loading
 
 ### 10.1 Resolution sequence
 
-The sequence is split across three locations in the current implementation:
+The sequence is split across four locations:
 
 - `config/load.ts::loadConfig`: reads, parses, and validates a single config file path it is given. Does not discover files or merge flags.
-- `commands/run.ts::loadConfigForRun`: auto-discovers `foxhole.config.json` in the current working directory when `--config` is not set.
+- `config/discover.ts::discoverConfig`: loads the `--config` file when given, otherwise `foxhole.config.json` in the current working directory if present. The two are never merged.
 - `config/resolve-options.ts::resolveRunOptions`: merges CLI flags over config values and falls back to defaults from `config/defaults.ts`.
+- `config/resolve-cli-options.ts::resolveCliAuditOptions` and `config/resolve-mcp-options.ts::resolveMcpAuditOptions`: run the steps below for each entry point and return `AuditSettings`, every setting an audit runs with, every default filled, plus the targets.
 
 The full sequence:
 
-1. Start with defaults from `config/defaults.ts` (applied in `resolveRunOptions`)
-2. Look for `foxhole.config.json` in cwd via `loadConfigForRun`; if present, load via `loadConfig`
-3. If `--config` is provided, load that file via `loadConfig` instead
-4. Merge CLI flags over the loaded config in `resolveRunOptions`
-5. Return a fully typed `ResolvedRunOptions`
+1. `discoverConfig` loads the one config file, if any, via `loadConfig`
+2. `resolveRunOptions` merges CLI flags over the loaded config, falling back to defaults from `config/defaults.ts`
+3. The entry point's resolver adds the targets and auth, and returns `AuditSettings`, which `buildAuditReport` and the runner take as is
 
-Each step is a pure function. The merge is shallow at the top level; arrays (`urls`, `checks`) are replaced wholesale, not concatenated. Concatenation is surprising; replacement is predictable.
+`resolveRunOptions` is pure; `discoverConfig` and `loadConfig` read files. The merge is shallow at the top level; arrays (`urls`, `checks`) are replaced wholesale, not concatenated. Concatenation is surprising; replacement is predictable.
 
 ### 10.2 Validation
 
@@ -464,30 +450,21 @@ The schema is the source of truth for the config shape. The TypeScript types in 
 
 ### 10.3 Path resolution
 
-Relative paths in config files (e.g. `"out": "./audits"`) are resolved relative to the config file's location, not `process.cwd()`. This is implemented at the boundary between parsing and merging: as soon as a config file is parsed, its path-typed fields are converted to absolute paths.
-
-CLI flags resolve relative paths against `process.cwd()`, which matches user expectation.
+A relative `storage_state` in a config file resolves against the config file's folder (`config/auth.ts`). `out` is used as written, so it resolves against `process.cwd()`, as CLI flags do.
 
 ## 11. Logging and progress output
 
 ### 11.1 Channels
 
-stdout is reserved for the report. Nothing else writes to it. This rule is enforced by a custom logger that has no `info`-level method writing to stdout.
+stdout is reserved for the report. The runner never writes output itself: it reports through the `RunnerLog` it is given (`src/runner/log.ts`, with `progress`, `warn` and `debug`), and the CLI and MCP pass `createStderrLogger` (`src/log.ts`), which writes every line to stderr. Fatal errors and the CLI's config and sitemap lines are written to stderr by the CLI itself.
 
-stderr is for everything else: progress, warnings, errors, debug output.
+### 11.2 What `--quiet` hides
 
-### 11.2 Levels
-
-- `error`: the run cannot continue (browser launch failure, invalid config)
-- `warn`: something is wrong but the run continues (catalog gap, source map failure with `--source-maps on`)
-- `info`: progress updates (one line per page started, one per page completed)
-- `debug`: detail (source map cache hits, individual runner timings, vendor warnings)
-
-`--quiet` suppresses everything below `error`. The default is `info`. There is no flag for `debug` in v1; it is enabled via `FOXHOLE_DEBUG=1` environment variable. Debug output is for development, not for end users.
+`--quiet` hides progress lines (pages started, checks run, checks that errored, bundle resources not measured, config file used, sitemap notes). Page failures, warnings and fatal errors still print. MCP audits always run quiet. There is no debug flag; `FOXHOLE_DEBUG=1`, read once by `debugEnabledByEnv` when the logger is built, turns on catalog-gap lines. Debug output is for development, not for end users.
 
 ### 11.3 Format
 
-Plain text, one line per message, no color in CI (auto-detected via `process.stdout.isTTY`). No spinners, no progress bars. Progress is one stderr line per significant event.
+Plain text, one line per message, no color. No spinners, no progress bars. Progress is one stderr line per significant event.
 
 This is deliberately boring. Spinners look fine in a terminal, terrible in CI logs, and break if anything else writes to stderr at the same time.
 
@@ -495,19 +472,19 @@ This is deliberately boring. Spinners look fine in a terminal, terrible in CI lo
 
 ### 12.1 Unit tests
 
-Pure modules (`audit/score.ts`, `audit/prioritize.ts`, `audit/diff.ts`, `audit/summarize.ts`, runner normalization functions) are tested with fixture inputs and asserted outputs. Coverage target above 90% for these modules.
+Pure modules (`audit/score.ts`, `audit/prioritize.ts`, `audit/diff.ts`, `audit/summarize.ts`, runner normalization functions) are tested with fixture inputs and asserted outputs. Coverage target above 90% for these modules; CI enforces a 76% floor across the codebase (`vitest.config.ts`).
 
 The findings catalog has tests asserting every entry has the required fields and that severity and effort values are valid. Catalog correctness is a structural check, not a content check.
 
 ### 12.2 Integration tests
 
-End-to-end runs against fixture HTML pages served from `tests/fixtures/`. Each input mode (`--url`, `--urls`, `--build`) has at least one integration test. Each output format (json, markdown) has at least one integration test. Each MCP tool has at least one integration test.
+`tests/integration/` runs a real browser against fixture pages from `tests/fixtures/static/` and local servers: `--build` audits through the built binary, `--wait-for`, config page actions, `--header` and `--storage-state`, the network guard, the binary's `--help`, `--version` and exit codes, and an MCP `run_accessibility_audit` on a build followed by `get_prioritized_fixes` by `report_id`.
 
 Integration tests use a real Playwright browser. They run in CI on Linux only by default; local runs work on macOS and Windows. Cross-platform CI is part of the v1.0.0 acceptance criteria but does not gate every PR.
 
 ### 12.3 Snapshot tests
 
-The markdown renderer is snapshot-tested against fixture `AuditReport` JSON. Snapshots are reviewed on every change. This is the safety net for the deterministic output rule: a template change that introduces an AI tell shows up as a snapshot diff.
+There are no snapshot tests. The Markdown, SARIF and JUnit renderers are tested with assertions on their output for fixture reports (`tests/report/`).
 
 ### 12.4 What is not tested
 
@@ -517,17 +494,17 @@ axe rule outputs are not tested. We assume axe works; we test our normalization.
 
 Browser launch is not tested in unit tests; it is an integration test concern.
 
-## 13. Resolutions to open questions from the v1 spec
+## 13. Resolutions to open questions from the product spec
 
-The six open questions from section 17 of the v1 spec, resolved:
+The six open questions from section 17 of the product spec, resolved:
 
 1. **MCP server invocation: subcommand or separate binary?** Subcommand. `foxhole mcp` launches the server. Single entry point, single distribution.
 
-2. **Internal static server: Node `http` module or `serve-handler`?** `serve-handler` v6.1.7, wrapping Node's `http` module. The handler is configured with `{ public: absolutePath }` only.
+2. **Internal static server: Node `http` module or `serve-handler`?** `serve-handler` ^6.1.8, wrapping Node's `http` module, with `public` and `cleanUrls` (section 8.1).
 
-3. **Source map resolution library: `source-map` or `@jridgewell/trace-mapping`?** `@jridgewell/trace-mapping`. Faster, actively maintained, broadly adopted.
+3. **Source map resolution library: `source-map` or `@jridgewell/trace-mapping`?** `@jridgewell/trace-mapping`, when source maps are built; it is not a dependency yet (section 7).
 
-4. **Lighthouse integration: programmatic via `lighthouse` package, or `lighthouse-ci` runner?** Programmatic via `lighthouse` package. Foxhole owns the browser context and hands it to Lighthouse. Closes the existing tech debt item about Lighthouse spinning a separate Chrome.
+4. **Lighthouse integration: programmatic via `lighthouse` package, or `lighthouse-ci` runner?** Programmatic via the `lighthouse` package, attached by CDP port to the worker's Chromium (section 4.1), so Lighthouse no longer starts a separate Chrome.
 
 5. **Findings catalog format: TypeScript file, JSON, or YAML?** TypeScript. The catalog is loaded at runtime, type-checked at compile time, and benefits from autocomplete during authoring. JSON loses type safety; YAML adds a parser dependency for no benefit.
 
@@ -537,7 +514,7 @@ The six open questions from section 17 of the v1 spec, resolved:
 
 Two changes that flow from architectural decisions and need to land in the schemas spec:
 
-1. `CategorySummary` gains `status: "ok" | "errored" | "skipped"` and an optional `error` field. Required for partial-failure semantics (section 6).
+1. `CategorySummary` gains `status: "ok" | "errored" | "skipped"` and an `error` field, `null` unless there is a message. Required for partial-failure semantics (section 6).
 
 2. `Fix` gains `pages_affected: string[]`. Derived field, not authored. Required for the report's top-fixes table to show "affected pages: 3" without scanning the report.
 
@@ -549,7 +526,7 @@ These remain to be resolved when the schemas spec is written:
 
 1. Should `Finding.id` be globally unique within a report, or unique only within a page? Affects how prioritized fixes reference findings.
 2. How are runner errors expressed at the report level when no findings exist for that category? Specifically, does an errored category have a `findings: []` or is it omitted?
-3. What is the ID generation strategy for findings? A stable hash (rule id + nearest semantic ancestor + text content, per the v1 spec) implies a specific algorithm that needs to be specified exactly.
+3. What is the ID generation strategy for findings? Resolved in schemas spec section 2.
 
 ## 16. Change control
 

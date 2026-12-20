@@ -6,30 +6,76 @@ on:
   pull_request:
     branches: [main]
 
+permissions:
+  contents: read
+
 jobs:
   build-and-test:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        node-version: [20, 22]
+        node-version: [24, 26]
 
     steps:
       - uses: actions/checkout@v7
 
+      # The pnpm version lives here, not in a packageManager field. A pinned
+      # pnpm 12 writes a two-document lockfile that Dependabot alerts can't read.
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 12.29.0
+
       - uses: actions/setup-node@v6
         with:
           node-version: ${{ matrix.node-version }}
-          cache: npm
+          cache: pnpm
 
-      - run: npm ci
+      - run: pnpm install --frozen-lockfile
+
+      - run: pnpm run check
+      - run: pnpm run test:coverage
+      - run: pnpm run build
+
+  integration:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: pnpm/action-setup@v6
+        with:
+          version: 12.29.0
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
 
       - name: Install Chromium
-        run: npx playwright install chromium
+        run: pnpm exec playwright install --with-deps chromium
 
-      - name: Install Chromium system dependencies
-        run: npx playwright install-deps chromium
+      # Ubuntu 23.10 and later keep Chromium from starting its sandbox until this is off.
+      - name: Allow Chromium's sandbox
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
 
-      - run: npm run typecheck
-      - run: npm run lint
-      - run: npm run build
-      - run: npm test
+      - run: pnpm run test:integration
+
+  # The one check branch protection requires; it reports whatever the jobs above did.
+  gate:
+    name: CI gate
+    needs: [build-and-test, integration]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Every job passed
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          for result in $RESULTS; do
+            if [ "$result" != "success" ]; then
+              echo "A CI job ended with: $result" >&2
+              exit 1
+            fi
+          done

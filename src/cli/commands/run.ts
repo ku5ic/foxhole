@@ -1,176 +1,127 @@
 import fs from "node:fs/promises";
 
+import { Option } from "commander";
 import type { Command } from "commander";
 
-import { ConfigError, FoxholeError, RunnerError, formatErrorChain } from "../../errors.js";
+import { RunnerError } from "../../errors.js";
+import { runAction } from "../action.js";
+import { writeGithubOutputs } from "../github.js";
 import { discoverConfig } from "../../config/discover.js";
-import type { DiscoveredConfig } from "../../config/discover.js";
-import type { FoxholeConfig } from "../../config/schema.js";
-import { resolveRunOptions } from "../../config/resolve-options.js";
-import { buildAuditReport } from "../../audit/index.js";
-import { renderMarkdownReport } from "../../report/markdown.js";
-import { serveStaticBuild } from "../../server/static.js";
-import type { StaticServer } from "../../server/static.js";
+import { resolveCliAuditOptions } from "../../config/resolve-cli-options.js";
+import { debugEnabledByEnv } from "../../config/resolve-options.js";
+import { createStderrLogger } from "../../log.js";
+import { renderReport } from "../../report/index.js";
 import type { RunOptions } from "../options.js";
-import type { AuditReport } from "../../types/index.js";
+import { checkCategorySchema } from "../../types/schema.js";
+import type { AuditReport, OutputFormat } from "../../types/index.js";
 
-type InputMode = "url" | "urls" | "build";
+// The run command's flags, in the order --help lists them.
+const RUN_OPTIONS: Option[] = [
+  new Option("--url <url>", "target URL"),
+  new Option("--urls <urls>", "comma-separated list of URLs"),
+  new Option("--build <path>", "path to static build directory"),
+  new Option("--sitemap <url>", "sitemap or sitemap index whose same-origin page URLs to audit"),
+  new Option("--max-urls <n>", "most pages a --sitemap run audits (default 50)"),
+  new Option(
+    "--checks <checks>",
+    `comma-separated checks: ${checkCategorySchema.options.join(",")}`,
+  ),
+  new Option("--output <format>", "output format: markdown, json, sarif, or junit"),
+  new Option("--out <path>", "file path for output"),
+  new Option("--config <path>", "path to foxhole.config.json"),
+  new Option("--threshold <n>", "fail if score drops below this value"),
+  new Option("--throttling <preset>", "Lighthouse throttling preset: desktop, mobile, or none"),
+  new Option("--concurrency <n>", "number of URLs to audit in parallel"),
+  new Option("--perf-runs <n>", "Lighthouse runs per page; the median run is reported (1 to 10)"),
+  new Option("--quiet", "suppress progress output"),
+  new Option("--exclude-framework", "exclude framework findings from score computation"),
+  new Option(
+    "--header <name:value>",
+    "HTTP header for the audited origin; repeatable. Lighthouse sends it to every host the page loads from",
+  ).argParser((value: string, previous: string[] | undefined) =>
+    previous === undefined ? [value] : [...previous, value],
+  ),
+  new Option("--storage-state <file>", "Playwright storage state file with cookies to send"),
+  new Option("--wait-for <selector>", "CSS selector every page must show before checks run"),
+  new Option(
+    "--wait-timeout <ms>",
+    "milliseconds allowed for navigation, --wait-for, and each config action (default 30000)",
+  ),
+  new Option(
+    "--baseline <report>",
+    "audit JSON whose findings count as accepted: reported, but left out of the score",
+  ),
+  new Option(
+    "--source-maps <mode>",
+    "resolve findings to source files: auto, on (warn when it fails), or off (default auto)",
+  ),
+  new Option(
+    "--no-sandbox",
+    "run Chromium without its sandbox (for root in a container); FOXHOLE_NO_SANDBOX=1 does the same",
+  ),
+];
 
-function validateInputMode(
-  options: RunOptions,
-  discovered: DiscoveredConfig | undefined,
-): InputMode {
-  const config = discovered?.config;
-  const hasUrl = options.url !== undefined || config?.url !== undefined;
-  const hasUrls =
-    options.urls !== undefined || (config?.urls !== undefined && config.urls.length > 0);
-  const hasBuild = options.build !== undefined;
-
-  if (!hasUrl && !hasUrls && !hasBuild) {
-    if (discovered !== undefined) {
-      throw new ConfigError(
-        `${discovered.path} does not specify url or urls, and no --url, --urls, or --build flag was given`,
-      );
-    } else {
-      throw new ConfigError(
-        "one of --url, --urls, or --build is required\nRun 'foxhole run --help' for usage.",
-      );
-    }
-  }
-
-  if (hasUrl && hasUrls) {
-    throw new ConfigError("--url and --urls are mutually exclusive");
-  }
-
-  if (hasUrl && hasBuild) {
-    throw new ConfigError("--url and --build are mutually exclusive");
-  }
-
-  if (hasBuild && !hasUrls) {
-    throw new ConfigError("--build requires --urls");
-  }
-
-  if (hasBuild) return "build";
-  if (hasUrl) return "url";
-  return "urls";
-}
-
-function resolveUrls(
-  options: RunOptions,
-  serverUrl: string | null,
-  config: FoxholeConfig | undefined,
-): string[] {
-  // CLI flags win; config fields are the fallback.
-  const effectiveUrl = options.url ?? config?.url;
-  if (effectiveUrl !== undefined) return [effectiveUrl];
-
-  const parts =
-    options.urls !== undefined
-      ? options.urls.split(",").map((s) => s.trim())
-      : (config?.urls ?? []);
-
-  if (serverUrl !== null) {
-    return parts.map((u) => (u.startsWith("/") ? `${serverUrl}${u}` : u));
-  }
-  return parts;
-}
-
-function registerRunCommand(program: Command): void {
-  program
-    .command("run")
-    .description("Run a frontend audit against a URL or local build")
-    .option("--url <url>", "target URL")
-    .option("--urls <urls>", "comma-separated list of URLs")
-    .option("--build <path>", "path to static build directory")
-    .option("--checks <checks>", "comma-separated checks: perf,a11y,semantic,bundle")
-    .option("--output <format>", "output format: json or markdown")
-    .option("--out <path>", "file path for output")
-    .option("--config <path>", "path to foxhole.config.json")
-    .option("--threshold <n>", "fail if score drops below this value", Number.parseFloat)
-    .option("--throttling <preset>", "Lighthouse throttling preset: desktop, mobile, or none")
-    .option("--concurrency <n>", "number of URLs to audit in parallel", Number.parseInt)
-    .option("--quiet", "suppress progress output")
-    .option("--exclude-framework", "exclude framework findings from score computation")
-    .addHelpText(
-      "after",
-      `
+const RUN_HELP_AFTER = `
 Examples:
   foxhole run --url https://example.com
   foxhole run --urls https://example.com,https://example.com/about --checks a11y,perf
   foxhole run --build ./dist --urls /index.html,/about.html --threshold 80 --out report.json
 
-Config file (foxhole.config.json) is auto-discovered in the current directory when --config is not set.`,
-    )
-    .action(async (options: RunOptions) => {
-      try {
-        const code = await handleRun(options);
-        process.exit(code);
-      } catch (error) {
-        if (error instanceof FoxholeError) {
-          process.stderr.write(`Error: ${error.message}\n`);
-          process.exit(2);
-        }
-        process.stderr.write(`Unexpected error: ${formatErrorChain(error)}\n`);
-        process.exit(2);
-      }
-    });
+Config file (foxhole.config.json) is auto-discovered in the current directory when --config is not set.`;
+
+function registerRunCommand(program: Command): void {
+  const command = program
+    .command("run")
+    .description("Run a frontend audit against a URL or local build");
+  for (const option of RUN_OPTIONS) command.addOption(option);
+  command
+    .addHelpText("after", RUN_HELP_AFTER)
+    .action((options: RunOptions) => runAction(() => handleRun(options)));
+}
+
+async function writeReport(
+  report: AuditReport,
+  outputFormat: OutputFormat,
+  out: string | undefined,
+): Promise<void> {
+  const content = renderReport(report, outputFormat);
+  if (out === undefined || out === "") {
+    process.stdout.write(content);
+  } else {
+    await fs.writeFile(out, content, "utf8");
+  }
 }
 
 async function handleRun(options: RunOptions): Promise<number> {
-  const discovered = await discoverConfig(options.config);
   const quiet = options.quiet ?? false;
-
+  const discovered = await discoverConfig(options.config);
   if (discovered !== undefined && !quiet) {
     process.stderr.write(`Using config: ${discovered.path}\n`);
   }
 
-  const mode = validateInputMode(options, discovered);
-
-  const resolved = resolveRunOptions(options, discovered?.config);
-
-  const { checks, threshold, outputFormat, throttling, concurrency, out, excludeFramework } =
-    resolved;
-
-  let server: StaticServer | null = null;
-  let report: AuditReport;
-  try {
-    let serverUrl: string | null = null;
-    if (mode === "build" && options.build !== undefined) {
-      server = await serveStaticBuild(options.build);
-      serverUrl = server.url;
-    }
-    const urls = resolveUrls(options, serverUrl, discovered?.config);
-
-    report = await buildAuditReport({
-      urls,
-      checks,
-      quiet,
-      threshold,
-      throttling,
-      inputMode: mode,
-      concurrency,
-      perfRuns: 1,
-      sourceMaps: "auto",
-      excludeFramework,
-    });
-  } finally {
-    if (server) await server.close();
+  const { notes, outputFormat, out, ...settings } = await resolveCliAuditOptions(
+    options,
+    discovered,
+  );
+  if (!quiet) {
+    for (const note of notes) process.stderr.write(`[foxhole] ${note}\n`);
   }
 
-  const content =
-    outputFormat === "json" ? JSON.stringify(report, null, 2) : renderMarkdownReport(report);
+  // Loaded here, not at the top, so other commands and --help skip Lighthouse and Playwright.
+  const { buildAuditReport, describeAuditErrors } = await import("../../audit/index.js");
+  const log = createStderrLogger({ quiet, debug: debugEnabledByEnv() });
+  const report = await buildAuditReport({ ...settings, log });
+  await writeReport(report, outputFormat, out);
+  await writeGithubOutputs(report);
 
-  if (out) {
-    await fs.writeFile(out, content, "utf8");
-  } else {
-    process.stdout.write(content);
-  }
-
-  if (report.pages.length > 0 && report.pages.every((p) => p.status === "errored")) {
-    throw new RunnerError("no pages could be audited");
-  }
+  const auditErrors = describeAuditErrors(report.pages);
+  if (auditErrors !== undefined) throw new RunnerError(auditErrors);
 
   return report.meta.passed ? 0 : 1;
 }
 
-export { registerRunCommand, handleRun };
+export { registerRunCommand };
+/**
+@internal
+*/
+export { handleRun };

@@ -16,7 +16,7 @@
     "bin"
   ],
   "engines": {
-    "node": ">=20.0.0"
+    "node": ">=24.0.0"
   },
   "repository": {
     "type": "git",
@@ -41,41 +41,49 @@
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
     "dev": "tsx watch src/cli/index.ts",
-    "lint": "eslint src/**/*.ts tests/**/*.ts",
-    "lint:fix": "eslint src/**/*.ts tests/**/*.ts --fix",
+    "lint": "eslint --max-warnings 0 .",
+    "lint:fix": "eslint --fix .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "test": "vitest run",
-    "test:watch": "vitest",
-    "typecheck": "tsc --noEmit",
+    "knip": "knip && knip --production",
+    "duplicates": "jscpd",
+    "deps": "depcruise src",
+    "check": "pnpm run lint && pnpm run format:check && pnpm run typecheck && pnpm run knip && pnpm run duplicates && pnpm run deps",
+    "test": "vitest run --project unit --passWithNoTests",
+    "test:watch": "vitest --project unit",
+    "test:integration": "pnpm run build && vitest run --project integration",
+    "test:coverage": "vitest run --project unit --coverage",
+    "typecheck": "tsc --noEmit -p tsconfig.eslint.json",
     "clean": "rm -rf dist",
-    "prepublishOnly": "npm run clean && npm run build",
-    "version": "changeset version && npm install --package-lock-only",
-    "release": "changeset publish"
-  },
-  "overrides": {
-    "@opentelemetry/core": "^2.9.0"
+    "version": "changeset version && pnpm install --lockfile-only",
+    "release": "pnpm run build && changeset publish"
   },
   "dependencies": {
-    "@modelcontextprotocol/sdk": "^1.29.0",
-    "axe-core": "^4.11.2",
-    "commander": "^14.0.3",
-    "lighthouse": "^13.1.0",
-    "playwright": "^1.59.1",
-    "serve-handler": "^6.1.7",
-    "zod": "^4.3.6"
+    "@jridgewell/trace-mapping": "^0.3.31",
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "axe-core": "^4.14.1",
+    "commander": "^15.1.0",
+    "lighthouse": "^13.8.0",
+    "playwright": "^1.66.0",
+    "serve-handler": "^6.1.8",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@changesets/cli": "^2.31.0",
+    "@changesets/cli": "^3.2.0",
     "@eslint/js": "^10.0.1",
-    "@types/node": "^25.5.2",
+    "@types/node": "^24.19.5",
     "@types/serve-handler": "^6.1.4",
-    "eslint": "^10.2.0",
-    "eslint-plugin-unicorn": "^64.0.0",
-    "prettier": "^3.8.1",
-    "tsx": "^4.21.0",
-    "typescript": "^6.0.2",
-    "typescript-eslint": "^8.58.0",
-    "vitest": "^4.1.2"
+    "@vitest/coverage-v8": "^5.1.2",
+    "dependency-cruiser": "^18.9.1",
+    "eslint": "^10.17.0",
+    "eslint-plugin-unicorn": "^81.0.2",
+    "jscpd": "^5.4.3",
+    "knip": "^6.56.0",
+    "prettier": "^3.10.3",
+    "tsx": "^4.23.16",
+    "typescript": "npm:@typescript/typescript6@^6.0.2",
+    "typescript-eslint": "^8.76.0",
+    "typescript7": "npm:typescript@^7.0.2",
+    "vitest": "^5.1.2"
   }
 }
