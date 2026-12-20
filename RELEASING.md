@@ -77,7 +77,7 @@ pnpm publish --dry-run
 tar -tf ku5ic-foxhole-*.tgz
 ```
 
-The tarball must contain only `dist/`, `bin/`, `README.md`, `LICENSE`, `CHANGELOG.md`, and `package.json`. Delete the `.tgz` after inspection.
+The tarball must contain only `dist/`, `bin/`, `README.md`, `LICENSE`, and `package.json`. Delete the `.tgz` after inspection.
 
 ---
 
@@ -95,4 +95,4 @@ Specifically, do not run `npm version`. The `version` script shares its name wit
 
 **"Version Packages" PR is not created:** The workflow did not find any changesets. Run `pnpm changeset status` to verify.
 
-**`pnpm publish --dry-run` shows unexpected files:** Check `package.json` `files` array. Only `dist` and `bin` are included; npm auto-includes `README.md`, `LICENSE`, `CHANGELOG.md`, and `package.json`.
+**`pnpm publish --dry-run` shows unexpected files:** Check `package.json` `files` array. Only `dist` and `bin` are included; `README.md`, `LICENSE`, and `package.json` are added automatically.
