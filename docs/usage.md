@@ -48,14 +48,25 @@ foxhole init                                                          # write fo
 
 ## Checks
 
-`--checks` picks any of the four; all run by default.
+`--checks` takes a comma-separated list. Without it, every check but `agentic` runs.
 
-| Check      | Engine                       | Finds                                                                                                            |
-| ---------- | ---------------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| `perf`     | Lighthouse                   | LCP, CLS, FCP, TTFB, TBT and Max Potential FID, plus opportunities such as render-blocking resources             |
-| `a11y`     | axe-core on the rendered DOM | Violations mapped to WCAG clauses, ranked by severity, each with a recommendation                                |
-| `semantic` | Foxhole's own checker        | Multiple h1, fake buttons with no keyboard access, interactive elements with no accessible text                  |
-| `bundle`   | Network capture on page load | Total JS over 500 KB, single chunks over 200 KB (framework or application), total CSS over 100 KB, HTTP on HTTPS |
+| Check      | Engine                               | Finds                                                                                                                                        |
+| ---------- | ------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `perf`     | Lighthouse                           | LCP, CLS, FCP, TTFB, TBT and Max Potential FID, plus opportunities such as render-blocking resources                                         |
+| `a11y`     | axe-core on the rendered DOM         | Violations mapped to WCAG clauses, ranked by severity, each with a recommendation                                                            |
+| `semantic` | Foxhole's own checker                | Multiple h1, fake buttons with no keyboard access, interactive elements with no accessible text                                              |
+| `bundle`   | Network capture on page load         | Total JS over 500 KB, single chunks over 200 KB (framework or application), total CSS over 100 KB, HTTP on HTTPS                             |
+| `agentic`  | Lighthouse's agentic browsing audits | An invalid `llms.txt` or agent manifest, WebMCP forms with an invalid schema, and, when `a11y` is not requested, accessibility tree problems |
+
+`agentic` runs only when named, as in `--checks perf,a11y,semantic,bundle,agentic`. With `perf` it shares one Lighthouse run; without `perf` it takes a single run whatever `--perf-runs` says. A site with no `llms.txt` (a 404) gets no finding for it.
+
+Besides the page, `agentic` requests these from the site:
+
+- `/robots.txt` and `/llms.txt`
+- any agent manifest that `robots.txt` (`Agentmap:`), a `<link>` tag or a `Link` header names
+- `/.well-known/ard.json`, then `/.well-known/ai-catalog.json`, until one manifest loads
+
+The CLI follows a manifest link wherever it points, another host or a local port included. MCP audits hold it to their [network rules](#network-rules-for-mcp-audits). These requests carry no `--header` values.
 
 Bundle analysis needs no build stats file. It measures what the browser downloads, from a live URL or a local build served by `--build`.
 
@@ -74,7 +85,7 @@ Options:
   --build              Path to a static build directory, serves on an internal port (requires --urls)
   --sitemap            Sitemap or sitemap index URL; audits its same-origin page URLs
   --max-urls           Most pages a --sitemap run audits (default: 50)
-  --checks             Subset of checks to run: perf, a11y, semantic, bundle (default: all)
+  --checks             Subset of checks to run: perf, a11y, semantic, bundle, agentic (default: all but agentic)
   --output             Output format: markdown | json | sarif | junit (default: markdown)
   --out                File path for output (default: stdout)
   --config             Path to foxhole.config.json
@@ -138,7 +149,7 @@ Starts the MCP server over stdio. See [MCP server](#mcp-server).
 
 `--header "Authorization: Bearer $TOKEN"` (repeatable) and `--storage-state state.json` audit pages behind a login. The storage state file is the one Playwright's `browserContext.storageState({ path })` writes; its cookies follow normal cookie rules. Cookies go in the storage state file, not a `Cookie` header.
 
-axe, semantic and bundle checks send headers only to the audited page's origin, and to every hop of a redirect its requests start, including a hop to another host. Lighthouse has no per-origin option, so with `perf` it sends them to every host the page loads from, third-party scripts and CDNs included. Header values never appear in logs or reports. The storage state's `localStorage` reaches the axe, semantic and bundle checks, but not Lighthouse.
+axe, semantic and bundle checks send headers only to the audited page's origin, and to every hop of a redirect its requests start, including a hop to another host. Lighthouse has no per-origin option, so with `perf` or `agentic` it sends them to every host the page loads from, third-party scripts and CDNs included. Header values never appear in logs or reports. The storage state's `localStorage` reaches the axe, semantic and bundle checks, but not Lighthouse.
 
 ---
 
@@ -178,7 +189,7 @@ foxhole run --config foxhole.config.json
 
 Config is also auto-discovered from the current working directory when `--config` is not set.
 
-All fields are optional. Unknown fields cause a validation error. `storage_state` is relative to the config file. Any `--header` flag replaces the config's `headers`. MCP audits use the config's `storage_state`, and its `headers` only when every audited URL's origin is in `header_origins`, since the agent picks the URLs; otherwise they go without headers. With `perf`, Lighthouse then sends those headers to every host the page loads from, as it does for the CLI; `header_origins` limits which targets get headers, not which hosts Lighthouse reaches.
+All fields are optional. Unknown fields cause a validation error. `storage_state` is relative to the config file. Any `--header` flag replaces the config's `headers`. MCP audits use the config's `storage_state`, and its `headers` only when every audited URL's origin is in `header_origins`, since the agent picks the URLs; otherwise they go without headers. With `perf` or `agentic`, Lighthouse then sends those headers to every host the page loads from, as it does for the CLI; `header_origins` limits which targets get headers, not which hosts Lighthouse reaches.
 
 Set `url` or `urls`, not both. A `--url` or `--urls` flag, or an MCP tool's `url` or `urls` input, replaces both config fields.
 
@@ -186,7 +197,7 @@ Set `url` or `urls`, not both. A `--url` or `--urls` flag, or an MCP tool's `url
 
 ## Page actions
 
-`actions` audit a page in the state a user reaches: each key is a `url` or `urls` entry as written, and its steps (`click`, `fill`, `wait` for a selector) run in order after the page loads and before the checks. Lighthouse loads each page itself, so `perf` is skipped on a page with actions, and the report says why. When a flag or MCP input replaces the targets, the config's `actions` apply only to a target written the same as one of their keys.
+`actions` audit a page in the state a user reaches: each key is a `url` or `urls` entry as written, and its steps (`click`, `fill`, `wait` for a selector) run in order after the page loads and before the checks. Lighthouse loads each page itself, so `perf` and `agentic` are skipped on a page with actions, and the report says why. When a flag or MCP input replaces the targets, the config's `actions` apply only to a target written the same as one of their keys.
 
 ---
 

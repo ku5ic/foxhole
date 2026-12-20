@@ -3,7 +3,7 @@
 Version: 2.0.0
 Status: Accepted
 Owner: Sinisa
-Last updated: 2026-12-17
+Last updated: 2026-12-20
 
 This document is the single source of truth for what Foxhole v1 is and is not. Architecture, schemas, and per-phase implementation specs depend on this document. Changes here cascade.
 
@@ -97,7 +97,7 @@ Flags:
 | `--build`             | string             | none                               | Path to a static build directory, served on an internal port                                                                                                                   |
 | `--sitemap`           | string             | none                               | Sitemap or sitemap index URL; its same-origin page URLs are audited (section 7.4)                                                                                              |
 | `--max-urls`          | number             | `50`                               | Most pages a `--sitemap` run audits                                                                                                                                            |
-| `--checks`            | string             | all                                | Comma-separated subset of `perf,a11y,semantic,bundle`                                                                                                                          |
+| `--checks`            | string             | all but `agentic`                  | Comma-separated subset of `perf,a11y,semantic,bundle,agentic`                                                                                                                  |
 | `--output`            | enum               | `markdown`                         | `markdown`, `json`, `sarif` (2.1.0) or `junit`                                                                                                                                 |
 | `--out`               | string             | stdout                             | File path for the report                                                                                                                                                       |
 | `--config`            | string             | `./foxhole.config.json` if present | Path to a config file                                                                                                                                                          |
@@ -205,7 +205,7 @@ foxhole init
 }
 ```
 
-All fields are optional. A `--header` flag replaces the config's `headers`. MCP audits send the config's `headers` only when every target's origin is in `header_origins`, and none otherwise. Lighthouse, with `perf`, sends them to every host the page loads from, so `header_origins` limits which targets get headers, not which hosts Lighthouse reaches. `actions` keys must match a `url` or `urls` entry as written; each page runs its steps in order after loading (and after `wait_for`), then waits for networkidle and the 500 ms buffer again before its checks. Lighthouse loads each page itself, and its snapshot mode scores no performance metric, so `perf` is skipped, with that reason, on a page that has actions. Header values never appear in logs, errors or reports. Set `url` or `urls`, not both; a CLI flag or MCP input naming either replaces both, and the config's `actions` then apply only to a target written the same as one of their keys. Validation is performed by Zod. Unknown fields cause a hard error to prevent silent typos. `--quiet` is a CLI-only flag and is not accepted in the config file.
+All fields are optional. A `--header` flag replaces the config's `headers`. MCP audits send the config's `headers` only when every target's origin is in `header_origins`, and none otherwise. Lighthouse, with `perf` or `agentic`, sends them to every host the page loads from, so `header_origins` limits which targets get headers, not which hosts Lighthouse reaches. `actions` keys must match a `url` or `urls` entry as written; each page runs its steps in order after loading (and after `wait_for`), then waits for networkidle and the 500 ms buffer again before its checks. Lighthouse loads each page itself, and its snapshot mode scores no performance metric, so `perf` and `agentic` are skipped, with that reason, on a page that has actions. Header values never appear in logs, errors or reports. Set `url` or `urls`, not both; a CLI flag or MCP input naming either replaces both, and the config's `actions` then apply only to a target written the same as one of their keys. Validation is performed by Zod. Unknown fields cause a hard error to prevent silent typos. `--quiet` is a CLI-only flag and is not accepted in the config file.
 
 ### 6.2 Resolution order
 
@@ -246,7 +246,7 @@ This is an explicit list the site publishes, not crawling: foxhole never follows
 
 ## 8. Checks
 
-Four check categories. Each is independently enableable via `--checks`.
+Five check categories. Each is independently enableable via `--checks`, and all but `agentic` run by default.
 
 ### 8.1 `perf`
 
@@ -277,6 +277,19 @@ Analyzes network requests captured during page load. Reports:
 - Resources loaded over HTTP on an HTTPS page
 
 Bundle analysis uses decoded body size, capped at 10 MB per resource, not compressed transfer size, so a gzipped bundle cannot slip under a threshold its decoded size breaks.
+
+### 8.5 `agentic`
+
+Wraps Lighthouse's agentic browsing audits, which ask whether AI agents can use the site. Opt-in. Reports:
+
+- An `llms.txt` that is not a usable Markdown summary; a 404 is not a finding
+- An Agentic Resource Discovery manifest that does not load or match its schema
+- WebMCP forms with an invalid schema; foxhole turns WebMCP on in Chromium only for this check
+- Accessibility tree problems, only when `a11y` is not requested, since axe reports the same rules
+
+Layout shift, which Lighthouse also lists here, stays in `perf`. The check sets no performance metrics.
+
+It requests `/robots.txt`, `/llms.txt`, `/.well-known/ard.json`, `/.well-known/ai-catalog.json` and any manifest the site links. The CLI follows a manifest link wherever it points; MCP audits apply the private-network guard to it.
 
 ## 9. Output
 
@@ -381,16 +394,16 @@ stdio. The MCP server is launched via `foxhole mcp` and communicates over stdin/
 
 ### 12.2 Tools
 
-Six tools, all sharing the orchestrator with the CLI. Each declares an output schema and returns `structuredContent` alongside the text content; failures return `isError: true`. Each carries `readOnlyHint: true`, and the three audit tools `openWorldHint: true`. Audit tool inputs take `urls` as an array (`run_full_audit` also takes `checks`, limited to `perf`, `a11y`, `semantic` and `bundle`), and send `notifications/progress` per finished page when the request carries a progress token:
+Six tools, all sharing the orchestrator with the CLI. Each declares an output schema and returns `structuredContent` alongside the text content; failures return `isError: true`. Each carries `readOnlyHint: true`, and the three audit tools `openWorldHint: true`. Audit tool inputs take `urls` as an array (`run_full_audit` also takes `checks`, limited to the section 8 categories), and send `notifications/progress` per finished page when the request carries a progress token:
 
-| Tool                      | Purpose                                                                                         |
-| ------------------------- | ----------------------------------------------------------------------------------------------- |
-| `run_full_audit`          | Run the requested checks (all four by default) against a URL or URLs, return full `AuditReport` |
-| `run_accessibility_audit` | Run only the a11y check, return each page's status, error and a11y findings                     |
-| `run_performance_audit`   | Run only the perf check, return each page's status, error, findings and metrics                 |
-| `get_prioritized_fixes`   | Return a report's ranked fixes, filtered by `severity`, `category`, `page` and `limit`          |
-| `compare_runs`            | Compare two reports, return a `RunDiff`                                                         |
-| `generate_report`         | Render a report as Markdown or JSON                                                             |
+| Tool                      | Purpose                                                                                                  |
+| ------------------------- | -------------------------------------------------------------------------------------------------------- |
+| `run_full_audit`          | Run the requested checks (all but `agentic` by default) against a URL or URLs, return full `AuditReport` |
+| `run_accessibility_audit` | Run only the a11y check, return each page's status, error and a11y findings                              |
+| `run_performance_audit`   | Run only the perf check, return each page's status, error, findings and metrics                          |
+| `get_prioritized_fixes`   | Return a report's ranked fixes, filtered by `severity`, `category`, `page` and `limit`                   |
+| `compare_runs`            | Compare two reports, return a `RunDiff`                                                                  |
+| `generate_report`         | Render a report as Markdown or JSON                                                                      |
 
 Audit tools return a `report_id`; the server keeps the last 20 reports in memory. Finding text comes from the audited page, so the audit tools, `generate_report` and `compare_runs` return at most 50 findings per page or `RunDiff` list, with long text cut at 300 characters, and the summary says how many it left out; the CLI report keeps everything. The three report tools name a report by `report_id` or by `report_path`, a JSON report inside the server's working directory (`compare_runs` takes `before_` and `after_` variants of both). Audit tools take a `build` input, a static build directory inside the working directory, served on loopback with `urls` as paths in it.
 
@@ -456,7 +469,7 @@ These are the conditions under which v1.0.0 ships.
 
 - All five commands implemented and documented
 - All input modes (`--url`, `--urls`, `--build`, `--build --urls`) functional
-- All four checks (`perf`, `a11y`, `semantic`, `bundle`) functional
+- All five checks (`perf`, `a11y`, `semantic`, `bundle`, `agentic`) functional
 - All four output formats (`json`, `markdown`, `sarif`, `junit`) produce conforming output
 - All six MCP tools implemented and tested
 - Source locations from framework dev metadata, end to end on `--build` and loopback dev servers

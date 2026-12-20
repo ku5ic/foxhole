@@ -75,6 +75,13 @@ Every finding had `source: null`, and no report linked a rule's documentation. E
 - Rejected: hand-written fix examples per rule, which go stale as the engines change.
 - Rejected: compiling a real Svelte component in the tests, which makes svelte a dependency. Hand-written fixtures set the same metadata a dev build sets (74a4dff).
 
+### An opt-in agentic check
+
+Lighthouse 13.8 scores whether AI agents can use a site, and foxhole dropped the result. `--checks agentic` reports its four audits that can fail (18a31e3, 3d6a91e). It is off by default because it requests files such as `/llms.txt` and few sites target agents yet. perf and agentic share one Lighthouse run per page. The accessibility tree audit repeats axe rules, so it is left out when a11y runs, and layout shift stays in perf. WebMCP is turned on only for this check, so other checks audit the browser visitors have (03af7d6). Lighthouse follows a manifest link the site publishes to any host; the MCP guard covers that fetch (c814244), and the CLI does not restrict it.
+
+- Rejected: a second Lighthouse run for agentic, the simpler option. On a local site it took 8.2 s against 9.7 s for a full run.
+- Rejected: reporting these audits under perf. They measure no performance and would lower existing scores.
+
 ## Consequences
 
 - Consumers on Node 20 or 22 stay on 1.x.
@@ -82,8 +89,9 @@ Every finding had `source: null`, and no report linked a rule's documentation. E
 - CI jobs that relied on exit 0 or 1 with a crashed check now get exit 2, and containers running as root need `--no-sandbox`.
 - MCP clients pass arrays for `urls` and `checks` and refer to reports by `report_id` or `report_path`.
 - More Lighthouse opportunities surface as findings, so 2.x performance scores can be lower than 1.x scores for the same page.
-- With `perf` and `--header`, Lighthouse sends the headers to every host the page loads from; README says so.
+- With `perf` or `agentic`, and `--header`, Lighthouse sends the headers to every host the page loads from; `docs/usage.md` says so.
 - The first pnpm OIDC publish is unconfirmed until this release runs `release.yml`.
+- `PageResult.categories` has five entries, so a consumer that assumed four has to change.
 - `source` appears only for dev builds served from loopback; production URLs keep `source: null`.
 - A new audit setting is one field on `AuditSettings` and its resolvers; a change that breaks folder direction, adds a cycle or grows a function past 50 lines fails `pnpm run check`.
 - dependency-cruiser's metric rules exempt edges inside a folder, edges out of `src/cli/` and `src/mcp/`, and three named modules, each with its reason in `.dependency-cruiser.js`.

@@ -72,7 +72,7 @@ The upstream rule identifier as the vendor names it (e.g. the axe-core rule ID `
 
 **`category`**
 
-The `CheckCategory` this finding belongs to: `"a11y"`, `"perf"`, `"semantic"`, or `"bundle"`. Drives score grouping and report section placement.
+The `CheckCategory` this finding belongs to: `"a11y"`, `"perf"`, `"semantic"`, `"bundle"`, or `"agentic"`. Lighthouse entries are `"perf"` or `"agentic"`. Drives score grouping and report section placement.
 
 **`title_template`**
 
@@ -167,13 +167,13 @@ Every axe-core rule enabled by default has an entry, and the catalog test enforc
 4. Add a test in the corresponding runner test file that asserts the `title` field matches the `title_template`. The runner tests already do this for existing rules - see `tests/runner/bundle.test.ts` for examples.
 5. Run `pnpm run typecheck` and `pnpm run lint`. The spread in `catalog/index.ts` verifies structural compatibility at compile time.
 
-`tests/catalog/index.test.ts` checks the catalog itself: entry structure and keys, title length, that every Lighthouse entry names an audit the installed Lighthouse scores under performance, and that every axe-core rule enabled by default has an entry. Runner tests assert on field values produced from catalog lookups.
+`tests/catalog/index.test.ts` checks the catalog itself: entry structure and keys, title length, that every `perf` entry from Lighthouse names an audit the installed Lighthouse scores under performance, that the `agentic` entries cover every agentic browsing audit that can fail, and that every axe-core rule enabled by default has an entry. Runner tests assert on field values produced from catalog lookups.
 
 ---
 
 ## Naming conventions for rule_id
 
-- Prefix matches the check category: `a11y/`, `perf/`, `semantic/`, `bundle/`
+- Prefix matches the check category: `a11y/`, `perf/`, `semantic/`, `bundle/`, `agentic/`
 - Slug is lowercase kebab-case, under 40 characters
 - For axe-core rules: use the axe rule ID as the slug (e.g. `a11y/image-alt` from axe rule `image-alt`)
 - For Lighthouse audits: use the Lighthouse audit ID as the slug (e.g. `perf/render-blocking-insight`)

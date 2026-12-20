@@ -212,12 +212,12 @@ One Chromium per concurrency worker (`createSessionPool` in `runner/session-pool
 
 ### 4.2 Checks per page
 
-Each page loads once. Checks run one after another in a fixed order: a11y, perf, semantic, bundle.
+Each page loads once. Checks run one after another in a fixed order: a11y, perf, semantic, bundle, agentic.
 
 - axe and semantic read the loaded page.
 - Bundle records the page's responses during its one navigation (its listener is attached before `goto`), then measures them.
-- Lighthouse takes the worker's CDP port, not the `Page`. It opens the URL in its own tab, with its own throttling and navigation, through a queue in `runner/lighthouse-queue.ts` that lets one Lighthouse run at a time in the process.
-- After config actions changed the page, a check whose `CHECK_RUNNERS` entry has a `reloadsPage` reason is skipped with that reason. Only perf has one, since Lighthouse's own navigation cannot reach that state.
+- Lighthouse takes the worker's CDP port, not the `Page`. It opens the URL in its own tab, with its own throttling and navigation, through a queue in `runner/lighthouse-queue.ts` that lets one Lighthouse run at a time in the process. perf and agentic share the page's one run through `PageContext.lighthouse()`, which asks Lighthouse only for the requested checks' categories.
+- After config actions changed the page, a check whose `CHECK_RUNNERS` entry has a `reloadsPage` reason is skipped with that reason. Only perf and agentic have one, since Lighthouse's own navigation cannot reach that state.
 
 A check that was not requested does not run.
 
@@ -302,7 +302,7 @@ export interface CategorySummary {
 }
 ```
 
-`skipped` means the check was not requested, or, with a reason in `error`, could not run on this page (perf after config actions). `errored` means the runner crashed. `ok` means the runner completed.
+`skipped` means the check was not requested, or, with a reason in `error`, could not run on this page (perf or agentic after config actions). `errored` means the runner crashed. `ok` means the runner completed.
 
 This is a schema change relative to the product spec's current types section. It is added to the schemas spec and the product spec is updated to reference the new shape.
 

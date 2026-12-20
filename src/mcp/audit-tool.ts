@@ -50,7 +50,7 @@ const checksInput = z
   .array(checkCategorySchema)
   .min(1)
   .optional()
-  .describe("Checks to run. Defaults to the config's checks, else all four.");
+  .describe("Checks to run. Defaults to the config's checks, else all but agentic.");
 
 const thresholdInput = z
   .number()

@@ -3,7 +3,7 @@
 Version: 2.0.0
 Status: Accepted
 Owner: Sinisa
-Last updated: 2026-12-17
+Last updated: 2026-12-20
 Depends on: docs/spec/product.md, docs/spec/architecture.md
 
 This document is the canonical data contract for Foxhole v1. Every TypeScript interface, every JSON shape, every wire format used between modules is defined here. The product spec describes what Foxhole does. The architecture spec describes how it is built. This document describes the data that flows between the modules.
@@ -15,7 +15,7 @@ The shapes defined here are the public API surface for JSON output and MCP respo
 ### 1.1 Primitives
 
 ```typescript
-export type CheckCategory = "perf" | "a11y" | "semantic" | "bundle";
+export type CheckCategory = "perf" | "a11y" | "semantic" | "bundle" | "agentic"; // "agentic" added in 2.0
 export type Severity = "critical" | "major" | "minor";
 export type Effort = "low" | "medium" | "high";
 export type CategoryStatus = "ok" | "errored" | "skipped";
@@ -126,7 +126,7 @@ export interface CategorySummary {
 Two changes from the product spec draft:
 
 1. `status` and `error` are added per the architecture spec. This is the partial-failure semantics surfacing in the schema.
-2. `error` is `null`, not `undefined`, when status is `ok`, or `skipped` for a check that was not requested. JSON does not represent `undefined`; using explicit `null` makes the wire format consistent. A requested check skipped on one page (2.0: `perf` on a page with config actions) has status `skipped` and the reason in `error.message`.
+2. `error` is `null`, not `undefined`, when status is `ok`, or `skipped` for a check that was not requested. JSON does not represent `undefined`; using explicit `null` makes the wire format consistent. A requested check skipped on one page (2.0: `perf` or `agentic` on a page with config actions) has status `skipped` and the reason in `error.message`.
 
 When status is `errored`, all numeric fields are 0 and the report consumer is expected to treat the category as having no data, not as having a perfect score.
 
@@ -161,7 +161,7 @@ export interface PageResult {
   status: "ok" | "errored"; // page-level status, not category-level
   error: { message: string } | null;
   score: number; // 0-100, severity-weighted exponential decay over all page findings. 0 if errored.
-  categories: CategorySummary[]; // always 4 entries, one per category, even if some are skipped
+  categories: CategorySummary[]; // one entry per category, 5 in all, even if some are skipped
   findings: Finding[]; // empty array if status is errored
   metrics: PerformanceMetrics; // all-null if status is errored
   audited_at: string; // ISO 8601 timestamp
@@ -173,7 +173,7 @@ Three changes from the product spec draft:
 
 1. `status` and `error` at the page level, mirroring CategorySummary. Required when navigation itself fails.
 2. `duration_ms` is added. Useful for performance budget verification and for users debugging slow audits. Cheap to capture.
-3. `categories` is always length 4, with skipped categories present as `status: "skipped"` entries. This makes consumer code simpler: "find the perf category" never returns undefined.
+3. `categories` has one entry per `CheckCategory`, 5 since 2.0 and 4 before it, with skipped categories present as `status: "skipped"` entries. This makes consumer code simpler: "find the perf category" never returns undefined.
 
 ### 1.8 RunMeta
 
@@ -475,7 +475,7 @@ The full catalog content is out of scope for this spec; it lives in its own docu
 
 ### 9.1 A minimal AuditReport
 
-The example shortens `categories` to the a11y entry; a real report always has four.
+The example shortens `categories` to the a11y entry; a real report has one per category.
 
 ```json
 {

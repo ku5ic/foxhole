@@ -10,6 +10,7 @@ Breaking:
 - `foxhole run` exits 2, after writing the report, when any page or requested check errored.
 - Usage errors, such as an unknown flag or command or a flag missing its value, exit 2 instead of 1.
 - MCP: `urls` and `checks` are arrays, tools return structured content and `isError` on failure, and follow-up tools take a `report_id` or `report_path` instead of report JSON.
+- Each page's `categories` in a report has five entries, with `agentic` skipped unless requested.
 - MCP: the `config` input may name only the `foxhole.config.json` in the server's working directory.
 - Lighthouse 13 savings audits (unused JavaScript, render-blocking resources and the like) are now findings, so performance scores can drop. One that would save nothing on a page whose metrics already pass is minor.
 
@@ -27,3 +28,4 @@ Added:
 - On a `--build` run or a local dev server, axe and semantic findings point at their source line, with a snippet, read from Svelte 5, React 18 and Vue 3 dev builds.
 - A large JavaScript chunk's finding lists its five biggest original modules from its same-origin source map.
 - `--source-maps auto|on|off` and the `source_maps` config field.
+- `--checks agentic`, off by default, reports Lighthouse's agentic browsing audits: `llms.txt`, the agent manifest, WebMCP forms and the accessibility tree.

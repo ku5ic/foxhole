@@ -1,6 +1,6 @@
 # Example report
 
-The full Markdown report from one run against a public page, with all four checks and a CI threshold:
+The full Markdown report from one run against a public page, with the default checks and a CI threshold:
 
 ```bash
 foxhole run --url https://example.com --threshold 80

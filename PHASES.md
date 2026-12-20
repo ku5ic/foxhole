@@ -8,7 +8,7 @@ This document is the roadmap Foxhole v1.0.0 was built from. It describes what ea
 
 Phases 0-7 are complete and shipped as 1.0.0 through 1.0.8. The phase sections below record what each phase delivered at the time; later releases changed some of it.
 
-Release 2.0.0 moves to Node 24 and pnpm and adds: one Chromium per worker, which Lighthouse shares over its debugging port; `--perf-runs` with the median run reported; `--wait-for`, `--wait-timeout` and config page actions; `--header` and `--storage-state`; `--sitemap` and `--max-urls`; `--baseline` and `compare --fail-on-new`; SARIF and JUnit output with GitHub annotations; MCP report handles, filters, build audits and the private-network guard; source locations from framework dev metadata, each rule's docs link, axe's per-element failure summary, and a large chunk's biggest original modules from its source map, under `--source-maps`; and a catalog of 132 rules (91 axe-core, 30 Lighthouse, 7 semantic, 4 bundle).
+Release 2.0.0 moves to Node 24 and pnpm and adds: one Chromium per worker, which Lighthouse shares over its debugging port; `--perf-runs` with the median run reported; `--wait-for`, `--wait-timeout` and config page actions; `--header` and `--storage-state`; `--sitemap` and `--max-urls`; `--baseline` and `compare --fail-on-new`; SARIF and JUnit output with GitHub annotations; MCP report handles, filters, build audits and the private-network guard; source locations from framework dev metadata, each rule's docs link, axe's per-element failure summary, and a large chunk's biggest original modules from its source map, under `--source-maps`; an opt-in `agentic` check from Lighthouse's agentic browsing audits; and a catalog of 136 rules (91 axe-core, 34 Lighthouse, 7 semantic, 4 bundle).
 
 ---
 

@@ -16,23 +16,24 @@ A frontend audit is usually split across tools that don't talk to each other. Li
 
 Performance gates also miss whole classes of problems. On [the example page](docs/example-report.md), Lighthouse scores performance 100 while 9 of the 12 findings are accessibility problems a performance run never checks.
 
-Foxhole replaces those separate signals with one report that covers all four areas, scores each of them, and ranks every finding by severity and effort.
+Foxhole replaces those separate signals with one report that scores each area and ranks every finding by severity and effort.
 
 ---
 
 ## What you get
 
-| You get                        | Because foxhole                                                                                                          |
-| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------ |
-| One report instead of four     | Runs Lighthouse, axe-core, its own semantic checker and a bundle analysis in one pass, with a score per area and overall |
-| A first fix, not a pile        | Gives every finding a severity and an effort, and ranks the fixes across all four areas                                  |
-| Findings you can act on        | Words each rule as a title and a recommendation, instead of a bare rule id                                               |
-| What axe-core misses           | Checks for multiple h1 elements, fake buttons with no keyboard access, and interactive elements with no text             |
-| A gate you can adopt today     | Accepts the findings a site already has with `--baseline`, so CI fails only on new ones                                  |
-| Runs you can compare           | Gives each finding an ID that stays the same across runs, so `foxhole compare` shows what regressed and what improved    |
-| CI output your tools read      | Exits non-zero below a threshold and writes SARIF, JUnit XML and GitHub Actions annotations                              |
-| An audit your AI agent can run | Serves six MCP tools, caps what they return to fit an agent's context, and refuses private network addresses by default  |
-| Coverage of what you ship      | Audits live URLs, SPA routes, sitemaps and local static builds, with no build stats file                                 |
+| You get                        | Because foxhole                                                                                                                |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------ |
+| One report instead of four     | Runs Lighthouse, axe-core, its own semantic checker and a bundle analysis in one pass, with a score per area and overall       |
+| A first fix, not a pile        | Gives every finding a severity and an effort, and ranks the fixes across every area                                            |
+| Findings you can act on        | Words each rule as a title and a recommendation, instead of a bare rule id                                                     |
+| What axe-core misses           | Checks for multiple h1 elements, fake buttons with no keyboard access, and interactive elements with no text                   |
+| A gate you can adopt today     | Accepts the findings a site already has with `--baseline`, so CI fails only on new ones                                        |
+| Runs you can compare           | Gives each finding an ID that stays the same across runs, so `foxhole compare` shows what regressed and what improved          |
+| CI output your tools read      | Exits non-zero below a threshold and writes SARIF, JUnit XML and GitHub Actions annotations                                    |
+| An audit your AI agent can run | Serves six MCP tools, caps what they return to fit an agent's context, and refuses private network addresses by default        |
+| A check for AI agents          | Runs Lighthouse's agentic browsing audits on request, with `--checks agentic`: `llms.txt`, the agent manifest and WebMCP forms |
+| Coverage of what you ship      | Audits live URLs, SPA routes, sitemaps and local static builds, with no build stats file                                       |
 
 ---
 
