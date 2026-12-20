@@ -126,6 +126,10 @@ describe("catalog coverage", () => {
     );
   });
 
+  it("rates the accessibility tree rule no higher than the mildest axe rule it can stand for", () => {
+    expect(catalog["agentic/agent-accessibility-tree"]?.default_severity).toBe("minor");
+  });
+
   it("describes every axe rule that axe.run() runs by default", async () => {
     const catalogued = new Set(Object.values(catalog).map((entry) => entry.vendor_rule_id));
     const defaultRules = await defaultAxeRuleIds();

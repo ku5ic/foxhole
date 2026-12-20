@@ -407,7 +407,8 @@ const lighthouseCatalog: Record<string, CatalogEntry<"lighthouse">> = {
     source: "lighthouse",
     vendor_rule_id: "agent-accessibility-tree",
     category: "agentic",
-    default_severity: "major",
+    // One finding covers axe rules of every severity, so it takes the lowest. a11y rates each one.
+    default_severity: "minor",
     default_effort: "medium",
     wcag: null,
     title_template: "Accessibility tree misleads AI agents",
